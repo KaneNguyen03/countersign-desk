@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connect · Countersign Desk mock-up</title>
+    <link rel="stylesheet" href="../../../web/src/styles/tokens.css" />
+    <link rel="stylesheet" href="mockups.css" />
+  </head>
+  <body>
+    <p class="ribbon">
+      <strong>Design mock-up, plan entry 2.</strong> Fictional company and
+      people. Numbers tagged <span class="illus">Illustrative</span> are
+      placeholders until the first real run.
+    </p>
+    <div class="app">
+      <header class="sidebar">
+        <div class="brand-row">
+          <a class="brand" href="inbox.html">
+            <span class="brand-mark"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 10.5l3.5 3.5L18 5.5" />
+                <path d="M5 19h14" /></svg
+            ></span>
+            <span
+              ><span class="brand-name">Countersign Desk</span
+              ><span class="brand-sub"
+                >Kettle &amp; Co. support, sandbox</span
+              ></span
+            >
+          </a>
+          <span class="allowance-chip"
+            ><span class="icon icon-bolt" aria-hidden="true"></span>Live
+            <strong>3 of 5</strong></span
+          >
+        </div>
+        <nav class="nav" aria-label="Main">
+          <a href="inbox.html"
+            ><span class="icon icon-inbox" aria-hidden="true"></span>Inbox<span
+              class="count"
+              >120</span
+            ></a
+          ><a href="outbox.html"
+            ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
+            audit</a
+          ><a href="scorecard.html"
+            ><span class="icon icon-chart" aria-hidden="true"></span
+            >Scorecard</a
+          ><a href="connect.html" aria-current="page"
+            ><span class="icon icon-plug" aria-hidden="true"></span>Connect</a
+          >
+        </nav>
+        <section class="allowance" aria-label="Live runs today">
+          <div class="allowance-head">
+            <span class="label">Live runs today</span
+            ><span class="illus">Illustrative</span>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>3 of 5 runs</b><span>whole site</span>
+            </div>
+            <div class="meter-segments" style="--n: 5">
+              <i class="is-used"></i><i class="is-used"></i
+              ><i class="is-used"></i><i></i><i></i>
+            </div>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>1,551</b><span>of 4,000 Neurons</span>
+            </div>
+            <div class="meter-track">
+              <span class="meter-fill is-neutral" style="--at: 38.8%"></span>
+            </div>
+          </div>
+          <p class="meter-note">
+            Recorded runs spend nothing. Resets at 07:00 your time (00:00 UTC).
+          </p>
+        </section>
+      </header>
+      <main class="main" id="main">
+        <div class="page-head">
+          <h1 class="page-title">Connect your own MCP client</h1>
+          <p class="page-lede">
+            The agent works through a custom MCP server, and so can you.
+            Anonymous clients get a read-only view of the shared tickets. Sign
+            in to get a private sandbox with the role you choose.
+          </p>
+        </div>
+
+        <div class="stack">
+          <section class="card endpoint" aria-labelledby="ep">
+            <div class="card-body stack-sm">
+              <h2 class="label" id="ep">MCP endpoint</h2>
+              <div class="endpoint-row">
+                <code class="endpoint-url">https://desk.example.com/mcp</code>
+                <button type="button" class="btn btn-sm">
+                  <span class="icon icon-copy" aria-hidden="true"></span
+                  >Copy<span class="visually-hidden"> the endpoint</span>
+                </button>
+              </div>
+              <div class="meta-row">
+                <span class="chip chip-outline">MCP 2026-07-28</span
+                ><span class="chip chip-outline">Streamable HTTP</span
+                ><span class="chip chip-outline">Stateless, no session</span
+                ><span class="muted xsmall"
+                  >The real domain is set at deploy; example.com stands in
+                  here.</span
+                >
+              </div>
+            </div>
+          </section>
+
+          <div class="access-grid">
+            <section class="card access">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <span class="icon icon-eye" aria-hidden="true"></span>
+                  Anonymous, read-only
+                </h2>
+                <span class="chip chip-outline">No sign-in</span>
+              </div>
+              <div class="card-body stack-sm small">
+                <p>
+                  Six read tools on the shared seed: tickets, customers, orders,
+                  policy articles and proposals.
+                  <span class="mono">tools/list</span> shows nothing else.
+                </p>
+                <p class="muted">
+                  Every call counts against the site's daily cap of 3,000 tool
+                  calls and is written to the server's audit log. With no token
+                  there is no sandbox, so these calls never appear in a
+                  visitor's own log.
+                </p>
+              </div>
+            </section>
+            <section class="card access">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <span class="icon icon-lock" aria-hidden="true"></span> Signed
+                  in, your own sandbox
+                </h2>
+                <span class="chip chip-person">OAuth</span>
+              </div>
+              <div class="card-body stack-sm small">
+                <p>
+                  Sign in through the demo authorization server and pick a role.
+                  Your writes go to a private copy that is deleted after 24
+                  hours; nobody else sees them.
+                </p>
+                <div class="meter">
+                  <div class="meter-row">
+                    <b>12 of 30</b
+                    ><span
+                      >sign-ins left today, whole site
+                      <span class="illus">Illustrative</span></span
+                    >
+                  </div>
+                  <div class="meter-track">
+                    <span
+                      class="meter-fill is-neutral"
+                      style="--at: 40%"
+                    ></span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <section class="card" aria-labelledby="cfg">
+            <div class="card-head">
+              <h2 class="card-title" id="cfg">Client configuration</h2>
+              <div class="filters" role="group" aria-label="Show">
+                <button type="button" class="filter is-on" aria-pressed="true">
+                  JSON</button
+                ><button type="button" class="filter" aria-pressed="false">
+                  Sign-in flow
+                </button>
+              </div>
+            </div>
+            <div class="card-body stack-sm">
+              <pre class="code code-wrap">{
+  <span class="k">"mcpServers"</span>: {
+    <span class="k">"countersign-desk"</span>: {
+      <span class="k">"type"</span>: "http",
+      <span class="k">"url"</span>: "https://desk.example.com/mcp"
+    }
+  }
+}</pre>
+              <p class="xsmall muted">
+                Most clients read a block like this; the key names vary by
+                client. Without a token you are anonymous. A client that
+                supports sign-in opens the demo authorization server, which
+                lists your client by its metadata document.
+              </p>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="matrix">
+            <div class="card-head">
+              <h2 class="card-title" id="matrix">Who may call what</h2>
+              <span class="muted xsmall"
+                >Generated from the policy table. Anything not listed is
+                refused.</span
+              >
+            </div>
+            <p class="scroll-hint">Scroll sideways for every role.</p>
+            <div class="table-wrap">
+              <table class="table matrix">
+                <caption class="visually-hidden">
+                  Who may call each MCP tool, by role
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Tool</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col" class="role">Anonymous</th>
+                    <th scope="col" class="role">Agent</th>
+                    <th scope="col" class="role">Supervisor</th>
+                    <th scope="col" class="role">Admin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="group">
+                    <th colspan="6" scope="colgroup">
+                      Read, on the shared seed or your sandbox
+                    </th>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">search_tickets</th>
+                    <td>read</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">get_ticket</th>
+                    <td>read</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">get_customer</th>
+                    <td>read</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">list_orders</th>
+                    <td>read</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">search_kb</th>
+                    <td>read</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">get_proposal</th>
+                    <td>read</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr class="group">
+                    <th colspan="6" scope="colgroup">
+                      Low-risk writes, reversible, no approval
+                    </th>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">add_internal_note</th>
+                    <td>write</td>
+                    <td class="no">refused</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">set_ticket_fields</th>
+                    <td>write</td>
+                    <td class="no">refused</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr class="group">
+                    <th colspan="6" scope="colgroup">
+                      Proposals: create a pending action only
+                    </th>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">propose_reply</th>
+                    <td>propose</td>
+                    <td class="no">refused</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">propose_credit</th>
+                    <td>propose</td>
+                    <td class="no">refused</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">propose_close</th>
+                    <td>propose</td>
+                    <td class="no">refused</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">propose_erase_customer</th>
+                    <td>propose</td>
+                    <td class="no">refused</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                    </td>
+                  </tr>
+                  <tr class="group">
+                    <th colspan="6" scope="colgroup">
+                      Effects: run only what a person countersigned
+                    </th>
+                  </tr>
+                  <tr>
+                    <th scope="row" class="mono">execute_proposal</th>
+                    <td>execute</td>
+                    <td class="no">refused</td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                      <span class="cond">if countersigned</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                      <span class="cond">if countersigned</span>
+                    </td>
+                    <td class="yes">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span class="visually-hidden">allowed</span>
+                      <span class="cond">if countersigned</span>
+                    </td>
+                  </tr>
+                  <tr class="is-person">
+                    <th scope="row">Countersign a proposal</th>
+                    <td>web page only</td>
+                    <td class="no">refused</td>
+                    <td class="no">refused</td>
+                    <td class="sign">
+                      <span class="icon icon-sign" aria-hidden="true"></span>
+                      replies, closures, credits up to 50.00 USD
+                    </td>
+                    <td class="sign">
+                      <span class="icon icon-sign" aria-hidden="true"></span>
+                      everything a supervisor can, plus erasure and credits
+                      above 50.00 USD
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card-foot">
+              No MCP tool can approve. The server checks this table on every
+              call; <span class="mono">requiredScopes</span> in the tool list is
+              advertised only. Nobody countersigns their own request.
+            </div>
+          </section>
+        </div>
+
+        <section
+          class="states"
+          aria-label="Other states of Connect"
+          style="--cols: 2"
+        >
+          <h2>Connect in its other states</h2>
+          <p>Design reference, not part of the screen.</p>
+          <div class="states-grid">
+            <div>
+              <p class="state-label">Signed in</p>
+              <div class="card card-pad stack-sm small">
+                <p>
+                  <b>Signed in as supervisor</b> · sandbox
+                  <span class="mono">sb-7f3a</span>
+                </p>
+                <p class="muted">
+                  Your token is for this server only. Your sandbox is deleted at
+                  17:06 tomorrow, your time (10:06 UTC), 24 hours after your
+                  first change.
+                </p>
+              </div>
+            </div>
+            <div>
+              <p class="state-label">Today's sign-ins used up</p>
+              <div class="card card-pad stack-sm small">
+                <p><b>No more sign-ins today.</b></p>
+                <p class="muted">
+                  The demo allows 30 sign-ins a day for the whole site.
+                  Anonymous read-only access still works, and sign-in opens
+                  again at 07:00 your time (00:00 UTC).
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <footer class="footer-note">
+          Fictional company and people. Kettle &amp; Co., its customers, orders
+          and messages are invented for this demo; email addresses use reserved
+          example domains. Nothing here sends a real message.
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>

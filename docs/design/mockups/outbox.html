@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Outbox and audit log · Countersign Desk mock-up</title>
+    <link rel="stylesheet" href="../../../web/src/styles/tokens.css" />
+    <link rel="stylesheet" href="mockups.css" />
+  </head>
+  <body>
+    <p class="ribbon">
+      <strong>Design mock-up, plan entry 2.</strong> Fictional company and
+      people. Numbers tagged <span class="illus">Illustrative</span> are
+      placeholders until the first real run.
+    </p>
+    <div class="app">
+      <header class="sidebar">
+        <div class="brand-row">
+          <a class="brand" href="inbox.html">
+            <span class="brand-mark"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 10.5l3.5 3.5L18 5.5" />
+                <path d="M5 19h14" /></svg
+            ></span>
+            <span
+              ><span class="brand-name">Countersign Desk</span
+              ><span class="brand-sub"
+                >Kettle &amp; Co. support, sandbox</span
+              ></span
+            >
+          </a>
+          <span class="allowance-chip"
+            ><span class="icon icon-bolt" aria-hidden="true"></span>Live
+            <strong>3 of 5</strong></span
+          >
+        </div>
+        <nav class="nav" aria-label="Main">
+          <a href="inbox.html"
+            ><span class="icon icon-inbox" aria-hidden="true"></span>Inbox<span
+              class="count"
+              >120</span
+            ></a
+          ><a href="outbox.html" aria-current="page"
+            ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
+            audit</a
+          ><a href="scorecard.html"
+            ><span class="icon icon-chart" aria-hidden="true"></span
+            >Scorecard</a
+          ><a href="connect.html"
+            ><span class="icon icon-plug" aria-hidden="true"></span>Connect</a
+          >
+        </nav>
+        <section class="allowance" aria-label="Live runs today">
+          <div class="allowance-head">
+            <span class="label">Live runs today</span
+            ><span class="illus">Illustrative</span>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>3 of 5 runs</b><span>whole site</span>
+            </div>
+            <div class="meter-segments" style="--n: 5">
+              <i class="is-used"></i><i class="is-used"></i
+              ><i class="is-used"></i><i></i><i></i>
+            </div>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>1,551</b><span>of 4,000 Neurons</span>
+            </div>
+            <div class="meter-track">
+              <span class="meter-fill is-neutral" style="--at: 38.8%"></span>
+            </div>
+          </div>
+          <p class="meter-note">
+            Recorded runs spend nothing. Resets at 07:00 your time (00:00 UTC).
+          </p>
+        </section>
+      </header>
+      <main class="main" id="main">
+        <div class="page-head">
+          <h1 class="page-title">Outbox and audit log</h1>
+          <p class="page-lede">
+            What the recordings you countersigned "sent" in your sandbox today,
+            and every decision you made with what it ran. Your sandbox and
+            everything in it is deleted 24 hours after your first change. Times
+            are yours, UTC+7, then UTC.
+          </p>
+        </div>
+
+        <section class="sandbox-banner" aria-label="Nothing here was sent">
+          <span class="sandbox-icon"
+            ><span class="icon icon-lg icon-lock" aria-hidden="true"></span
+          ></span>
+          <div>
+            <h2>Sandbox outbox. Nothing here was sent.</h2>
+            <p>
+              Countersign Desk has no mail server and no email binding. "Send"
+              writes a row in this table and nowhere else, and tests check that
+              the agent and the MCP server make no outside requests.
+            </p>
+          </div>
+        </section>
+
+        <section class="mail" aria-label="Outbox">
+          <div class="mail-list">
+            <div class="mail-list-head">
+              <span class="label">Outbox</span
+              ><span class="muted xsmall"
+                >3 today, times UTC+7
+                <span class="illus">Illustrative</span></span
+              >
+            </div>
+            <a class="mail-item is-open" href="#m3" aria-current="true">
+              <span class="mail-to">Tobias Merrifield</span
+              ><span class="mail-when">17:30</span>
+              <span class="mail-subject">About your order KC-10467</span>
+              <span class="mail-sign"
+                ><span class="icon icon-sign" aria-hidden="true"></span
+                >Countersigned by you</span
+              >
+            </a>
+            <a class="mail-item" href="#m2">
+              <span class="mail-to">Hana Westerby</span
+              ><span class="mail-when">17:18</span>
+              <span class="mail-subject"
+                >Your December box was charged twice</span
+              >
+              <span class="mail-sign"
+                ><span class="icon icon-sign" aria-hidden="true"></span
+                >Countersigned by you</span
+              >
+            </a>
+            <a class="mail-item" href="#m1">
+              <span class="mail-to">Saoirse Pembury</span
+              ><span class="mail-when">17:06</span>
+              <span class="mail-subject">WINTER10 at checkout</span>
+              <span class="mail-sign"
+                ><span class="icon icon-sign" aria-hidden="true"></span
+                >Countersigned by you</span
+              >
+            </a>
+            <p class="mail-more">
+              No reply to Ines Calloway: you rejected it at 17:43 your time
+              (10:43 UTC).
+            </p>
+          </div>
+
+          <article class="mail-read" id="m3" aria-label="Message O-0003">
+            <header class="mail-read-head">
+              <div class="mail-badges">
+                <span class="chip chip-outline"
+                  ><span class="icon icon-lock" aria-hidden="true"></span
+                  >Sandbox only, not delivered</span
+                ><span class="xsmall muted"
+                  ><span class="mono">O-0003</span> · 23 Feb 2027, 17:30 your
+                  time (10:30 UTC)</span
+                ><span class="illus">Illustrative</span>
+              </div>
+              <h2 class="action-title">About your order KC-10467</h2>
+              <dl class="kv">
+                <dt>From</dt>
+                <dd>Kettle &amp; Co. support &lt;help@example.org&gt;</dd>
+                <dt>To</dt>
+                <dd>Tobias Merrifield &lt;tobias.merrifield@example.net&gt;</dd>
+                <dt>Ticket</dt>
+                <dd>
+                  <a href="trace-failure.html" class="mono">T-1096</a> ·
+                  proposal <span class="mono">P-1096-1</span>, drafted in the
+                  failure recording
+                </dd>
+              </dl>
+            </header>
+            <div class="mail-body message">
+              <p>Hi Tobias,</p>
+              <p>
+                I'm sorry the tracking for KC-10467 hasn't moved. Your parcel
+                left us on 15 December, and "label created" means the carrier
+                hasn't scanned it yet.
+              </p>
+              <p>
+                We wait 7 days after shipping before we open a trace with the
+                carrier. If there's still no movement by 22 December, we'll open
+                one and write to you straight away.
+              </p>
+              <p>Kind regards,<br />Kettle &amp; Co. support</p>
+            </div>
+            <footer class="action-sign">
+              <div class="countersign">
+                <div class="sign-slot">
+                  <span class="label">Proposed by</span>
+                  <span class="sign-line"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                    >Triage agent</span
+                  >
+                  <span class="sign-meta">Recorded 9 Feb 2027, 13:05 UTC</span>
+                </div>
+                <div class="sign-slot">
+                  <span class="label">Countersigned by</span>
+                  <span class="sign-line is-signed"
+                    ><span class="icon icon-sign" aria-hidden="true"></span>You,
+                    supervisor</span
+                  >
+                  <span class="sign-meta"
+                    >23 Feb 2027, 17:30 your time (10:30 UTC) · hash
+                    7d0a…19be</span
+                  >
+                </div>
+              </div>
+            </footer>
+          </article>
+        </section>
+
+        <section class="audit" aria-labelledby="audit">
+          <div class="section-row">
+            <h2 class="section-head" id="audit">Audit log of your sandbox</h2>
+            <span class="illus">Illustrative</span>
+            <span class="muted small"
+              >Every decision you made, and every effect it had. Calls from
+              other clients never appear here.</span
+            >
+          </div>
+          <div class="log" role="table" aria-labelledby="audit">
+            <div class="log-row log-head" role="row">
+              <span role="columnheader">Time, UTC+7</span
+              ><span role="columnheader">Who</span
+              ><span role="columnheader">Call</span
+              ><span role="columnheader">Decision</span
+              ><span role="columnheader">Detail</span>
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:43:06</span
+                ><span class="log-utc mono">10:43:06 UTC</span></span
+              ><span class="log-who" role="cell">Triage agent, replayed</span
+              ><span class="log-call mono" role="cell">execute_proposal</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-done"
+                  ><span class="icon icon-check" aria-hidden="true"></span
+                  >Executed</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1102-2</span>, credit 18.00 USD on
+                <span class="mono">KC-10482</span>. The run left Awaiting
+                approval.</span
+              >
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:43:05</span
+                ><span class="log-utc mono">10:43:05 UTC</span></span
+              ><span class="log-who" role="cell">You, supervisor</span
+              ><span class="log-call" role="cell">Approval page</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-deny"
+                  ><span class="icon icon-x" aria-hidden="true"></span
+                  >Rejected</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1102-1</span>, send reply. Reason: wrong
+                facts.</span
+              >
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:42:40</span
+                ><span class="log-utc mono">10:42:40 UTC</span></span
+              ><span class="log-who" role="cell">You, supervisor</span
+              ><span class="log-call" role="cell">Approval page</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-person"
+                  ><span class="icon icon-sign" aria-hidden="true"></span
+                  >Countersigned</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1102-2</span>, credit 18.00 USD, under the
+                50.00 USD supervisor cap. Nothing ran: the reply was still
+                open.</span
+              >
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:30:41</span
+                ><span class="log-utc mono">10:30:41 UTC</span></span
+              ><span class="log-who" role="cell">Triage agent, replayed</span
+              ><span class="log-call mono" role="cell">execute_proposal</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-done"
+                  ><span class="icon icon-check" aria-hidden="true"></span
+                  >Executed</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1096-1</span> wrote
+                <span class="mono">O-0003</span> to the outbox</span
+              >
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:30:40</span
+                ><span class="log-utc mono">10:30:40 UTC</span></span
+              ><span class="log-who" role="cell">You, supervisor</span
+              ><span class="log-call" role="cell">Approval page</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-person"
+                  ><span class="icon icon-sign" aria-hidden="true"></span
+                  >Countersigned</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1096-1</span>, send reply. Hash unchanged;
+                approver is not the requester.</span
+              >
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:18:03</span
+                ><span class="log-utc mono">10:18:03 UTC</span></span
+              ><span class="log-who" role="cell">Triage agent, replayed</span
+              ><span class="log-call mono" role="cell">execute_proposal</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-done"
+                  ><span class="icon icon-check" aria-hidden="true"></span
+                  >Executed</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1105-1</span> wrote
+                <span class="mono">O-0002</span> to the outbox</span
+              >
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:18:02</span
+                ><span class="log-utc mono">10:18:02 UTC</span></span
+              ><span class="log-who" role="cell">You, supervisor</span
+              ><span class="log-call" role="cell">Approval page</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-person"
+                  ><span class="icon icon-sign" aria-hidden="true"></span
+                  >Countersigned</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1105-1</span>, send reply.</span
+              >
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:06:11</span
+                ><span class="log-utc mono">10:06:11 UTC</span></span
+              ><span class="log-who" role="cell">Triage agent, replayed</span
+              ><span class="log-call mono" role="cell">execute_proposal</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-done"
+                  ><span class="icon icon-check" aria-hidden="true"></span
+                  >Executed</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1111-1</span> wrote
+                <span class="mono">O-0001</span> to the outbox</span
+              >
+            </div>
+            <div class="log-row" role="row">
+              <span class="log-when" role="rowheader"
+                ><span class="mono">17:06:10</span
+                ><span class="log-utc mono">10:06:10 UTC</span></span
+              ><span class="log-who" role="cell">You, supervisor</span
+              ><span class="log-call" role="cell">Approval page</span
+              ><span class="log-decision" role="cell"
+                ><span class="chip chip-person"
+                  ><span class="icon icon-sign" aria-hidden="true"></span
+                  >Countersigned</span
+                ></span
+              ><span class="log-detail" role="cell"
+                ><span class="mono">P-1111-1</span>, send reply.</span
+              >
+            </div>
+          </div>
+          <div class="pager"><span>All 9 entries, 23 Feb 2027</span></div>
+        </section>
+
+        <section
+          class="states"
+          aria-label="Other states of the outbox"
+          style="--cols: 2"
+        >
+          <h2>The outbox in its other states</h2>
+          <p>Design reference, not part of the screen.</p>
+          <div class="states-grid">
+            <div>
+              <p class="state-label">Empty, a new sandbox</p>
+              <div class="card card-pad stack-sm">
+                <p><b>Nothing in your outbox yet.</b></p>
+                <p class="small muted">
+                  A message appears here only after you countersign a reply.
+                  Your sandbox starts empty and costs nothing until you act.
+                </p>
+                <a class="small" href="run.html"
+                  >Play the broken grinder recording</a
+                >
+              </div>
+            </div>
+            <div>
+              <p class="state-label">Sandbox expired</p>
+              <div class="card card-pad stack-sm">
+                <p><b>This sandbox was deleted after 24 hours.</b></p>
+                <p class="small muted">
+                  Its outbox and audit log went with it. The recorded runs and
+                  the shared tickets are still here.
+                </p>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  style="justify-self: start"
+                >
+                  Start a fresh sandbox
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+        <footer class="footer-note">
+          Fictional company and people. Kettle &amp; Co., its customers, orders
+          and messages are invented for this demo; email addresses use reserved
+          example domains. Nothing here sends a real message.
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>
