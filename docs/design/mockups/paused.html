@@ -50,7 +50,7 @@
             ></a
           ><a href="outbox.html"
             ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
-            audit<span class="count">9</span></a
+            audit</a
           ><a href="scorecard.html"
             ><span class="icon icon-chart" aria-hidden="true"></span
             >Scorecard</a
@@ -74,10 +74,10 @@
           </div>
           <div class="meter">
             <div class="meter-row">
-              <b>3,718</b><span>of 4,000 Neurons</span>
+              <b>3,952</b><span>of 4,000 Neurons</span>
             </div>
             <div class="meter-track">
-              <span class="meter-fill is-neutral" style="--at: 92.95%"></span>
+              <span class="meter-fill is-neutral" style="--at: 98.8%"></span>
             </div>
           </div>
           <p class="meter-note">
@@ -101,17 +101,17 @@
               Calloway</span
             >
             <span>Order <span class="mono">KC-10482</span></span>
-            <span>Received 22 Dec 2026, 09:14</span>
+            <span>Received 22 Dec 2026, 09:14 UTC</span>
           </div>
           <div class="head-actions">
             <a class="btn btn-primary" href="run.html"
               ><span class="icon icon-play" aria-hidden="true"></span>Play the
               recording</a
             >
-            <span class="btn" aria-disabled="true"
-              ><span class="icon icon-moon" aria-hidden="true"></span>Run live,
-              paused</span
-            >
+            <button type="button" class="btn" disabled>
+              <span class="icon icon-moon" aria-hidden="true"></span>Run live,
+              paused
+            </button>
           </div>
         </div>
 
@@ -131,7 +131,8 @@
                 is the same agent on the same ticket.
               </p>
               <p class="small muted">
-                Opens again in 9 h 12 min, at 00:00 UTC.
+                Opens again in 7 h 12 min, at 00:00 UTC. It is now 23:48 your
+                time (16:48 UTC).
               </p>
             </div>
           </div>
@@ -152,19 +153,20 @@
               </div>
               <div class="meter">
                 <div class="meter-row">
-                  <b>3,718</b><span>of 4,000 Neurons</span>
+                  <b>3,952</b><span>of 4,000 Neurons</span>
                 </div>
                 <div class="meter-track">
                   <span
                     class="meter-fill is-neutral"
-                    style="--at: 92.95%"
+                    style="--at: 98.8%"
                   ></span>
                 </div>
               </div>
               <p class="meter-note">
-                4 live runs used 2,078 Neurons and development used 1,640. A
-                live run first reserves up to about 600, which no longer fits.
-                The same note shows once all 5 live runs are used.
+                4 live runs used 2,078 Neurons and development used 1,874; 48
+                are left. Before each model call the server reserves that call's
+                estimated input plus its <span class="mono">max_tokens</span>,
+                about 60 Neurons for a first call, so no live run can start.
               </p>
             </div>
           </div>
@@ -211,20 +213,37 @@
               <span class="mono">@cf/zai-org/glm-4.7-flash</span>
               <span class="illus">Illustrative</span>
               <span class="replay-why"
-                >The same agent on the same ticket, played back step by step. It
-                spends no Neurons, so it plays even when live runs are
-                paused.</span
+                >The same agent on the same ticket, played back step by step.
+                Nothing here is happening now. It spends no Neurons, so it plays
+                even when live runs are paused. Seed 7.</span
               >
             </div>
             <div class="replay-controls">
-              <span class="icon-btn" aria-label="Back to start"
-                ><span class="icon icon-back" aria-hidden="true"></span
-              ></span>
-              <span class="icon-btn" aria-label="Play"
-                ><span class="icon icon-play" aria-hidden="true"></span
-              ></span>
-              <span class="scrub" style="--at: 0%" aria-hidden="true"></span>
-              <span class="mono xsmall">step 0 of 15</span>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Back to the start of the recording"
+              >
+                <span class="icon icon-back" aria-hidden="true"></span>
+              </button>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Play the recording"
+              >
+                <span class="icon icon-play" aria-hidden="true"></span>
+              </button>
+              <input
+                type="range"
+                class="scrub"
+                min="0"
+                max="19"
+                value="0"
+                style="--at: 0%"
+                aria-label="Recording position"
+                aria-valuetext="Step 0 of 19"
+              />
+              <span class="mono xsmall">step 0 of 19</span>
             </div>
           </section>
           <ol class="outline">
@@ -254,14 +273,22 @@
           </ol>
         </section>
 
-        <section
-          class="states"
-          aria-label="Other states of the pause"
-          style="--cols: 2"
-        >
+        <section class="states" aria-label="Other states of the pause">
           <h2>The pause in its other states</h2>
           <p>Design reference, not part of the screen.</p>
           <div class="states-grid">
+            <div>
+              <p class="state-label">All 5 live runs used</p>
+              <div class="paused-mini">
+                <span class="icon icon-moon" aria-hidden="true"></span>
+                <p class="small">
+                  Live runs are paused until 07:00 (your time zone, UTC+7). This
+                  demo allows 5 live runs a day for the whole site, and today's
+                  5 have been used. The recorded run of this ticket below is the
+                  same agent on the same ticket.
+                </p>
+              </div>
+            </div>
             <div>
               <p class="state-label">A scoring day</p>
               <div class="paused-mini">
@@ -278,8 +305,8 @@
               <div class="paused-mini is-open">
                 <span class="icon icon-bolt" aria-hidden="true"></span>
                 <p class="small">
-                  <b>1 live run left today</b> for the whole site. It uses about
-                  500 Neurons of the 4,000 share, and may differ from the
+                  <b>1 live run left today</b> for the whole site. A run uses
+                  about 500 Neurons of the 4,000 share, and may differ from the
                   recording.
                 </p>
               </div>

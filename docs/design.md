@@ -4,52 +4,58 @@ Plan entry 2: the look that entries 22 to 25 build. The mock-ups, screenshots an
 
 ## Who visits and the first ten seconds
 
-People who hire AI engineers, giving it seconds. In ten they must grasp that an agent works a pretend tea shop's tickets, that a person signs off each risky action, that what they watch is a recording unless it says Live, and that it runs on a small free allowance and shows the cost. The inbox opens on three recordings (happy path, failure, attack), so the first click plays one.
+People who hire AI engineers, giving it seconds. In ten they must grasp that an agent works a pretend tea shop's tickets, that a person signs off each risky action, that they watch a recording unless it says Live, and that it runs on a small free allowance. The inbox opens on three recordings, so the first click plays one.
 
 ## The one idea: the countersignature, and where it stops
 
-The name, taken literally. Every risky action is a line on a form with two slots: **Proposed by** the agent, and **Countersigned by** a person. The second slot is a dashed amber line while it waits, a solid blue line with a name once signed, a red line with the reason once refused. Blue is the person's ink: links, buttons, focus and countersignatures are blue, and the agent never is. The idea stops at a line and a name, shown on the approval card, the outbox message and the audit log. No script font, signature image, stamp, seal or paper texture.
+Every risky action is a line on a form with two slots: **Proposed by** the agent, and **Countersigned by** a person. The second slot is a dashed amber line while it waits, a solid blue line with a name once signed, a red line with the reason once refused. Blue is the person's ink: links, buttons, focus and countersignatures are blue, and the agent never is. The idea stops at a line and a name, on the approval card, the outbox message and the audit log. No script font, signature image, stamp or paper texture.
 
 ## Directions considered
 
-- **Mission control:** dark, dense telemetry, glowing status. Impressive for three seconds, then reads as a monitoring dashboard and buries the human decision.
-- **Chat transcript:** the agent as chat bubbles. Familiar, but turns tool calls and approvals into prose, and looks like every AI demo.
-- **Countersigned ledger (chosen):** a calm operations console. The run is a timeline grouped by state; each risky action is a small form that waits for a second signature.
+- **Mission control:** dense dark telemetry that buries the human decision.
+- **Chat transcript:** turns tool calls and approvals into prose, like every AI demo.
+- **Countersigned ledger (chosen):** a calm console; the run is a timeline by state, each risky action a form waiting for a second signature.
 
-## Type, colour, spacing, motion
+## Type, colour, layout, motion
 
-**Type.** Atkinson Hyperlegible Next for text and Atkinson Hyperlegible Mono for tool calls, JSON and IDs: Braille Institute faces under the SIL Open Font Licence, latin subset, 34 KB and 18 KB, committed with their licences in `web/src/styles/fonts/` and served from our own origin. Look-alike characters differ (0 and O, 1, l and I; the zero is slashed), which matters where `KC-10482` and `18.00` must not be misread, and the open apertures give the humanist feel the plan asks for. Sizes run from 0.6875 to 2.25 rem; interface text is 0.9375 rem, messages and drafts 1 rem; numbers are tabular.
+**Type.** Atkinson Hyperlegible Next for text and Atkinson Hyperlegible Mono for tool calls, JSON and IDs (SIL Open Font Licence, 34 and 18 KB, served from our own origin). Look-alike characters differ (0 and O, 1, l and I), so `KC-10482` and `18.00` are not misread; the open apertures give the humanist feel the plan asks for.
 
-**Colour.** A warm off-white canvas, near-black in dark mode. Colour means state and nothing else: amber waits for a person, green ran or passed, red was refused, blue is a person. The agent is graphite. Every text pair is at least 4.5:1 and every mark at least 3:1 in both schemes; the lowest text pair is 5.62:1 ([contrast.md](design/contrast.md)). The tokens follow `prefers-color-scheme`; `data-theme` on the root overrides it.
+**Colour.** A warm off-white canvas, near-black in dark mode. Colour means state only: amber waits for a person, green ran or passed, red was refused, blue is a person; the agent is graphite. Every text pair is at least 4.5:1 and every mark 3:1 in both schemes ([contrast.md](design/contrast.md)).
 
-**Spacing and layout.** A 4 px base in rem. Radii from 3 px (tags) to 14 px (approval cards). Phone first; breakpoints at 40, 64 and 90 rem; desktop adds a 15 rem sidebar and a 21 rem aside. Media queries repeat the breakpoints, as CSS cannot read a custom property there.
+**Layout.** A 4 px base in rem; radii from 3 px (tags) to 14 px (approval cards). Phone first. At 64 rem the 15 rem sidebar appears; at 90 rem the 21 rem aside moves beside the content. Rows inside a card (trace events, audit entries, inbox tickets, argument and result side by side) lay out their columns from the card's own width with container queries, never from the window's. Checked at 320, 390, 768, 1024, 1100, 1280 and 1440 px.
 
-**Motion.** 80 to 400 ms on three curves. Motion only confirms: a replayed step slides in, a countersignature line draws from left to right, a meter fills. Nothing loops, and every duration is 0 under `prefers-reduced-motion`.
+**Motion.** 80 to 400 ms, only to confirm (a step slides in, a signature line draws); 0 under `prefers-reduced-motion`.
+
+## Time and order
+
+A recorded event keeps its recording time, labelled "Recorded … UTC". A visitor's own act (a countersignature, a rejection, a message it sends, an audit entry) shows the moment the visitor acted, in their zone and in UTC. Ticket times are UTC. The mock-ups' "today" is 23 February 2027 at UTC+7, after every recording (9 February) and the last scoring (14 February). Nothing runs while a run is in Awaiting approval: approving one action while another is open only records the countersignature, and the approved actions run once the last one is decided.
 
 ## The approval moment
 
-Each action is a card, decided on its own. It answers, in order: **what would change** (a Now and After table per record); **against which limit** (a bar from 0 to 70 USD with the 50.00 USD supervisor cap marked and the admin-only zone shaded, then one line per policy check with its article); **who asked** (the agent, its role and sandbox, the run step, its stated reason); then the two signature slots and Approve or Reject. Rejecting asks for a reason from a fixed list, so a replay can follow it and no visitor text reaches the model. An action above the supervisor cap shows "Admin only" and can still be rejected. A proposal whose arguments changed loses its countersignature. In the run view, amber marks only the wait: the current state, the badge and the panel that lead here.
+Each action is a card, decided on its own: **what would change** (Now and After); **against which limit** (a bar with the 50.00 USD supervisor cap, then each policy check with its article); **who asked** (agent, role, recorded step, stated reason); then the two signature slots and Approve or Reject, named with the action. Above the cap only Reject is offered; changed arguments cannot run. "What ran, and when" lists the visitor's acts in order.
 
 ## Recorded or live, at a glance
 
-A replay has a hatched left edge, a REPLAY tag with a tape icon, "Recorded" with the date and time in UTC, the model ID and the seed, and the sentence "Nothing here is happening now". It sits on the run, approval and trace screens; hatching means a replay and nothing else. A live run has a solid frame, a filled dot and the plan's label "Live, model `<id>`, may differ from the recording". Shape and words tell them apart, not colour alone, and a replay's cost says replaying spends 0 Neurons.
+A replay has a hatched left edge, a REPLAY tag, "Recorded" with the date and time in UTC, the model ID, the seed, and "Nothing here is happening now", on the run, approval, trace and paused screens; hatching means a replay and nothing else. A live run has a solid frame, a filled dot and the plan's label "Live, model `<id>`, may differ from the recording".
 
 ## Neurons and the pause
 
-Two meters that never mix: the **run budget** (steps, model calls and Neurons against the run's caps) in the run's status card, and the **day's live allowance** (live runs out of 5, Neurons out of 4,000) in the sidebar, or a chip on a phone. Both fill in graphite at any level: a full meter is a schedule, not a fault. The paused screen uses a moon on blue, the plan's sentence word for word with the reset time in the visitor's zone and in UTC, a list of what still works, and the recording of the same ticket right below; the primary button becomes "Play the recording". It uses no red and no amber.
+The **run budget** (steps, model calls and Neurons against the run's caps) sits in the run's status card; the **day's live allowance** (runs out of 5, Neurons out of 4,000) in the sidebar, or a chip on a phone. Both fill in graphite: a full meter is a schedule, not a fault. The pause uses a moon on blue, the plan's sentence word for word when the share is used up, a second sentence when the 5 runs are, what still works, and the recording right below. No red, no amber.
 
 ## A readable trace
 
-One row per event: time from the start, an icon for its kind, a plain title, arguments and result side by side in monospace, then latency and Neurons. State changes are thin divider rows; model calls have a black icon and their tokens; a failed call is red; a retry is indented under its call with its wait; a guardrail block in the agent has a red outline and a refusal by the server a red fill; a countersignature is blue, an executed effect green. Tool-result text that gives orders gets a red wavy underline. Filters by kind sit above, totals beside.
+One row per event: time from the start, an icon for its kind, a plain title, arguments and result in monospace, latency and Neurons. A retry is indented under its call; a guardrail block has a red outline and a server refusal a red fill; tool-result text that gives orders gets a red wavy underline.
 
-## States every screen needs
+## Controls, states and marks
 
-Loading, empty, error (the recordings still play), paused, scoring day, sandbox expired, above your cap, proposal changed, recording stale, no live score yet, sign-ins used up. Each mock-up shows its own in a dashed band below the screen.
+Every control is real (buttons, radios in a fieldset with a legend, a search input, a range for the replay position, links); tables have captions and row and column headers; focus is a 2 px blue ring. A dashed band below each mock-up shows its other states (loading, empty, error, paused, expired, above the cap, changed); on the code-driven run view it sets the two run shapes side by side. Every card, table and timeline holding an invented measurement or a model's output carries an ILLUSTRATIVE tag, repeated down long timelines, so a crop of any part says so; the [test log](qa/entry-02-design.md) shows that the numbers still obey the plan's arithmetic.
 
-## Numbers that do not exist yet
+## Proposed, not in the plan yet
 
-Every card or table that holds a number a later entry will measure carries a dashed ILLUSTRATIVE tag, besides the ribbon at the top, so a cropped screenshot still says so. The invented numbers still follow the plan's arithmetic (Neuron rates, caps, run counts, sample sizes); the [test log](qa/entry-02-design.md) shows the sums.
+- **Rejection reasons come from a fixed list.** The brief asks for a reason, and a fixed list keeps visitors' free text out of the demo.
+- **A run with one action approved and one rejected runs the approved one and ends Done.** The plan lists the ending Rejected but not this mixed case, which the approval screen shows.
+- **Run live is off once the share left is smaller than one model call's reservation.** The plan reserves per call, so a run that could not make its first call should not start.
 
 ## Rejected
 
-Tea illustrations or a mascot (the product is the desk, not the shop); "AI" sparkle icons; red or amber for the pause; a green Approve button (green means it already ran; approving is a person's act, so blue); tables squeezed onto a phone; fonts from a font host; a third typeface; a number without its marker.
+Tea illustrations or a mascot; "AI" sparkles; red or amber for the pause; a green Approve button (green means it already ran); fonts from a font host; a number without its marker.

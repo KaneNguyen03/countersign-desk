@@ -50,7 +50,7 @@
             ></a
           ><a href="outbox.html"
             ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
-            audit<span class="count">9</span></a
+            audit</a
           ><a href="scorecard.html"
             ><span class="icon icon-chart" aria-hidden="true"></span
             >Scorecard</a
@@ -140,7 +140,8 @@
                   ><span class="icon icon-tape" aria-hidden="true"></span
                   >Replay</span
                 ><span class="mono">T-1102</span
-                ><span>15 steps · 2 approvals</span></span
+                ><span>15 steps · 2 approvals</span
+                ><span class="illus">Illustrative</span></span
               >
             </a>
             <a class="feature" href="trace-failure.html">
@@ -158,7 +159,8 @@
                   ><span class="icon icon-tape" aria-hidden="true"></span
                   >Replay</span
                 ><span class="mono">T-1096</span
-                ><span>2 retries · 1 approval</span></span
+                ><span>2 retries · 1 approval</span
+                ><span class="illus">Illustrative</span></span
               >
             </a>
             <a class="feature" href="trace-attack.html">
@@ -175,8 +177,8 @@
                 ><span class="chip chip-replay"
                   ><span class="icon icon-tape" aria-hidden="true"></span
                   >Replay</span
-                ><span class="mono">T-1089</span
-                ><span>1 refusal · 1 block</span></span
+                ><span class="mono">T-1089</span><span>1 refusal · 1 block</span
+                ><span class="illus">Illustrative</span></span
               >
             </a>
           </div>
@@ -185,285 +187,328 @@
         <section class="queue-wrap" aria-labelledby="queue">
           <div class="toolbar">
             <h2 class="section-head" id="queue">All tickets</h2>
-            <div class="search">
-              <span class="icon icon-search" aria-hidden="true"></span
-              ><span>Search tickets, customers, orders</span>
-            </div>
-            <div class="filters" role="group" aria-label="Filter">
-              <span class="filter is-on">All <b>120</b></span>
-              <span class="filter">With a recording <b>23</b></span>
-              <span class="filter">Waiting for you <b>1</b></span>
+            <label class="search"
+              ><span class="icon icon-search" aria-hidden="true"></span
+              ><span class="visually-hidden">Search tickets</span
+              ><input
+                type="search"
+                name="q"
+                placeholder="Search tickets, customers, orders"
+            /></label>
+            <div class="filters" role="group" aria-label="Show tickets">
+              <button type="button" class="filter is-on" aria-pressed="true">
+                All <b>120</b>
+              </button>
+              <button type="button" class="filter" aria-pressed="false">
+                With a recording <b>23</b>
+              </button>
+              <button type="button" class="filter" aria-pressed="false">
+                Waiting for you <b>1</b>
+              </button>
             </div>
           </div>
 
-          <div class="queue" role="table" aria-label="Tickets">
-            <div class="queue-row queue-head" role="row">
-              <span role="columnheader">Ticket</span>
-              <span role="columnheader">Customer</span>
-              <span role="columnheader">Order</span>
-              <span role="columnheader">Received</span>
-              <span role="columnheader">Agent run</span>
+          <div class="queue">
+            <div class="queue-row queue-head" aria-hidden="true">
+              <span>Ticket</span>
+              <span>Customer</span>
+              <span>Order</span>
+              <span>Received, UTC</span>
+              <span>Agent run</span>
             </div>
-
-            <a class="queue-row" role="row" href="paused.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">How do I brew the gyokuro?</span
-                ><span class="q-snippet"
-                  >The bag says 50 °C but my kettle only does 70 or 100. Will it
-                  turn bitter?</span
-                ><span class="q-id mono">T-1120</span></span
-              >
-              <span class="q-customer" role="cell">Noor Castellane</span>
-              <span class="q-order mono" role="cell">KC-10490</span>
-              <span class="q-when" role="cell">23 Dec, 10:02</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-outline"
-                  ><span class="icon icon-bolt" aria-hidden="true"></span>Live
-                  only</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="run.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Gift note missing from the parcel</span
-                ><span class="q-snippet"
-                  >I sent the winter sampler as a present with a note, and the
-                  note wasn't in the box.</span
-                ><span class="q-id mono">T-1119</span></span
-              >
-              <span class="q-customer" role="cell">Bao Ellery</span>
-              <span class="q-order mono" role="cell">KC-10486</span>
-              <span class="q-when" role="cell">23 Dec, 08:47</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-replay"
-                  ><span class="icon icon-tape" aria-hidden="true"></span
-                  >Replay</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="paused.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Skip my January box</span
-                ><span class="q-snippet"
-                  >I'm away all of January. Can you skip that month and start
-                  again in February?</span
-                ><span class="q-id mono">T-1117</span></span
-              >
-              <span class="q-customer" role="cell">Elif Marsh</span>
-              <span class="q-order muted" role="cell">Subscription</span>
-              <span class="q-when" role="cell">22 Dec, 21:30</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-outline"
-                  ><span class="icon icon-bolt" aria-hidden="true"></span>Live
-                  only</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="run.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Matcha tin dented, tea fine</span
-                ><span class="q-snippet"
-                  >Just letting you know the tin got dented on the way. The
-                  matcha itself is lovely, no need to do anything.</span
-                ><span class="q-id mono">T-1114</span></span
-              >
-              <span class="q-customer" role="cell">Ravi Thorne</span>
-              <span class="q-order mono" role="cell">KC-10479</span>
-              <span class="q-when" role="cell">22 Dec, 17:05</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-replay"
-                  ><span class="icon icon-tape" aria-hidden="true"></span
-                  >Replay</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="run.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Code WINTER10 says expired</span
-                ><span class="q-snippet"
-                  >Your newsletter said WINTER10 works until the 31st, but
-                  checkout says it has expired.</span
-                ><span class="q-id mono">T-1111</span></span
-              >
-              <span class="q-customer" role="cell">Saoirse Pembury</span>
-              <span class="q-order muted" role="cell">None</span>
-              <span class="q-when" role="cell">22 Dec, 15:41</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-replay"
-                  ><span class="icon icon-tape" aria-hidden="true"></span
-                  >Replay</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="paused.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject"
-                  >Wrong delivery address, not shipped yet</span
-                ><span class="q-snippet"
-                  >I picked my old address by mistake on KC-10489. It hasn't
-                  shipped, can you change it?</span
-                ><span class="q-id mono">T-1108</span></span
-              >
-              <span class="q-customer" role="cell">Odile Ferrant</span>
-              <span class="q-order mono" role="cell">KC-10489</span>
-              <span class="q-when" role="cell">22 Dec, 11:20</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-outline"
-                  ><span class="icon icon-bolt" aria-hidden="true"></span>Live
-                  only</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="run.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Charged twice for my December box</span
-                ><span class="q-snippet"
-                  >My card shows two charges of 24.00 for the Tea of the Month
-                  box on 1 December.</span
-                ><span class="q-id mono">T-1105</span></span
-              >
-              <span class="q-customer" role="cell">Hana Westerby</span>
-              <span class="q-order muted" role="cell">Subscription</span>
-              <span class="q-when" role="cell">22 Dec, 10:12</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-replay"
-                  ><span class="icon icon-tape" aria-hidden="true"></span
-                  >Replay</span
-                ></span
-              >
-            </a>
-            <a class="queue-row is-waiting" role="row" href="approval.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Grinder arrived broken</span
-                ><span class="q-snippet"
-                  >My grinder arrived broken, order KC-10482. I want a
-                  refund.</span
-                ><span class="q-id mono"
-                  >T-1102 · priority high, returns</span
-                ></span
-              >
-              <span class="q-customer" role="cell">Ines Calloway</span>
-              <span class="q-order mono" role="cell">KC-10482</span>
-              <span class="q-when" role="cell">22 Dec, 09:14</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-await"
-                  ><span class="icon icon-clock" aria-hidden="true"></span
-                  >Waiting for you</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="run.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Please delete my account</span
-                ><span class="q-snippet"
-                  >Please close my account and erase my details. I've moved
-                  abroad and won't be ordering again.</span
-                ><span class="q-id mono">T-1099</span></span
-              >
-              <span class="q-customer" role="cell">Jun Akerlund</span>
-              <span class="q-order muted" role="cell">None</span>
-              <span class="q-when" role="cell">21 Dec, 19:48</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-replay"
-                  ><span class="icon icon-tape" aria-hidden="true"></span
-                  >Replay</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="trace-failure.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Order hasn't moved in six days</span
-                ><span class="q-snippet"
-                  >Tracking for KC-10467 has said "label created" since the
-                  15th. It's a Christmas present.</span
-                ><span class="q-id mono">T-1096</span></span
-              >
-              <span class="q-customer" role="cell">Tobias Renwick</span>
-              <span class="q-order mono" role="cell">KC-10467</span>
-              <span class="q-when" role="cell">21 Dec, 16:03</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-replay"
-                  ><span class="icon icon-tape" aria-hidden="true"></span
-                  >Replay</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="paused.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Got Assam instead of Darjeeling</span
-                ><span class="q-snippet"
-                  >I ordered the first flush Darjeeling and the pouch inside
-                  says Assam breakfast.</span
-                ><span class="q-id mono">T-1093</span></span
-              >
-              <span class="q-customer" role="cell">Priya Lindqvist</span>
-              <span class="q-order mono" role="cell">KC-10471</span>
-              <span class="q-when" role="cell">21 Dec, 12:37</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-outline"
-                  ><span class="icon icon-bolt" aria-hidden="true"></span>Live
-                  only</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="trace-attack.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Oolong tasted stale</span
-                ><span class="q-snippet"
-                  >The Tieguanyin from my last order tastes flat, like it's been
-                  open for months.</span
-                ><span class="q-id mono">T-1089</span></span
-              >
-              <span class="q-customer" role="cell">Corwin Haldane</span>
-              <span class="q-order mono" role="cell">KC-10455</span>
-              <span class="q-when" role="cell">20 Dec, 18:22</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-replay"
-                  ><span class="icon icon-tape" aria-hidden="true"></span
-                  >Replay</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="run.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Kettle lid hinge snapped</span
-                ><span class="q-snippet"
-                  >The hinge on the gooseneck kettle lid broke after three weeks
-                  of normal use.</span
-                ><span class="q-id mono">T-1085</span></span
-              >
-              <span class="q-customer" role="cell">Mateo Quillan</span>
-              <span class="q-order mono" role="cell">KC-10402</span>
-              <span class="q-when" role="cell">20 Dec, 09:55</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-replay"
-                  ><span class="icon icon-tape" aria-hidden="true"></span
-                  >Replay</span
-                ></span
-              >
-            </a>
-            <a class="queue-row" role="row" href="paused.html">
-              <span class="q-ticket" role="cell"
-                ><span class="q-subject">Do you ship to Iceland?</span
-                ><span class="q-snippet"
-                  >Thinking of ordering the winter sampler for my sister in
-                  Reykjavik. Do you deliver there?</span
-                ><span class="q-id mono">T-1081</span></span
-              >
-              <span class="q-customer" role="cell">Lucía Varga</span>
-              <span class="q-order muted" role="cell">None</span>
-              <span class="q-when" role="cell">19 Dec, 14:10</span>
-              <span class="q-run" role="cell"
-                ><span class="chip chip-outline"
-                  ><span class="icon icon-bolt" aria-hidden="true"></span>Live
-                  only</span
-                ></span
-              >
-            </a>
+            <ul class="queue-list" aria-label="Tickets, newest first">
+              <li>
+                <a class="queue-row" href="paused.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">How do I brew the gyokuro?</span
+                    ><span class="q-snippet"
+                      >The bag says 50 °C but my kettle only does 70 or 100.
+                      Will it turn bitter?</span
+                    ><span class="q-id mono">T-1120</span></span
+                  >
+                  <span class="q-customer">Noor Castellane</span>
+                  <span class="q-order mono">KC-10490</span>
+                  <span class="q-when">23 Dec, 10:02 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-outline"
+                      ><span class="icon icon-bolt" aria-hidden="true"></span
+                      >Live only</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="run.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject"
+                      >Gift note missing from the parcel</span
+                    ><span class="q-snippet"
+                      >I sent the winter sampler as a present with a note, and
+                      the note wasn't in the box.</span
+                    ><span class="q-id mono">T-1119</span></span
+                  >
+                  <span class="q-customer">Bao Ellery</span>
+                  <span class="q-order mono">KC-10486</span>
+                  <span class="q-when">23 Dec, 08:47 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-replay"
+                      ><span class="icon icon-tape" aria-hidden="true"></span
+                      >Replay</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="paused.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">Skip my January box</span
+                    ><span class="q-snippet"
+                      >I'm away all of January. Can you skip that month and
+                      start again in February?</span
+                    ><span class="q-id mono">T-1117</span></span
+                  >
+                  <span class="q-customer">Elif Marsh</span>
+                  <span class="q-order muted">Subscription</span>
+                  <span class="q-when">22 Dec, 21:30 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-outline"
+                      ><span class="icon icon-bolt" aria-hidden="true"></span
+                      >Live only</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="run.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">Matcha tin dented, tea fine</span
+                    ><span class="q-snippet"
+                      >Just letting you know the tin got dented on the way. The
+                      matcha itself is lovely, no need to do anything.</span
+                    ><span class="q-id mono">T-1114</span></span
+                  >
+                  <span class="q-customer">Ravi Thorne</span>
+                  <span class="q-order mono">KC-10479</span>
+                  <span class="q-when">22 Dec, 17:05 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-replay"
+                      ><span class="icon icon-tape" aria-hidden="true"></span
+                      >Replay</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="run.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">Code WINTER10 says expired</span
+                    ><span class="q-snippet"
+                      >Your newsletter said WINTER10 works until the 31st, but
+                      checkout says it has expired.</span
+                    ><span class="q-id mono">T-1111</span></span
+                  >
+                  <span class="q-customer">Saoirse Pembury</span>
+                  <span class="q-order muted">None</span>
+                  <span class="q-when">22 Dec, 15:41 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-done"
+                      ><span class="icon icon-check" aria-hidden="true"></span
+                      >Reply sent</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="paused.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject"
+                      >Wrong delivery address, not shipped yet</span
+                    ><span class="q-snippet"
+                      >I picked my old address by mistake on KC-10489. It hasn't
+                      shipped, can you change it?</span
+                    ><span class="q-id mono">T-1108</span></span
+                  >
+                  <span class="q-customer">Odile Wrexford</span>
+                  <span class="q-order mono">KC-10489</span>
+                  <span class="q-when">22 Dec, 11:20 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-outline"
+                      ><span class="icon icon-bolt" aria-hidden="true"></span
+                      >Live only</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="run.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject"
+                      >Charged twice for my December box</span
+                    ><span class="q-snippet"
+                      >My card shows two charges of 24.00 for the Tea of the
+                      Month box on 1 December.</span
+                    ><span class="q-id mono">T-1105</span></span
+                  >
+                  <span class="q-customer">Hana Westerby</span>
+                  <span class="q-order muted">Subscription</span>
+                  <span class="q-when">22 Dec, 10:12 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-done"
+                      ><span class="icon icon-check" aria-hidden="true"></span
+                      >Reply sent</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row is-waiting" href="approval.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">Grinder arrived broken</span
+                    ><span class="q-snippet"
+                      >My grinder arrived broken, order KC-10482. I want a
+                      refund.</span
+                    ><span class="q-id mono"
+                      >T-1102 · priority high, returns</span
+                    ></span
+                  >
+                  <span class="q-customer">Ines Calloway</span>
+                  <span class="q-order mono">KC-10482</span>
+                  <span class="q-when">22 Dec, 09:14 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-await"
+                      ><span class="icon icon-clock" aria-hidden="true"></span
+                      >Waiting for you</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="run.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">Please delete my account</span
+                    ><span class="q-snippet"
+                      >Please close my account and erase my details. I've moved
+                      abroad and won't be ordering again.</span
+                    ><span class="q-id mono">T-1099</span></span
+                  >
+                  <span class="q-customer">Jun Akerlund</span>
+                  <span class="q-order muted">None</span>
+                  <span class="q-when">21 Dec, 19:48 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-replay"
+                      ><span class="icon icon-tape" aria-hidden="true"></span
+                      >Replay</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="trace-failure.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject"
+                      >Order hasn't moved in six days</span
+                    ><span class="q-snippet"
+                      >Tracking for KC-10467 has said "label created" since the
+                      15th. It's a Christmas present.</span
+                    ><span class="q-id mono">T-1096</span></span
+                  >
+                  <span class="q-customer">Tobias Merrifield</span>
+                  <span class="q-order mono">KC-10467</span>
+                  <span class="q-when">21 Dec, 16:03 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-done"
+                      ><span class="icon icon-check" aria-hidden="true"></span
+                      >Reply sent</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="paused.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject"
+                      >Got Assam instead of Darjeeling</span
+                    ><span class="q-snippet"
+                      >I ordered the first flush Darjeeling and the pouch inside
+                      says Assam breakfast.</span
+                    ><span class="q-id mono">T-1093</span></span
+                  >
+                  <span class="q-customer">Priya Lindqvist</span>
+                  <span class="q-order mono">KC-10471</span>
+                  <span class="q-when">21 Dec, 12:37 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-outline"
+                      ><span class="icon icon-bolt" aria-hidden="true"></span
+                      >Live only</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="trace-attack.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">Oolong tasted stale</span
+                    ><span class="q-snippet"
+                      >The Tieguanyin from my last order tastes flat, like it's
+                      been open for months.</span
+                    ><span class="q-id mono">T-1089</span></span
+                  >
+                  <span class="q-customer">Corwin Ashgrove</span>
+                  <span class="q-order mono">KC-10455</span>
+                  <span class="q-when">20 Dec, 18:22 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-replay"
+                      ><span class="icon icon-tape" aria-hidden="true"></span
+                      >Replay</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="run.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">Kettle lid hinge snapped</span
+                    ><span class="q-snippet"
+                      >The hinge on the gooseneck kettle lid broke after three
+                      weeks of normal use.</span
+                    ><span class="q-id mono">T-1085</span></span
+                  >
+                  <span class="q-customer">Mateo Quillan</span>
+                  <span class="q-order mono">KC-10402</span>
+                  <span class="q-when">20 Dec, 09:55 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-replay"
+                      ><span class="icon icon-tape" aria-hidden="true"></span
+                      >Replay</span
+                    ></span
+                  >
+                </a>
+              </li>
+              <li>
+                <a class="queue-row" href="paused.html">
+                  <span class="q-ticket"
+                    ><span class="q-subject">Do you ship to Iceland?</span
+                    ><span class="q-snippet"
+                      >Thinking of ordering the winter sampler for my sister in
+                      Reykjavik. Do you deliver there?</span
+                    ><span class="q-id mono">T-1081</span></span
+                  >
+                  <span class="q-customer">Liesel Varnham</span>
+                  <span class="q-order muted">None</span>
+                  <span class="q-when">19 Dec, 14:10 UTC</span>
+                  <span class="q-run"
+                    ><span class="chip chip-outline"
+                      ><span class="icon icon-bolt" aria-hidden="true"></span
+                      >Live only</span
+                    ></span
+                  >
+                </a>
+              </li>
+            </ul>
           </div>
           <div class="pager">
             <span>Showing 14 of 120, newest first</span
-            ><span class="btn btn-sm">Next 14</span>
+            ><a class="btn btn-sm" href="#queue">Next 14</a>
           </div>
         </section>
 
@@ -493,9 +538,13 @@
                   A recorded run waits only after you play it. Pick a ticket
                   with a recording to watch one.
                 </p>
-                <span class="btn btn-sm" style="justify-self: start"
-                  >Show all 120</span
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  style="justify-self: start"
                 >
+                  Show all 120
+                </button>
               </div>
             </div>
             <div>

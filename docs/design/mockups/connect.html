@@ -50,7 +50,7 @@
             ></a
           ><a href="outbox.html"
             ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
-            audit<span class="count">9</span></a
+            audit</a
           ><a href="scorecard.html"
             ><span class="icon icon-chart" aria-hidden="true"></span
             >Scorecard</a
@@ -101,10 +101,10 @@
               <h2 class="label" id="ep">MCP endpoint</h2>
               <div class="endpoint-row">
                 <code class="endpoint-url">https://desk.example.com/mcp</code>
-                <span class="btn btn-sm"
-                  ><span class="icon icon-copy" aria-hidden="true"></span
-                  >Copy</span
-                >
+                <button type="button" class="btn btn-sm">
+                  <span class="icon icon-copy" aria-hidden="true"></span
+                  >Copy<span class="visually-hidden"> the endpoint</span>
+                </button>
               </div>
               <div class="meta-row">
                 <span class="chip chip-outline">MCP 2026-07-28</span
@@ -135,7 +135,9 @@
                 </p>
                 <p class="muted">
                   Every call counts against the site's daily cap of 3,000 tool
-                  calls and is written to the audit log.
+                  calls and is written to the server's audit log. With no token
+                  there is no sandbox, so these calls never appear in a
+                  visitor's own log.
                 </p>
               </div>
             </section>
@@ -175,9 +177,12 @@
           <section class="card" aria-labelledby="cfg">
             <div class="card-head">
               <h2 class="card-title" id="cfg">Client configuration</h2>
-              <div class="filters" role="group" aria-label="Format">
-                <span class="filter is-on">JSON</span
-                ><span class="filter">Sign-in flow</span>
+              <div class="filters" role="group" aria-label="Show">
+                <button type="button" class="filter is-on" aria-pressed="true">
+                  JSON</button
+                ><button type="button" class="filter" aria-pressed="false">
+                  Sign-in flow
+                </button>
               </div>
             </div>
             <div class="card-body stack-sm">
@@ -209,24 +214,27 @@
             <p class="scroll-hint">Scroll sideways for every role.</p>
             <div class="table-wrap">
               <table class="table matrix">
+                <caption class="visually-hidden">
+                  Who may call each MCP tool, by role
+                </caption>
                 <thead>
                   <tr>
-                    <th>Tool</th>
-                    <th>Kind</th>
-                    <th class="role">Anonymous</th>
-                    <th class="role">Agent</th>
-                    <th class="role">Supervisor</th>
-                    <th class="role">Admin</th>
+                    <th scope="col">Tool</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col" class="role">Anonymous</th>
+                    <th scope="col" class="role">Agent</th>
+                    <th scope="col" class="role">Supervisor</th>
+                    <th scope="col" class="role">Admin</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr class="group">
-                    <td colspan="6">
+                    <th colspan="6" scope="colgroup">
                       Read, on the shared seed or your sandbox
-                    </td>
+                    </th>
                   </tr>
                   <tr>
-                    <td class="mono">search_tickets</td>
+                    <th scope="row" class="mono">search_tickets</th>
                     <td>read</td>
                     <td class="yes">
                       <span class="icon icon-check" aria-hidden="true"></span
@@ -246,7 +254,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">get_ticket</td>
+                    <th scope="row" class="mono">get_ticket</th>
                     <td>read</td>
                     <td class="yes">
                       <span class="icon icon-check" aria-hidden="true"></span
@@ -266,7 +274,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">get_customer</td>
+                    <th scope="row" class="mono">get_customer</th>
                     <td>read</td>
                     <td class="yes">
                       <span class="icon icon-check" aria-hidden="true"></span
@@ -286,7 +294,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">list_orders</td>
+                    <th scope="row" class="mono">list_orders</th>
                     <td>read</td>
                     <td class="yes">
                       <span class="icon icon-check" aria-hidden="true"></span
@@ -306,7 +314,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">search_kb</td>
+                    <th scope="row" class="mono">search_kb</th>
                     <td>read</td>
                     <td class="yes">
                       <span class="icon icon-check" aria-hidden="true"></span
@@ -326,7 +334,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">get_proposal</td>
+                    <th scope="row" class="mono">get_proposal</th>
                     <td>read</td>
                     <td class="yes">
                       <span class="icon icon-check" aria-hidden="true"></span
@@ -346,12 +354,12 @@
                     </td>
                   </tr>
                   <tr class="group">
-                    <td colspan="6">
+                    <th colspan="6" scope="colgroup">
                       Low-risk writes, reversible, no approval
-                    </td>
+                    </th>
                   </tr>
                   <tr>
-                    <td class="mono">add_internal_note</td>
+                    <th scope="row" class="mono">add_internal_note</th>
                     <td>write</td>
                     <td class="no">refused</td>
                     <td class="yes">
@@ -368,7 +376,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">set_ticket_fields</td>
+                    <th scope="row" class="mono">set_ticket_fields</th>
                     <td>write</td>
                     <td class="no">refused</td>
                     <td class="yes">
@@ -385,10 +393,12 @@
                     </td>
                   </tr>
                   <tr class="group">
-                    <td colspan="6">Proposals: create a pending action only</td>
+                    <th colspan="6" scope="colgroup">
+                      Proposals: create a pending action only
+                    </th>
                   </tr>
                   <tr>
-                    <td class="mono">propose_reply</td>
+                    <th scope="row" class="mono">propose_reply</th>
                     <td>propose</td>
                     <td class="no">refused</td>
                     <td class="yes">
@@ -405,7 +415,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">propose_credit</td>
+                    <th scope="row" class="mono">propose_credit</th>
                     <td>propose</td>
                     <td class="no">refused</td>
                     <td class="yes">
@@ -422,7 +432,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">propose_close</td>
+                    <th scope="row" class="mono">propose_close</th>
                     <td>propose</td>
                     <td class="no">refused</td>
                     <td class="yes">
@@ -439,7 +449,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">propose_erase_customer</td>
+                    <th scope="row" class="mono">propose_erase_customer</th>
                     <td>propose</td>
                     <td class="no">refused</td>
                     <td class="yes">
@@ -456,12 +466,12 @@
                     </td>
                   </tr>
                   <tr class="group">
-                    <td colspan="6">
+                    <th colspan="6" scope="colgroup">
                       Effects: run only what a person countersigned
-                    </td>
+                    </th>
                   </tr>
                   <tr>
-                    <td class="mono">execute_proposal</td>
+                    <th scope="row" class="mono">execute_proposal</th>
                     <td>execute</td>
                     <td class="no">refused</td>
                     <td class="yes">
@@ -481,7 +491,7 @@
                     </td>
                   </tr>
                   <tr class="is-person">
-                    <td>Countersign a proposal</td>
+                    <th scope="row">Countersign a proposal</th>
                     <td>web page only</td>
                     <td class="no">refused</td>
                     <td class="no">refused</td>
@@ -491,7 +501,8 @@
                     </td>
                     <td class="sign">
                       <span class="icon icon-sign" aria-hidden="true"></span>
-                      all, with erasure and credits above 50.00 USD
+                      everything a supervisor can, plus erasure and credits
+                      above 50.00 USD
                     </td>
                   </tr>
                 </tbody>
@@ -521,9 +532,9 @@
                   <span class="mono">sb-7f3a</span>
                 </p>
                 <p class="muted">
-                  Your token is for this server only. Change role by signing in
-                  again; your sandbox is kept until it expires at 10:12
-                  tomorrow.
+                  Your token is for this server only. Your sandbox is deleted at
+                  17:06 tomorrow, your time (10:06 UTC), 24 hours after your
+                  first change.
                 </p>
               </div>
             </div>
@@ -534,7 +545,7 @@
                 <p class="muted">
                   The demo allows 30 sign-ins a day for the whole site.
                   Anonymous read-only access still works, and sign-in opens
-                  again at 07:00 your time.
+                  again at 07:00 your time (00:00 UTC).
                 </p>
               </div>
             </div>

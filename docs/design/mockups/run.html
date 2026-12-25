@@ -50,7 +50,7 @@
             ></a
           ><a href="outbox.html"
             ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
-            audit<span class="count">9</span></a
+            audit</a
           ><a href="scorecard.html"
             ><span class="icon icon-chart" aria-hidden="true"></span
             >Scorecard</a
@@ -100,7 +100,7 @@
               Calloway</span
             >
             <span>Order <span class="mono">KC-10482</span></span>
-            <span>Received 22 Dec 2026, 09:14</span>
+            <span>Received 22 Dec 2026, 09:14 UTC</span>
             <span class="chip chip-await"
               ><span class="icon icon-clock" aria-hidden="true"></span>Awaiting
               approval</span
@@ -113,10 +113,9 @@
                 aria-hidden="true"
               ></span
             ></a>
-            <a class="btn" href="paused.html"
-              ><span class="icon icon-bolt" aria-hidden="true"></span>Run
-              live</a
-            >
+            <button type="button" class="btn">
+              <span class="icon icon-bolt" aria-hidden="true"></span>Run live
+            </button>
           </div>
         </div>
 
@@ -125,7 +124,12 @@
           <a href="approval.html"
             >Approval <span class="chip chip-await">2</span></a
           >
-          <a href="trace-failure.html">Trace</a>
+          <span
+            class="tab-off"
+            aria-disabled="true"
+            title="This ticket's trace is not among the mock-ups"
+            >Trace</span
+          >
           <a href="outbox.html">Outbox</a>
         </nav>
 
@@ -146,14 +150,31 @@
               >
             </div>
             <div class="replay-controls">
-              <span class="icon-btn" aria-label="Back to start"
-                ><span class="icon icon-back" aria-hidden="true"></span
-              ></span>
-              <span class="icon-btn" aria-label="Play"
-                ><span class="icon icon-play" aria-hidden="true"></span
-              ></span>
-              <span class="scrub" style="--at: 62%" aria-hidden="true"></span>
-              <span class="mono xsmall">step 15, waiting for you</span>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Back to the start of the recording"
+              >
+                <span class="icon icon-back" aria-hidden="true"></span>
+              </button>
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Play the recording"
+              >
+                <span class="icon icon-play" aria-hidden="true"></span>
+              </button>
+              <input
+                type="range"
+                class="scrub"
+                min="0"
+                max="19"
+                value="15"
+                style="--at: 78.9%"
+                aria-label="Recording position"
+                aria-valuetext="Step 15 of 19, waiting for you"
+              />
+              <span class="mono xsmall">step 15 of 19, waiting for you</span>
             </div>
           </section>
 
@@ -218,17 +239,17 @@
                 ><span class="illus">Illustrative</span>
               </div>
               <div class="meter">
-                <div class="meter-row"><b>15 of 24</b><span>steps</span></div>
+                <div class="meter-row"><b>15 of 32</b><span>steps</span></div>
                 <div class="meter-track">
-                  <span class="meter-fill" style="--at: 62.5%"></span>
+                  <span class="meter-fill" style="--at: 46.9%"></span>
                 </div>
               </div>
               <div class="meter">
                 <div class="meter-row">
-                  <b>6 of 12</b><span>model calls</span>
+                  <b>6 of 16</b><span>model calls</span>
                 </div>
                 <div class="meter-track">
-                  <span class="meter-fill" style="--at: 50%"></span>
+                  <span class="meter-fill" style="--at: 37.5%"></span>
                 </div>
               </div>
               <div class="meter">
@@ -241,8 +262,8 @@
               </div>
               <p class="budget-note">
                 Spent when the run was recorded; replaying it spends 0 Neurons.
-                A run that reaches any cap stops as Halted. The caps are set
-                after the model spike.
+                The caps are guardrails, set after the model spike; they leave
+                room for the steps that follow your decision.
               </p>
             </div>
           </section>
@@ -251,12 +272,15 @@
             <section aria-label="Steps">
               <div class="timeline">
                 <div class="timeline-head">
-                  <span>15 steps, as recorded</span
+                  <span
+                    >15 steps, as recorded
+                    <span class="illus">Illustrative</span></span
                   ><span>time · Neurons (N)</span>
                 </div>
                 <div class="phase">
                   <h2 class="phase-head">
-                    Received <span class="phase-count">1 step</span>
+                    Received <span class="phase-count">1 step</span
+                    ><span class="illus">Illustrative</span>
                   </h2>
                   <div class="step">
                     <span class="step-icon"
@@ -278,7 +302,8 @@
                 <div class="phase">
                   <h2 class="phase-head">
                     Triaging
-                    <span class="phase-count">9 steps · 4 model calls</span>
+                    <span class="phase-count">9 steps · 4 model calls</span
+                    ><span class="illus">Illustrative</span>
                   </h2>
                   <div class="step is-model">
                     <span class="step-icon"
@@ -444,7 +469,8 @@
                 <div class="phase">
                   <h2 class="phase-head">
                     Drafting
-                    <span class="phase-count">2 steps · 1 model call</span>
+                    <span class="phase-count">2 steps · 1 model call</span
+                    ><span class="illus">Illustrative</span>
                   </h2>
                   <div class="step is-model">
                     <span class="step-icon"
@@ -485,7 +511,8 @@
                 <div class="phase">
                   <h2 class="phase-head">
                     Proposing
-                    <span class="phase-count">2 steps · 1 model call</span>
+                    <span class="phase-count">2 steps · 1 model call</span
+                    ><span class="illus">Illustrative</span>
                   </h2>
                   <div class="step is-model">
                     <span class="step-icon"
@@ -528,7 +555,8 @@
                 <div class="phase">
                   <h2 class="phase-head">
                     Awaiting approval
-                    <span class="phase-count">waiting since step 15</span>
+                    <span class="phase-count">waiting since step 15</span
+                    ><span class="illus">Illustrative</span>
                   </h2>
                   <div class="step is-person">
                     <span class="step-icon"
@@ -545,8 +573,8 @@
                         </h3>
                         <p class="small">
                           The agent cannot send or credit anything. The server
-                          runs a proposal only after a supervisor countersigns
-                          it.
+                          runs a proposal only after a supervisor or admin
+                          countersigns it.
                         </p>
                         <ul class="await-list">
                           <li>
@@ -571,8 +599,9 @@
                           ></a>
                         </div>
                         <p class="xsmall muted">
-                          Approve or reject each one. Your choices pick which
-                          recorded continuation plays.
+                          Approve or reject each one. Nothing runs until both
+                          are decided; then the recorded branch your choices
+                          pick plays on.
                         </p>
                       </div>
                     </div>
@@ -585,7 +614,7 @@
               <section class="card">
                 <div class="card-head">
                   <h2 class="card-title">Customer message</h2>
-                  <span class="muted xsmall">22 Dec, 09:14</span>
+                  <span class="muted xsmall">22 Dec, 09:14 UTC</span>
                 </div>
                 <div class="card-body message">
                   <p>
@@ -666,8 +695,11 @@
                   <span class="chip chip-replay"
                     ><span class="icon icon-tape" aria-hidden="true"></span
                     >Replay</span
-                  ><span>9 Feb 2027</span
-                  ><span class="mono">@cf/zai-org/glm-4.7-flash</span>
+                  ><span><strong>Recorded</strong> 9 Feb 2027, 14:32 UTC</span
+                  ><span class="mono">@cf/zai-org/glm-4.7-flash</span
+                  ><span class="replay-why"
+                    >Nothing here is happening now.</span
+                  >
                 </div>
               </div>
             </div>
@@ -675,8 +707,11 @@
               <p class="state-label">Live run</p>
               <div class="live-bar">
                 <span class="chip chip-live">Live</span
-                ><span class="mono">@cf/zai-org/glm-4.7-flash</span
-                ><span class="muted">may differ from the recording</span>
+                ><span
+                  >Live, model
+                  <span class="mono">@cf/zai-org/glm-4.7-flash</span>, may
+                  differ from the recording</span
+                >
               </div>
             </div>
             <div>

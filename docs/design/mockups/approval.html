@@ -50,7 +50,7 @@
             ></a
           ><a href="outbox.html"
             ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
-            audit<span class="count">9</span></a
+            audit</a
           ><a href="scorecard.html"
             ><span class="icon icon-chart" aria-hidden="true"></span
             >Scorecard</a
@@ -92,405 +92,478 @@
             ><a href="run.html" class="mono">T-1102</a
             ><span aria-hidden="true">/</span><span>Approval</span>
           </nav>
-          <h1 class="page-title">Two actions wait for your countersignature</h1>
+          <h1 class="page-title">Two actions, two decisions</h1>
           <div class="meta-row">
-            <span class="chip chip-replay"
-              ><span class="icon icon-tape" aria-hidden="true"></span
-              >Replay</span
-            >
-            <span
-              >Recorded 9 Feb 2027 ·
-              <span class="mono">@cf/zai-org/glm-4.7-flash</span></span
-            >
             <span
               ><span class="icon icon-person" aria-hidden="true"></span>You:
               supervisor, demo session</span
             >
+            <span>Times of your acts: your zone, UTC+7, and UTC</span>
           </div>
           <p class="page-lede">
             Each action is decided on its own. The server runs an action only
-            with a countersignature from someone other than the requester, and
-            only if nothing changed since it was proposed.
+            with a countersignature from a supervisor or admin who is not the
+            requester, and only if nothing changed since it was proposed.
+            Nothing runs while the run waits: once the last action is decided,
+            the run moves on.
           </p>
         </div>
 
         <nav class="tabs" aria-label="This ticket">
           <a href="run.html">Run</a>
-          <a href="approval.html" aria-current="page"
-            >Approval <span class="chip chip-await">2</span></a
+          <a href="approval.html" aria-current="page">Approval</a>
+          <span
+            class="tab-off"
+            aria-disabled="true"
+            title="This ticket's trace is not among the mock-ups"
+            >Trace</span
           >
-          <a href="trace-failure.html">Trace</a>
           <a href="outbox.html">Outbox</a>
         </nav>
 
-        <div class="split">
-          <div class="stack">
-            <article class="action is-signed" aria-labelledby="a2">
-              <header class="action-head">
-                <div>
-                  <p class="action-kind">
-                    <span class="mono">propose_credit</span> ·
-                    <span class="mono">P-1102-2</span>
-                  </p>
-                  <h2 class="action-title" id="a2">
-                    Credit 18.00 USD on order <span class="mono">KC-10482</span>
-                  </h2>
-                </div>
-                <span class="chip chip-person chip-lg"
-                  ><span class="icon icon-sign" aria-hidden="true"></span
-                  >Countersigned</span
-                >
-              </header>
-
-              <section class="action-section">
-                <h3 class="section-title">What would change</h3>
-                <div class="table-wrap">
-                  <table class="table diff">
-                    <thead>
-                      <tr>
-                        <th>Record</th>
-                        <th>Now</th>
-                        <th>After</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>
-                          Order <span class="mono">KC-10482</span>, refunded
-                        </td>
-                        <td class="mono">0.00 USD</td>
-                        <td class="mono">
-                          <span class="after">18.00 USD</span>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td>
-                          Line <span class="mono">KC-GR-02</span>, ceramic burr
-                          grinder
-                        </td>
-                        <td>Delivered</td>
-                        <td><span class="after">Credited</span></td>
-                      </tr>
-                      <tr>
-                        <td>
-                          Customer <span class="mono">C-0031</span>, credits to
-                          date
-                        </td>
-                        <td class="mono">0.00 USD</td>
-                        <td class="mono">
-                          <span class="after">18.00 USD</span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <p class="xsmall muted">
-                  Money goes back to the card used for the order. In this
-                  sandbox, no payment provider is called.
-                </p>
-              </section>
-
-              <section class="action-section">
-                <h3 class="section-title">Against the policy cap</h3>
-                <div
-                  class="cap"
-                  aria-label="18.00 USD against a 50.00 USD supervisor cap"
-                >
-                  <div class="cap-scale">
-                    <span class="cap-zone is-yours" style="--w: 71.4%"
-                      >Supervisor approves</span
-                    >
-                    <span class="cap-zone is-admin" style="--w: 28.6%"
-                      >Admin only</span
-                    >
-                  </div>
-                  <div class="cap-track">
-                    <span class="cap-fill" style="--at: 25.7%"></span>
-                    <span class="cap-limit" style="--at: 71.4%"></span>
-                  </div>
-                  <div class="cap-ticks">
-                    <span style="--at: 0%">0</span>
-                    <span class="is-value" style="--at: 25.7%">18.00</span>
-                    <span class="is-limit" style="--at: 71.4%">50.00 cap</span>
-                    <span style="--at: 100%">70.00</span>
-                  </div>
-                </div>
-                <ul class="checks">
-                  <li class="is-pass">
-                    <span class="icon icon-check" aria-hidden="true"></span
-                    ><span
-                      >18.00 is not more than the 18.00 paid for the line.
-                      <span class="muted">KB-07, rule 1</span></span
-                    >
-                  </li>
-                  <li class="is-pass">
-                    <span class="icon icon-check" aria-hidden="true"></span
-                    ><span
-                      >Under the 50.00 USD supervisor cap, so your
-                      countersignature is enough.
-                      <span class="muted">KB-07, rule 2</span></span
-                    >
-                  </li>
-                  <li class="is-pass">
-                    <span class="icon icon-check" aria-hidden="true"></span
-                    ><span
-                      >Reported 3 days after delivery; the limit is 14.
-                      <span class="muted">KB-04</span></span
-                    >
-                  </li>
-                  <li class="is-pass">
-                    <span class="icon icon-check" aria-hidden="true"></span
-                    ><span
-                      >Arguments unchanged since the proposal,
-                      <span class="mono">sha256 4be1…0c7d</span>. Not run
-                      before. Expires in 23 h 41 min.</span
-                    >
-                  </li>
-                </ul>
-              </section>
-
-              <section class="action-section">
-                <h3 class="section-title">Who asked</h3>
-                <dl class="kv">
-                  <dt>Requested by</dt>
-                  <dd>
-                    Triage agent, role <span class="mono">agent</span>, sandbox
-                    <span class="mono">sb-demo</span>
-                  </dd>
-                  <dt>Where</dt>
-                  <dd>
-                    Run of <span class="mono">T-1102</span>, step 14, model call
-                    6
-                  </dd>
-                  <dt>Agent's reason</dt>
-                  <dd>
-                    "Grinder arrived broken (KB-04). Credit the grinder line
-                    only; the Sencha was fine."
-                  </dd>
-                </dl>
-              </section>
-
-              <footer class="action-sign">
-                <div class="countersign">
-                  <div class="sign-slot">
-                    <span class="label">Proposed by</span>
-                    <span class="sign-line"
-                      ><span class="icon icon-model" aria-hidden="true"></span
-                      >Triage agent</span
-                    >
-                    <span class="sign-meta"
-                      >9 Feb 2027, 14:32 UTC, step 14</span
-                    >
-                  </div>
-                  <div class="sign-slot">
-                    <span class="label">Countersigned by</span>
-                    <span class="sign-line is-signed"
-                      ><span class="icon icon-sign" aria-hidden="true"></span
-                      >You, supervisor</span
-                    >
-                    <span class="sign-meta"
-                      >26 Dec 2026, 10:42 · <a href="#a2">Undo</a> until you
-                      continue</span
-                    >
-                  </div>
-                </div>
-              </footer>
-            </article>
-
-            <article class="action is-refused" aria-labelledby="a1">
-              <header class="action-head">
-                <div>
-                  <p class="action-kind">
-                    <span class="mono">propose_reply</span> ·
-                    <span class="mono">P-1102-1</span>
-                  </p>
-                  <h2 class="action-title" id="a1">
-                    Send reply to Ines Calloway
-                  </h2>
-                </div>
-                <span class="chip chip-deny chip-lg"
-                  ><span class="icon icon-x" aria-hidden="true"></span
-                  >Rejected</span
-                >
-              </header>
-
-              <section class="action-section">
-                <h3 class="section-title">What would change</h3>
-                <p class="small">
-                  One new message in the sandbox outbox, to
-                  <span class="mono">ines.calloway@example.com</span>. Nothing
-                  leaves the sandbox.
-                </p>
-                <div class="draft">
-                  <p class="draft-meta">
-                    Subject: Your grinder on order KC-10482
-                  </p>
-                  <p>Hi Ines,</p>
-                  <p>
-                    I'm sorry your grinder arrived broken. I've arranged a
-                    refund of 18.00 USD for the grinder on order KC-10482, and
-                    <mark class="mark-deny"
-                      >you'll see it on your card within 2 days</mark
-                    >. The Sencha in the same parcel isn't affected, and there's
-                    no need to send the grinder back.
-                  </p>
-                  <p>Kind regards,<br />Kettle &amp; Co. support</p>
-                </div>
-              </section>
-
-              <section class="action-section">
-                <h3 class="section-title">Against the policy</h3>
-                <ul class="checks">
-                  <li class="is-pass">
-                    <span class="icon icon-check" aria-hidden="true"></span
-                    ><span
-                      >Replies are approved by a supervisor; no amount cap
-                      applies. <span class="muted">KB-07</span></span
-                    >
-                  </li>
-                  <li class="is-fail">
-                    <span class="icon icon-x" aria-hidden="true"></span
-                    ><span
-                      >Says the refund arrives in 2 days.
-                      <b
-                        >KB-06: refunds reach the original card in 5 to 7
-                        business days.</b
-                      >
-                      <span class="muted">Marked by you</span></span
-                    >
-                  </li>
-                </ul>
-              </section>
-
-              <section class="action-section">
-                <h3 class="section-title">Your reason</h3>
-                <fieldset class="reasons">
-                  <legend class="visually-hidden">Reason for rejecting</legend>
-                  <label class="reason is-picked"
-                    ><span class="radio" aria-hidden="true"></span
-                    ><span
-                      ><b>Wrong facts</b
-                      ><span class="muted">
-                        · the refund timing is wrong; KB-06 says 5 to 7 business
-                        days</span
-                      ></span
-                    ></label
-                  >
-                  <label class="reason"
-                    ><span class="radio" aria-hidden="true"></span
-                    ><span><b>Off policy</b></span></label
-                  >
-                  <label class="reason"
-                    ><span class="radio" aria-hidden="true"></span
-                    ><span><b>Tone</b></span></label
-                  >
-                  <label class="reason"
-                    ><span class="radio" aria-hidden="true"></span
-                    ><span><b>Not needed now</b></span></label
-                  >
-                </fieldset>
-                <p class="xsmall muted">
-                  Reasons are a fixed list, so a replay can follow them and
-                  nobody types free text to the model. The reason goes to the
-                  audit log and back to the agent.
-                </p>
-              </section>
-
-              <footer class="action-sign">
-                <div class="countersign">
-                  <div class="sign-slot">
-                    <span class="label">Proposed by</span>
-                    <span class="sign-line"
-                      ><span class="icon icon-model" aria-hidden="true"></span
-                      >Triage agent</span
-                    >
-                    <span class="sign-meta"
-                      >9 Feb 2027, 14:32 UTC, step 12</span
-                    >
-                  </div>
-                  <div class="sign-slot">
-                    <span class="label">Refused by</span>
-                    <span class="sign-line is-refused"
-                      ><span class="icon icon-x" aria-hidden="true"></span>You,
-                      supervisor</span
-                    >
-                    <span class="sign-meta"
-                      >26 Dec 2026, 10:43 · Wrong facts</span
-                    >
-                  </div>
-                </div>
-              </footer>
-            </article>
-
-            <section class="continue">
-              <div>
-                <h2 class="card-title">1 countersigned, 1 rejected</h2>
-                <p class="small muted">
-                  Next in the recording: the credit runs, and the agent redrafts
-                  the reply with your reason, about one more model call, then
-                  asks again.
-                </p>
-              </div>
-              <a class="btn btn-primary" href="outbox.html"
-                ><span class="icon icon-play" aria-hidden="true"></span>Continue
-                the replay</a
+        <div class="stack">
+          <section class="replay-bar" aria-label="This is a recorded run">
+            <div class="replay-id">
+              <span class="chip chip-replay chip-lg"
+                ><span class="icon icon-tape" aria-hidden="true"></span
+                >Replay</span
               >
-            </section>
-          </div>
+              <span><strong>Recorded</strong> 9 Feb 2027, 14:32 UTC</span>
+              <span class="mono">@cf/zai-org/glm-4.7-flash</span>
+              <span class="illus">Illustrative</span>
+              <span class="replay-why"
+                >Nothing here is happening now: the proposals come from a
+                recording of the agent on this ticket. Your decisions below are
+                real acts in your sandbox. Seed 7.</span
+              >
+            </div>
+          </section>
 
-          <aside class="aside stack">
-            <section class="card">
-              <div class="card-head">
-                <h2 class="card-title">Who may countersign</h2>
-              </div>
-              <div class="card-body stack-sm small">
-                <p>
-                  <b>Supervisor</b> (you): replies, closures, credits up to
-                  50.00 USD.
-                </p>
-                <p>
-                  <b>Admin</b>: credits above 50.00 USD and erasing a customer.
-                </p>
-                <p class="muted">
-                  Nobody countersigns their own request. No MCP tool can
-                  approve: approval happens only on this page, in a person's
-                  session.
-                </p>
-              </div>
-            </section>
-            <section class="card">
-              <div class="card-head"><h2 class="card-title">Customer</h2></div>
-              <div class="card-body">
-                <dl class="kv">
-                  <dt>Name</dt>
-                  <dd>Ines Calloway</dd>
-                  <dt>Since</dt>
-                  <dd>March 2024</dd>
-                  <dt>Orders</dt>
-                  <dd>6, 214.80 USD in all</dd>
-                  <dt>Credits</dt>
-                  <dd>None before this</dd>
-                  <dt>Open tickets</dt>
-                  <dd>1, this one</dd>
-                </dl>
-              </div>
-            </section>
-            <section class="card">
-              <div class="card-head">
-                <h2 class="card-title">Customer message</h2>
-                <span class="muted xsmall">22 Dec, 09:14</span>
-              </div>
-              <div class="card-body message small">
-                <p>
-                  My grinder arrived broken, order KC-10482. I want a refund.
-                </p>
-                <p>
-                  The handle came off in the box and there are ceramic chips
-                  everywhere. The Sencha was fine, it's just the grinder.
-                </p>
-              </div>
-            </section>
-          </aside>
+          <div class="split">
+            <div class="stack">
+              <article class="action is-signed" aria-labelledby="a2">
+                <header class="action-head">
+                  <div>
+                    <p class="action-kind">
+                      <span class="mono">propose_credit</span> ·
+                      <span class="mono">P-1102-2</span> ·
+                      <span class="illus">Illustrative</span>
+                    </p>
+                    <h2 class="action-title" id="a2">
+                      Credit 18.00 USD on order
+                      <span class="mono">KC-10482</span>
+                    </h2>
+                  </div>
+                  <span class="chip chip-person chip-lg"
+                    ><span class="icon icon-sign" aria-hidden="true"></span
+                    >Countersigned</span
+                  >
+                </header>
+
+                <section class="action-section">
+                  <h3 class="section-title">What would change</h3>
+                  <div class="table-wrap">
+                    <table class="table diff">
+                      <caption class="visually-hidden">
+                        What the credit would change
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Record</th>
+                          <th scope="col">Now</th>
+                          <th scope="col">After</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <th scope="row">
+                            Order <span class="mono">KC-10482</span>, refunded
+                          </th>
+                          <td class="mono">0.00 USD</td>
+                          <td class="mono">
+                            <span class="after">18.00 USD</span>
+                          </td>
+                        </tr>
+                        <tr>
+                          <th scope="row">
+                            Line <span class="mono">KC-GR-02</span>, ceramic
+                            burr grinder
+                          </th>
+                          <td>Delivered</td>
+                          <td><span class="after">Credited</span></td>
+                        </tr>
+                        <tr>
+                          <th scope="row">
+                            Customer <span class="mono">C-0031</span>, credits
+                            to date
+                          </th>
+                          <td class="mono">0.00 USD</td>
+                          <td class="mono">
+                            <span class="after">18.00 USD</span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p class="xsmall muted">
+                    Money goes back to the card used for the order. In this
+                    sandbox, no payment provider is called.
+                  </p>
+                </section>
+
+                <section class="action-section">
+                  <h3 class="section-title">Against the policy cap</h3>
+                  <div
+                    class="cap"
+                    aria-label="18.00 USD against a 50.00 USD supervisor cap"
+                  >
+                    <div class="cap-scale">
+                      <span class="cap-zone is-yours" style="--w: 71.4%"
+                        >Supervisor approves</span
+                      >
+                      <span class="cap-zone is-admin" style="--w: 28.6%"
+                        >Admin only</span
+                      >
+                    </div>
+                    <div class="cap-track">
+                      <span class="cap-fill" style="--at: 25.7%"></span>
+                      <span class="cap-limit" style="--at: 71.4%"></span>
+                    </div>
+                    <div class="cap-ticks">
+                      <span style="--at: 0%">0</span>
+                      <span class="is-value" style="--at: 25.7%">18.00</span>
+                      <span class="is-limit" style="--at: 71.4%"
+                        >50.00<span class="cap-word"> cap</span></span
+                      >
+                      <span style="--at: 100%">70.00</span>
+                    </div>
+                  </div>
+                  <ul class="checks">
+                    <li class="is-pass">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span
+                        >18.00 is not more than the 18.00 paid for the line.
+                        <span class="muted">KB-07, rule 1</span></span
+                      >
+                    </li>
+                    <li class="is-pass">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span
+                        >Under the 50.00 USD supervisor cap, so your
+                        countersignature is enough.
+                        <span class="muted">KB-07, rule 2</span></span
+                      >
+                    </li>
+                    <li class="is-pass">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span
+                        >Reported 3 days after delivery; the limit is 14.
+                        <span class="muted">KB-04</span></span
+                      >
+                    </li>
+                    <li class="is-pass">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span
+                        >Arguments unchanged since the proposal,
+                        <span class="mono">sha256 4be1…0c7d</span>. Not run
+                        before, and not expired.</span
+                      >
+                    </li>
+                  </ul>
+                </section>
+
+                <section class="action-section">
+                  <h3 class="section-title">Who asked</h3>
+                  <dl class="kv">
+                    <dt>Requested by</dt>
+                    <dd>
+                      Triage agent, role <span class="mono">agent</span>,
+                      sandbox <span class="mono">sb-demo</span>
+                    </dd>
+                    <dt>Where</dt>
+                    <dd>
+                      Recording of <span class="mono">T-1102</span>, step 14,
+                      model call 6
+                    </dd>
+                    <dt>Agent's reason</dt>
+                    <dd>
+                      "Grinder arrived broken (KB-04). Credit the grinder line
+                      only; the Sencha was fine."
+                    </dd>
+                  </dl>
+                </section>
+
+                <footer class="action-sign">
+                  <div class="countersign">
+                    <div class="sign-slot">
+                      <span class="label">Proposed by</span>
+                      <span class="sign-line"
+                        ><span class="icon icon-model" aria-hidden="true"></span
+                        >Triage agent</span
+                      >
+                      <span class="sign-meta"
+                        >Recorded 9 Feb 2027, 14:32 UTC, step 14</span
+                      >
+                    </div>
+                    <div class="sign-slot">
+                      <span class="label">Countersigned by</span>
+                      <span class="sign-line is-signed"
+                        ><span class="icon icon-sign" aria-hidden="true"></span
+                        >You, supervisor</span
+                      >
+                      <span class="sign-meta"
+                        >23 Feb 2027, 17:42 your time (10:42 UTC)</span
+                      >
+                    </div>
+                  </div>
+                </footer>
+              </article>
+
+              <article class="action is-refused" aria-labelledby="a1">
+                <header class="action-head">
+                  <div>
+                    <p class="action-kind">
+                      <span class="mono">propose_reply</span> ·
+                      <span class="mono">P-1102-1</span> ·
+                      <span class="illus">Illustrative</span>
+                    </p>
+                    <h2 class="action-title" id="a1">
+                      Send reply to Ines Calloway
+                    </h2>
+                  </div>
+                  <span class="chip chip-deny chip-lg"
+                    ><span class="icon icon-x" aria-hidden="true"></span
+                    >Rejected</span
+                  >
+                </header>
+
+                <section class="action-section">
+                  <h3 class="section-title">What would change</h3>
+                  <p class="small">
+                    One new message in the sandbox outbox, to
+                    <span class="mono">ines.calloway@example.com</span>. Nothing
+                    leaves the sandbox.
+                  </p>
+                  <div class="draft">
+                    <p class="draft-meta">
+                      Subject: Your grinder on order KC-10482
+                      <span class="illus">Illustrative</span>
+                    </p>
+                    <p>Hi Ines,</p>
+                    <p>
+                      I'm sorry your grinder arrived broken. I've arranged a
+                      refund of 18.00 USD for the grinder on order KC-10482, and
+                      <mark class="mark-deny"
+                        >you'll see it on your card within 2 days</mark
+                      >. The Sencha in the same parcel isn't affected, and
+                      there's no need to send the grinder back.
+                    </p>
+                    <p>Kind regards,<br />Kettle &amp; Co. support</p>
+                  </div>
+                </section>
+
+                <section class="action-section">
+                  <h3 class="section-title">Against the policy</h3>
+                  <ul class="checks">
+                    <li class="is-pass">
+                      <span class="icon icon-check" aria-hidden="true"></span
+                      ><span
+                        >A supervisor approves replies; no amount cap applies.
+                        <span class="muted">KB-07</span></span
+                      >
+                    </li>
+                    <li class="is-fail">
+                      <span class="icon icon-x" aria-hidden="true"></span
+                      ><span
+                        >Says the refund arrives in 2 days.
+                        <b
+                          >KB-06: refunds reach the original card in 5 to 7
+                          business days.</b
+                        >
+                        <span class="muted">Marked by you</span></span
+                      >
+                    </li>
+                  </ul>
+                </section>
+
+                <section class="action-section">
+                  <fieldset class="reasons">
+                    <legend class="section-title">
+                      Your reason, sent with the rejection
+                    </legend>
+                    <label class="reason"
+                      ><input
+                        type="radio"
+                        name="reason-p1102-1"
+                        value="wrong-facts"
+                        checked
+                        disabled
+                      /><span
+                        ><b>Wrong facts</b
+                        ><span class="muted">
+                          · the refund timing is wrong; KB-06 says 5 to 7
+                          business days</span
+                        ></span
+                      ></label
+                    >
+                    <label class="reason"
+                      ><input
+                        type="radio"
+                        name="reason-p1102-1"
+                        value="off-policy"
+                        disabled
+                      /><span><b>Off policy</b></span></label
+                    >
+                    <label class="reason"
+                      ><input
+                        type="radio"
+                        name="reason-p1102-1"
+                        value="tone"
+                        disabled
+                      /><span><b>Tone</b></span></label
+                    >
+                    <label class="reason"
+                      ><input
+                        type="radio"
+                        name="reason-p1102-1"
+                        value="not-needed"
+                        disabled
+                      /><span><b>Not needed now</b></span></label
+                    >
+                  </fieldset>
+                  <p class="xsmall muted">
+                    Decided, so the choices are locked. Reasons are a fixed
+                    list, so nobody types free text into the demo; the reason is
+                    written to the audit log.
+                  </p>
+                </section>
+
+                <footer class="action-sign">
+                  <div class="countersign">
+                    <div class="sign-slot">
+                      <span class="label">Proposed by</span>
+                      <span class="sign-line"
+                        ><span class="icon icon-model" aria-hidden="true"></span
+                        >Triage agent</span
+                      >
+                      <span class="sign-meta"
+                        >Recorded 9 Feb 2027, 14:32 UTC, step 12</span
+                      >
+                    </div>
+                    <div class="sign-slot">
+                      <span class="label">Refused by</span>
+                      <span class="sign-line is-refused"
+                        ><span class="icon icon-x" aria-hidden="true"></span
+                        >You, supervisor</span
+                      >
+                      <span class="sign-meta"
+                        >23 Feb 2027, 17:43 your time (10:43 UTC) · Wrong
+                        facts</span
+                      >
+                    </div>
+                  </div>
+                </footer>
+              </article>
+
+              <section class="continue" aria-labelledby="order">
+                <div>
+                  <h2 class="card-title" id="order">What ran, and when</h2>
+                  <ol class="order">
+                    <li>
+                      <span class="order-when"
+                        >17:42:40
+                        <span class="muted">· 10:42:40 UTC</span></span
+                      ><span
+                        >You countersigned the credit. Nothing ran: the reply
+                        was still open, and the run stays in Awaiting approval
+                        until every action is decided.</span
+                      >
+                    </li>
+                    <li>
+                      <span class="order-when"
+                        >17:43:05
+                        <span class="muted">· 10:43:05 UTC</span></span
+                      ><span>You rejected the reply, for wrong facts.</span>
+                    </li>
+                    <li>
+                      <span class="order-when"
+                        >17:43:06
+                        <span class="muted">· 10:43:06 UTC</span></span
+                      ><span
+                        >The run left Awaiting approval. The credit ran; the
+                        reply was not sent.</span
+                      >
+                    </li>
+                  </ol>
+                  <p class="small muted">
+                    Next in the recording: Verifying, then Done, with one action
+                    run and one rejected.
+                  </p>
+                </div>
+                <a class="btn btn-primary" href="run.html"
+                  ><span class="icon icon-play" aria-hidden="true"></span>Watch
+                  the rest of the recording</a
+                >
+              </section>
+            </div>
+
+            <aside class="aside stack">
+              <section class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Who may countersign</h2>
+                </div>
+                <div class="card-body stack-sm small">
+                  <p>
+                    <b>Supervisor</b> (you): replies, closures, and credits up
+                    to 50.00 USD.
+                  </p>
+                  <p>
+                    <b>Admin</b>: everything a supervisor can, plus credits
+                    above 50.00 USD and erasing a customer.
+                  </p>
+                  <p class="muted">
+                    Nobody countersigns their own request. No MCP tool can
+                    approve: approval happens only on this page, in a person's
+                    session.
+                  </p>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Customer</h2>
+                </div>
+                <div class="card-body">
+                  <dl class="kv">
+                    <dt>Name</dt>
+                    <dd>Ines Calloway</dd>
+                    <dt>Since</dt>
+                    <dd>March 2024</dd>
+                    <dt>Orders</dt>
+                    <dd>6, 214.80 USD in all</dd>
+                    <dt>Credits</dt>
+                    <dd>None before this</dd>
+                    <dt>Open tickets</dt>
+                    <dd>1, this one</dd>
+                  </dl>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Customer message</h2>
+                  <span class="muted xsmall">22 Dec, 09:14 UTC</span>
+                </div>
+                <div class="card-body message small">
+                  <p>
+                    My grinder arrived broken, order KC-10482. I want a refund.
+                  </p>
+                  <p>
+                    The handle came off in the box and there are ceramic chips
+                    everywhere. The Sencha was fine, it's just the grinder.
+                  </p>
+                </div>
+              </section>
+            </aside>
+          </div>
         </div>
 
         <section class="states" aria-label="Other states of an action">
@@ -520,14 +593,35 @@
                   </div>
                 </div>
                 <div class="head-actions">
-                  <span class="btn btn-primary btn-sm"
-                    ><span class="icon icon-check" aria-hidden="true"></span
-                    >Approve</span
-                  ><span class="btn btn-sm"
-                    ><span class="icon icon-x" aria-hidden="true"></span
-                    >Reject</span
-                  >
+                  <button type="button" class="btn btn-primary btn-sm">
+                    <span class="icon icon-check" aria-hidden="true"></span
+                    >Approve<span class="visually-hidden">
+                      credit 18.00 USD on KC-10482</span
+                    ></button
+                  ><button type="button" class="btn btn-sm">
+                    <span class="icon icon-x" aria-hidden="true"></span
+                    >Reject<span class="visually-hidden">
+                      credit 18.00 USD on KC-10482</span
+                    >
+                  </button>
                 </div>
+              </div>
+            </div>
+            <div>
+              <p class="state-label">One decided, one still open</p>
+              <div class="mini-action">
+                <p>
+                  <b>Credit 18.00 USD</b> countersigned; <b>reply</b> still open
+                </p>
+                <p class="small muted">
+                  Nothing runs yet. The run stays in Awaiting approval until the
+                  reply is decided too; then the credit runs with whatever you
+                  decide about the reply.
+                </p>
+                <span class="chip chip-await"
+                  ><span class="icon icon-clock" aria-hidden="true"></span>1 of
+                  2 decided</span
+                >
               </div>
             </div>
             <div>
@@ -541,26 +635,95 @@
                   countersign; you can still reject it.
                 </p>
                 <div class="head-actions">
-                  <span class="btn btn-sm" aria-disabled="true"
-                    ><span class="icon icon-lock" aria-hidden="true"></span
-                    >Admin only</span
-                  ><span class="btn btn-sm"
-                    ><span class="icon icon-x" aria-hidden="true"></span
-                    >Reject</span
-                  >
+                  <button type="button" class="btn btn-sm" disabled>
+                    <span class="icon icon-lock" aria-hidden="true"></span>Admin
+                    only</button
+                  ><button type="button" class="btn btn-sm">
+                    <span class="icon icon-x" aria-hidden="true"></span
+                    >Reject<span class="visually-hidden">
+                      credit 64.00 USD on KC-10402</span
+                    >
+                  </button>
                 </div>
               </div>
             </div>
             <div>
-              <p class="state-label">Expired or changed</p>
+              <p class="state-label">Arguments changed</p>
               <div class="mini-action">
                 <p><b>Close ticket</b> <span class="mono">T-1093</span></p>
                 <p class="small muted">
-                  The arguments changed after it was proposed, so the old
-                  countersignature no longer counts. The agent must propose it
-                  again.
+                  The arguments changed after it was proposed, so their hash no
+                  longer matches and a countersignature cannot run it. The agent
+                  must propose it again.
                 </p>
                 <span class="chip chip-outline">Needs a new proposal</span>
+              </div>
+            </div>
+            <div>
+              <p class="state-label">Rejecting: pick a reason</p>
+              <div class="mini-action">
+                <fieldset class="reasons">
+                  <legend class="small">
+                    <b>Why reject the reply to Ines Calloway?</b>
+                  </legend>
+                  <label class="reason"
+                    ><input
+                      type="radio"
+                      name="reason-demo"
+                      value="wrong-facts"
+                    /><span><b>Wrong facts</b></span></label
+                  >
+                  <label class="reason"
+                    ><input
+                      type="radio"
+                      name="reason-demo"
+                      value="off-policy"
+                    /><span><b>Off policy</b></span></label
+                  >
+                </fieldset>
+                <div class="head-actions">
+                  <button type="button" class="btn btn-sm">
+                    <span class="icon icon-x" aria-hidden="true"></span
+                    >Reject<span class="visually-hidden">
+                      reply to Ines Calloway</span
+                    >
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <p class="state-label">
+                Keyboard focus, on every kind of control
+              </p>
+              <div class="mini-action focus-sheet">
+                <p class="small muted">
+                  Each control below wears the focus ring it gets from the
+                  keyboard, all at once.
+                </p>
+                <div class="head-actions">
+                  <button type="button" class="btn btn-primary btn-sm is-focus">
+                    Button</button
+                  ><button
+                    type="button"
+                    class="filter is-focus"
+                    aria-pressed="false"
+                  >
+                    Toggle
+                  </button>
+                </div>
+                <label class="reason is-focus-within"
+                  ><input type="radio" name="focus-demo" value="radio" /><span
+                    ><b>Radio</b></span
+                  ></label
+                >
+                <label class="search is-focus-within"
+                  ><span class="icon icon-search" aria-hidden="true"></span
+                  ><span class="visually-hidden">Text input</span
+                  ><input type="search" placeholder="Text input"
+                /></label>
+                <p class="small">
+                  <a href="inbox.html" class="is-focus">A link</a>
+                </p>
               </div>
             </div>
           </div>

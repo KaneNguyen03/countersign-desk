@@ -44,28 +44,31 @@ Every pair the mock-ups use for text or for a mark that carries meaning is liste
 
 ## Borders, fills, icons and focus, 3:1
 
-| Foreground on background     | Used for                                | Light  | Dark   |
-| ---------------------------- | --------------------------------------- | ------ | ------ |
-| `line-strong` on `canvas`    | input, button and table-control borders | 3.38:1 | 4.05:1 |
-| `focus` on `canvas`          | focus ring                              | 7.55:1 | 9.08:1 |
-| `await-mark` on `canvas`     | amber bars, borders and dots            | 3.89:1 | 7.18:1 |
-| `done-mark` on `canvas`      | green bars and dots                     | 3.87:1 | 6.31:1 |
-| `deny-mark` on `canvas`      | red bars and dots                       | 4.48:1 | 5.04:1 |
-| `accent` on `canvas`         | meter fill, step rail, signature line   | 7.55:1 | 9.08:1 |
-| `line-strong` on `surface`   | input, button and table-control borders | 3.68:1 | 3.71:1 |
-| `focus` on `surface`         | focus ring                              | 8.23:1 | 8.34:1 |
-| `await-mark` on `surface`    | amber bars, borders and dots            | 4.24:1 | 6.59:1 |
-| `done-mark` on `surface`     | green bars and dots                     | 4.22:1 | 5.79:1 |
-| `deny-mark` on `surface`     | red bars and dots                       | 4.88:1 | 4.62:1 |
-| `accent` on `surface`        | meter fill, step rail, signature line   | 8.23:1 | 8.34:1 |
-| `focus` on `sunken`          | focus ring on wells                     | 6.97:1 | 9.51:1 |
-| `accent` on `sunken`         | meter fill on its track                 | 6.97:1 | 9.51:1 |
-| `await-mark` on `sunken`     | amber meter fill on its track           | 3.59:1 | 7.52:1 |
-| `done-mark` on `sunken`      | green fill on its track                 | 3.57:1 | 6.61:1 |
-| `text-muted` on `sunken`     | neutral meter fill on its track         | 6.22:1 | 7.83:1 |
-| `await-mark` on `await-tint` | amber border of the approval card       | 3.75:1 | 5.39:1 |
-| `deny-mark` on `deny-tint`   | red border of a denied event            | 3.99:1 | 4.31:1 |
-| `done-mark` on `done-tint`   | green border of an executed step        | 3.58:1 | 5.23:1 |
-| `line-strong` on `sunken`    | borders of controls inside wells        | 3.12:1 | 4.23:1 |
+| Foreground on background     | Used for                                             | Light  | Dark   |
+| ---------------------------- | ---------------------------------------------------- | ------ | ------ |
+| `line-strong` on `canvas`    | input, button and table-control borders              | 3.38:1 | 4.05:1 |
+| `focus` on `canvas`          | focus ring                                           | 7.55:1 | 9.08:1 |
+| `await-mark` on `canvas`     | amber bars, borders and dots                         | 3.89:1 | 7.18:1 |
+| `done-mark` on `canvas`      | green bars and dots                                  | 3.87:1 | 6.31:1 |
+| `deny-mark` on `canvas`      | red bars and dots                                    | 4.48:1 | 5.04:1 |
+| `accent` on `canvas`         | meter fill, step rail, signature line                | 7.55:1 | 9.08:1 |
+| `line-strong` on `surface`   | input, button and table-control borders              | 3.68:1 | 3.71:1 |
+| `focus` on `surface`         | focus ring                                           | 8.23:1 | 8.34:1 |
+| `await-mark` on `surface`    | amber bars, borders and dots                         | 4.24:1 | 6.59:1 |
+| `done-mark` on `surface`     | green bars and dots                                  | 4.22:1 | 5.79:1 |
+| `deny-mark` on `surface`     | red bars and dots                                    | 4.88:1 | 4.62:1 |
+| `accent` on `surface`        | meter fill, step rail, signature line                | 8.23:1 | 8.34:1 |
+| `focus` on `sunken`          | focus ring on wells                                  | 6.97:1 | 9.51:1 |
+| `accent` on `sunken`         | meter fill on its track                              | 6.97:1 | 9.51:1 |
+| `await-mark` on `sunken`     | amber meter fill on its track                        | 3.59:1 | 7.52:1 |
+| `done-mark` on `sunken`      | green fill on its track                              | 3.57:1 | 6.61:1 |
+| `text-muted` on `sunken`     | neutral meter fill on its track                      | 6.22:1 | 7.83:1 |
+| `await-mark` on `await-tint` | amber border of the approval card                    | 3.75:1 | 5.39:1 |
+| `deny-mark` on `deny-tint`   | red border of a denied event                         | 3.99:1 | 4.31:1 |
+| `done-mark` on `done-tint`   | green border of an executed step                     | 3.58:1 | 5.23:1 |
+| `line-strong` on `sunken`    | borders of controls inside wells                     | 3.12:1 | 4.23:1 |
+| `focus` on `await-tint`      | focus ring inside the amber waiting panel            | 7.29:1 | 6.82:1 |
+| `focus` on `accent-tint`     | focus ring on the selected nav item and open message | 6.92:1 | 7.15:1 |
+| `focus` on `deny-tint`       | focus ring on a radio in the picked reason           | 6.74:1 | 7.78:1 |
 
-Result: 54 pairs, 108 measurements, 0 failures; lowest text 5.62:1 (text-muted on await-tint, dark); lowest mark 3.12:1 (line-strong on sunken, light).
+Result: 57 pairs, 114 measurements, 0 failures; lowest text 5.62:1 (text-muted on await-tint, dark); lowest mark 3.12:1 (line-strong on sunken, light).

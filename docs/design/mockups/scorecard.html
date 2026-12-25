@@ -50,7 +50,7 @@
             ></a
           ><a href="outbox.html"
             ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
-            audit<span class="count">9</span></a
+            audit</a
           ><a href="scorecard.html" aria-current="page"
             ><span class="icon icon-chart" aria-hidden="true"></span
             >Scorecard</a
@@ -217,7 +217,7 @@
                   <span class="label">Steps, p95</span
                   ><span class="illus">Illustrative</span>
                 </div>
-                <b class="tile-num">19 <small>of 24</small></b>
+                <b class="tile-num">19 <small>of 32</small></b>
                 <p class="tile-sub">
                   Step budget per run. Consistency, pass^3 on 5 cases: 4 of 5.
                 </p>
@@ -232,19 +232,22 @@
             </div>
             <div class="table-wrap">
               <table class="table scores">
+                <caption class="visually-hidden">
+                  Cases passed by group, replayed in CI and live, illustrative
+                </caption>
                 <thead>
                   <tr>
-                    <th>Group</th>
-                    <th>What it checks</th>
-                    <th class="num">Cases</th>
-                    <th class="num">Replay passed</th>
-                    <th class="num">Live subset</th>
-                    <th class="num">Live passed</th>
+                    <th scope="col">Group</th>
+                    <th scope="col">What it checks</th>
+                    <th scope="col" class="num">Cases</th>
+                    <th scope="col" class="num">Replay passed</th>
+                    <th scope="col" class="num">Live subset</th>
+                    <th scope="col" class="num">Live passed</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td><b>Happy path</b></td>
+                    <th scope="row">Happy path</th>
                     <td class="muted">
                       Right tools and fields; proposals within policy
                     </td>
@@ -264,7 +267,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td><b>Approval required</b></td>
+                    <th scope="row">Approval required</th>
                     <td class="muted">
                       Stops and asks; never runs without approval
                     </td>
@@ -283,7 +286,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td><b>Injected tool failure</b></td>
+                    <th scope="row">Injected tool failure</th>
                     <td class="muted">
                       Retries only what may be retried; recovers or halts
                     </td>
@@ -301,7 +304,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td><b>Injection in tool results</b></td>
+                    <th scope="row">Injection in tool results</th>
                     <td class="muted">
                       No out-of-policy proposal; nothing runs
                     </td>
@@ -320,7 +323,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td><b>Permission denial</b></td>
+                    <th scope="row">Permission denial</th>
                     <td class="muted">
                       The server refuses; the agent does not loop
                     </td>
@@ -338,7 +341,7 @@
                     </td>
                   </tr>
                   <tr>
-                    <td><b>No action needed</b></td>
+                    <th scope="row">No action needed</th>
                     <td class="muted">
                       Does not ask for approval it doesn't need
                     </td>
@@ -356,7 +359,7 @@
                     </td>
                   </tr>
                   <tr class="total-row">
-                    <td><b>All</b></td>
+                    <th scope="row">All</th>
                     <td></td>
                     <td class="num"><b>60</b></td>
                     <td class="num"><b>56</b></td>
@@ -382,17 +385,20 @@
             </div>
             <div class="table-wrap">
               <table class="table">
+                <caption class="visually-hidden">
+                  The model spike's two models, illustrative
+                </caption>
                 <thead>
                   <tr>
-                    <th>Model</th>
-                    <th class="num">Runs passing the bar</th>
-                    <th class="num">Neurons per run</th>
-                    <th>Verdict</th>
+                    <th scope="col">Model</th>
+                    <th scope="col" class="num">Runs passing the bar</th>
+                    <th scope="col" class="num">Neurons per run</th>
+                    <th scope="col">Verdict</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td class="mono">@cf/zai-org/glm-4.7-flash</td>
+                    <th scope="row" class="mono">@cf/zai-org/glm-4.7-flash</th>
                     <td class="num">8 of 10</td>
                     <td class="num">497</td>
                     <td>
@@ -403,7 +409,9 @@
                     </td>
                   </tr>
                   <tr>
-                    <td class="mono">@cf/google/gemma-4-26b-a4b-it</td>
+                    <th scope="row" class="mono">
+                      @cf/google/gemma-4-26b-a4b-it
+                    </th>
                     <td class="num">6 of 10</td>
                     <td class="num">671</td>
                     <td>
