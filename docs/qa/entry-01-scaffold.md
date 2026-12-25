@@ -44,7 +44,7 @@ One fault at a time in `core/` or `mcp-server/`, reverted with `git checkout` af
 
 ## The no-comments rule against its bypass forms
 
-Each form was written on line 1 of `core/src/probe.ts`, above `// add one to the total` and `export const total = 1;`. The second ESLint pass (`eslint --quiet --config eslint.no-comments.config.js`) ignores inline configuration, so the directive switches nothing off, and is itself refused.
+First round, at `3d32466`. Each form was written on line 1 of `core/src/probe.ts`, above `// add one to the total` and `export const total = 1;`. The second ESLint pass (`eslint --quiet --config eslint.no-comments.config.js`) ignores inline configuration, so the directive switches nothing off, and is itself refused.
 
 | Line 1                                                        | No-comments pass              | `npm run lint` |
 | ------------------------------------------------------------- | ----------------------------- | -------------- |
@@ -56,15 +56,42 @@ Each form was written on line 1 of `core/src/probe.ts`, above `// add one to the
 | `/* eslint local/no-comments: "off" */`                       | exit 1; lines 1 and 2 refused | exit 1         |
 | `/* eslint local/no-comments: 0 */`                           | exit 1; lines 1 and 2 refused | exit 1         |
 
-The rule's own tests (`eslint-rules/no-comments.test.ts`, 62 tests) run every form above through the same configuration, and also check:
+These forms were refused, but the first version of the rule kept any comment holding an allowed link, directives included. The independent review found that hole; the next section records the fix.
 
-- refused: narration, banners, `/*! */`, commented-out code, JSX comments in `.tsx` and `.jsx`, comments in `.js` and `.d.ts`, a shebang, `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error` without a reason, `prettier-ignore`, `/* global */`, a suppression without a reason, a block directive written as a line comment, `eslint-enable` with narration or with only a reason, a malformed or non-leading `/// <reference`, a licence after code, narration starting with "Copyright", links to other hosts, an allowed host inside another link, a link that is not a whole token, a look-alike host, an allowed host as user information, `http://`, a bare host, an issue in another repository, a file link in this repository, a link inside commented-out code, doc comments on a private declaration, before `export {}`, before an export list, in a test file, and empty; and string and template statements;
-- kept: an SPDX line, a leading licence block, a documentation link, an RFC link, an issue in this repository, a justified next-line suppression, a justified disable and enable pair, `@ts-expect-error` with a reason, a leading `/// <reference types>`, and doc comments on an exported constant, type, default export and component;
-- in the main pass: an unused disable directive, an unused blanket disable and an unused inline config are each an error.
+## Review round: the rule classifies before it keeps
+
+The review of `3d32466` found one Blocker and two Should-fix items, all in `local/no-comments`:
+
+- B1: an allowed documentation link made any comment a kept one, so a blanket `eslint-disable`, an inline config, `@ts-ignore` or `@ts-nocheck` carrying a link passed `npm run lint`, and the last two also passed `npm run typecheck`.
+- S1: `Copyright <year> <any text>` and any words as SPDX terms passed as licence comments.
+- S2: `void "…";` and `` `…`.trim(); `` passed as statements.
+
+The rule now sorts each comment into exactly one kind (tool directive, licence comment, doc comment, plain comment) and applies only that kind's rule; `AGENTS.md` rule 2 lists the kinds, their rules and the boundary of the check. A link can keep only a plain comment. The same commit also refuses every triple-slash directive, a prose fragment on an issue link, a doc comment in `*.test-d.*` files or under `__tests__/`, and a hand-written file named `worker-configuration.d.ts` outside the two Worker workspaces.
+
+**New tests, failing first.** 38 cases were added to `eslint-rules/no-comments.test.ts` and one was removed (the kept `/// <reference types>` case), so it now has 99 tests. Run against the old rule, 33 of the new cases failed (`Tests 33 failed | 66 passed (99)`): 16 directives carrying an allowed link (or, for the reference directive, none), 5 licence forms, 7 string statements, the prose fragment, the two test-file locations, the stray `worker-configuration.d.ts`, and one test that runs a real `any` under `/* eslint-disable -- <allowed link> */` through both passes. The other 5 new cases pin forms that both versions handle the same way: an SPDX identifier followed by narration is refused; a copyright line naming the holder in `LICENSE`, a link to an `#issuecomment-` on an issue of this repository, a suppression whose reason is a link, and a call that passes a string are kept. With the new rule all 99 pass.
+
+**The review's reproductions, after the fix.** One at a time, reverted after each:
+
+| Planted                                                                                                                                                                           | `npm run lint`                                                             | `npm run typecheck` |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------- |
+| `core/src/index.ts`: `/* eslint-disable -- <eslint.org link> */` above two `any` exports                                                                                          | 1; `1:1 … local/no-comments`                                               | not run             |
+| Control: the same with `/* eslint-disable */`                                                                                                                                     | 1; `1:1 … local/no-comments`                                               | not run             |
+| `agent/src/index.ts`: `// eslint-disable-next-line -- <eslint.org link>` above `status: any`                                                                                      | 1; `1:1 … local/no-comments`                                               | not run             |
+| `mcp-server/src/probe.ts`: `/* eslint @typescript-eslint/no-explicit-any: "off" -- <eslint.org link> */` above `any`                                                              | 1; `1:1 … local/no-comments`                                               | not run             |
+| `core/src/index.ts`: a justified `ban-ts-comment` disable, then `// @ts-ignore <typescriptlang.org link>` above a type error                                                      | 1; `2:1 … local/no-comments`                                               | 0                   |
+| `mcp-server/src/index.ts`: a `ban-ts-comment` block disable, then `// @ts-nocheck <typescriptlang.org link>`, then a type error                                                   | 1; `2:1 … local/no-comments`                                               | 0                   |
+| `/* global foo -- <link> */` in a `.js` file, `/*! … <link> */`, a shebang ending in a link, `/** @vitest-environment node <link> */` in a test file, `// prettier-ignore <link>` | 1 each; `1:1 … local/no-comments`                                          | not run             |
+| `// Copyright 2026 <narration>`, two such lines in a block, `// SPDX-License-Identifier: retries-three-times AND backs-off OR gives-up`                                           | 1 each; `1:1 … local/no-comments`                                          | not run             |
+| `void "the next line adds one";`, `` `the next line adds one`.trim(); ``                                                                                                          | 1 each; `1:1 … a string used as a statement counts as a comment`           | not run             |
+| A JSX comment with a link, and commented-out code followed by a link                                                                                                              | 0 each, by design: plain comments kept by their link, left to the reviewer | not run             |
+
+`npm run typecheck` still exits 0 on the `@ts-ignore` and `@ts-nocheck` rows, because `tsc` honours them; only the `lint` job refuses them. `main` has no branch protection, so `AGENTS.md` rule 6 is what requires all three jobs.
+
+**Gates and a fresh clone at `b17bf65`.** `npm run lint`, `npm run typecheck`, `npm test` (`Test Files 7 passed (7)`, `Tests 105 passed (105)`) and `npm run build` exit 0 locally. A fresh `git clone --branch KaneNguyen03/cd-01-scaffold` of the public repository at `b17bf65`, in a scratch folder from `mktemp -d`, gives the same results after `npm ci` (174 packages, 0 vulnerabilities); `npm run worker-types` and `npm run format` then change nothing, and the folder was removed.
 
 ## Fresh clone
 
-In a scratch folder from `mktemp -d`, `git clone --branch KaneNguyen03/cd-01-scaffold` of the public repository at the scaffold commit, then the README commands:
+First round. In a scratch folder from `mktemp -d`, `git clone --branch KaneNguyen03/cd-01-scaffold` of the public repository at the scaffold commit, then the README commands:
 
 | Command             | Exit | Result                                                     |
 | ------------------- | ---- | ---------------------------------------------------------- |
@@ -80,8 +107,9 @@ Afterwards `npm run worker-types` and `npm run format` changed nothing, and `git
 
 - The Worker tests call each placeholder's `fetch` in Node, not in workerd.
 - `wrangler types --check` compares only the hash in the generated file's header, so a hand edit inside `worker-configuration.d.ts` passes it. `AGENTS.md` says never to edit that file.
-- `wrangler types` fetches Cloudflare's public `cf.json` (no account, no token) and caches it in `.wrangler/`, which holds the network location of the machine. `.wrangler/` is git-ignored.
+- When `wrangler types` regenerates the runtime types, it fetches Cloudflare's public `cf.json` (no account, no token) and caches it in `.wrangler/`, which holds the network location of the machine. `wrangler types --check` does not fetch it. `.wrangler/` is git-ignored.
 - Wrangler 4.177.0 prints a notice recommending Cloudflare's new `cf` CLI. The plan and this entry use Wrangler.
-- Comments in HTML, CSS, Markdown, JSON with comments and YAML are not checked by lint; `AGENTS.md` says so.
+- Comments in HTML, CSS, Markdown, JSON with comments and YAML are not checked by lint, and some forms in the checked files are left to the reviewer; `AGENTS.md` rule 2 lists the boundary.
+- `npm run typecheck` on its own honours `@ts-ignore` and `@ts-nocheck`; only the `lint` job refuses them.
 - The `worker-types` scripts use a POSIX `VAR=value` prefix, so they need a POSIX shell (Linux, macOS or WSL), as CI uses.
 - Not every package is MIT or Apache-2.0. `sharp`, which Wrangler's local runtime Miniflare uses, installs libvips binaries under LGPL-3.0-or-later, and `lightningcss`, a Vite dependency, is MPL-2.0. All are development tools; none ships in the product. The full list is in the pull request's "logs" comment.
