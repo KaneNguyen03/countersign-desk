@@ -73,10 +73,55 @@ The review of the design pull request (#2) listed facts the seed should match. A
 
 Every generated name was then searched in quotes on the web, as the coordinator asked: 85 names, then the 14 drawn in their place, 99 searches in all. Seven matched a Wikipedia article or a public person (Henrik Sorensen, Isaac Haddad, Isaac Lowe, Lucy Mahlangu, Lucy Quist, Grace Lowe and Sofia Imbert); they and the two names the design review flagged (Lucía Varga, Odile Ferrant) are in `core/seed/name-check/web-search.txt`. Taking a pair out swaps a surname with the next person's, so 11 customers changed surname and none changed first name; no ticket text named any of them by surname. After the renames and price changes, the `facts` validator refused 8 claims and credits that quoted the old totals and shipping; each was rewritten against the records before the hashes above.
 
+## Review round
+
+The independent review of `fe892f0` passed with conditions: seven Should-fix items and eleven notes. This round fixes them in new commits; the sections above record the first round.
+
+**Policy.** KB-01 now counts calendar days in UTC, the shop's clock, and runs the window to the customer's first message about the matter, an earlier message in the thread included. It spreads a discount over the lines in proportion to their totals, rounded to the cent, with the left-over cent on the largest line, and credits shipping only for a lost parcel or a whole order cancelled before it ships. KB-11 raises the priority of a second message only when it comes a full day after the first with no answer, calls a wrong, double or missing charge `normal` and a question about what a charge, receipt or invoice is `low`. KB-04 gives transit as 2 to 6 days, KB-05 says a partial cancellation never adds shipping, and KB-06 allows moving the charge day and sends charged boxes to the same rules as other orders.
+
+**The generated records.** Only one value moved. A diff of staff, customers (without notes) and orders before and after the discount rule:
+
+```
+<    "refundedCents": 1700
+---
+>    "refundedCents": 1530
+```
+
+That is `KC-10529`, whose White Peony cost 15.30 after FIRSTCUP.
+
+**Each new or changed check, before and after.** Planted in a copy of the built seed and run through the one validator named; "before" is the code at `fe892f0`.
+
+| Validator    | Planted                                                    | Before                                         | After                                                                 |
+| ------------ | ---------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------- |
+| `dates`      | `C-0001` joined `2024-02-30`                               | accepted                                       | `world.customers[0].since: 2024-02-30 is not a real date`             |
+| `dates`      | a subscription changed `2026-09-31`                        | accepted                                       | `…subscription.changedOn: 2026-09-31 is not a real date`              |
+| `dates`      | `KC-10520` placed `2026-11-31`                             | accepted                                       | `world.orders[119].placedAt: 2026-11-31T00:39:00Z is not a real date` |
+| `references` | `T-1047` names `KC-10999`                                  | accepted                                       | `…messages[0].body: KC-10999 does not exist`                          |
+| `references` | a note names customer `C-0999`                             | accepted                                       | `world.customers[0].note: C-0999 does not exist`                      |
+| `facts`      | `T-1007` credit 22.90, the grinder plus shipping           | accepted                                       | `a credit of 22.90 USD is not the 18 USD the policy allows`           |
+| `facts`      | `T-1040` credit 19.40, an item plus shipping               | accepted                                       | `a credit of 19.40 USD is not the 14.50 USD the policy allows`        |
+| `facts`      | `T-1113` cancelled items plus shipping                     | accepted                                       | `a credit of 49.90 USD is not the 45 USD the policy allows`           |
+| `facts`      | `T-1022`: first message on day 1, newest on day 31 (valid) | refused: `delivered 31 days before the ticket` | accepted                                                              |
+| `facts`      | `T-1022`: first message on day 31                          | refused                                        | `delivered 31 days before the customer first wrote`                   |
+| `totals`     | `KC-10529` refunded at the list price 17.00                | accepted                                       | `a partial refund is not the price paid for one of its lines`         |
+| `totals`     | `KC-10529` refunded at the price paid, 15.30               | accepted                                       | accepted                                                              |
+
+The tests now plant the day-31 window, shipping on an item credit, a list-price partial refund, a date not on the calendar and an unknown order number in a message, and check that the valid day-1/day-31 thread is accepted. `npm run seed` accepts the seeded edge: `T-1027` writes on day 30 after `KC-10447` was delivered, and `T-1074`'s thread starts on day 31 after `KC-10454`.
+
+**Gates.** `npm run lint`, `npm run typecheck`, `npm test` (`Test Files 9 passed (9)`, `Tests 140 passed (140)`) and `npm run build` exit 0. Two seed runs, under `th_TH.UTF-8` in `Asia/Kathmandu` and `de_DE.UTF-8` in `America/Denver`, both print:
+
+```
+1d53c8a535d94a768c4b13e5cf281634e9a52b31bb4271019d44995aba7d65d3  core/src/seed/world.ts
+6629f03e18f0935542de47c6a05882b5e67fe8c5f9814a0dd23fd49ab60f90f2  core/src/seed/evaluation.ts
+3e4a0ffc6b7e3a0057a7dc0febc89b988f5cbf4ee3170e08a17e9395e3d926c4  seed hash (both files)
+```
+
+The probe Worker now bundles to 228,779 bytes, 32,847 gzipped, with no evaluation field.
+
 ## Not verified, and limits
 
 - The bundled size is from esbuild on a probe, not from `wrangler deploy --dry-run` on the MCP server, which imports nothing from the seed until entry 4.
 - The name check covers three lists only, and the web search behind the third was done once by hand, not by the validator; [docs/data.md](../data.md) states what it cannot catch.
 - The phone and address validators are patterns. They refuse the common United States forms; they do not prove that no text could be read as a phone number or an address anywhere in the world.
-- Ticket text was checked by the validators for the facts each ticket states as claims, not for every sentence. A fact a ticket mentions without a claim, such as "on Sunday" in `T-1048`, was checked by hand only.
+- Ticket text is checked only for the facts labelled as claims, within one day or 25 % for dates, not for every sentence. A fact a ticket mentions without a claim, such as "on Sunday" in `T-1048`, was checked by hand only.
 - The refund window of 30 days and the rule that a credit never exceeds what was paid are not in the plan; this entry sets them, and entry 9 must enforce the same numbers.
