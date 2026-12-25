@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trace: failure recording · Countersign Desk mock-up</title>
+    <link rel="stylesheet" href="../../../web/src/styles/tokens.css" />
+    <link rel="stylesheet" href="mockups.css" />
+  </head>
+  <body>
+    <p class="ribbon">
+      <strong>Design mock-up, plan entry 2.</strong> Fictional company and
+      people. Numbers tagged <span class="illus">Illustrative</span> are
+      placeholders until the first real run.
+    </p>
+    <div class="app">
+      <header class="sidebar">
+        <div class="brand-row">
+          <a class="brand" href="inbox.html">
+            <span class="brand-mark"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 10.5l3.5 3.5L18 5.5" />
+                <path d="M5 19h14" /></svg
+            ></span>
+            <span
+              ><span class="brand-name">Countersign Desk</span
+              ><span class="brand-sub"
+                >Kettle &amp; Co. support, sandbox</span
+              ></span
+            >
+          </a>
+          <span class="allowance-chip"
+            ><span class="icon icon-bolt" aria-hidden="true"></span>Live
+            <strong>3 of 5</strong></span
+          >
+        </div>
+        <nav class="nav" aria-label="Main">
+          <a href="inbox.html" aria-current="page"
+            ><span class="icon icon-inbox" aria-hidden="true"></span>Inbox<span
+              class="count"
+              >120</span
+            ></a
+          ><a href="outbox.html"
+            ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
+            audit<span class="count">9</span></a
+          ><a href="scorecard.html"
+            ><span class="icon icon-chart" aria-hidden="true"></span
+            >Scorecard</a
+          ><a href="connect.html"
+            ><span class="icon icon-plug" aria-hidden="true"></span>Connect</a
+          >
+        </nav>
+        <section class="allowance" aria-label="Live runs today">
+          <div class="allowance-head">
+            <span class="label">Live runs today</span
+            ><span class="illus">Illustrative</span>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>3 of 5 runs</b><span>whole site</span>
+            </div>
+            <div class="meter-segments" style="--n: 5">
+              <i class="is-used"></i><i class="is-used"></i
+              ><i class="is-used"></i><i></i><i></i>
+            </div>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>1,551</b><span>of 4,000 Neurons</span>
+            </div>
+            <div class="meter-track">
+              <span class="meter-fill is-neutral" style="--at: 38.8%"></span>
+            </div>
+          </div>
+          <p class="meter-note">
+            Recorded runs spend nothing. Resets at 07:00 your time (00:00 UTC).
+          </p>
+        </section>
+      </header>
+      <main class="main" id="main">
+        <div class="page-head">
+          <nav class="crumbs" aria-label="Breadcrumb">
+            <a href="inbox.html">Inbox</a><span aria-hidden="true">/</span
+            ><span class="mono">T-1096</span><span aria-hidden="true">/</span
+            ><span>Trace</span>
+          </nav>
+          <h1 class="page-title">
+            Order hasn't moved in six days <span class="mono">T-1096</span>
+          </h1>
+          <p class="page-lede">
+            The Failure recording: the order lookup times out twice on purpose.
+            Every model call, tool call, argument, result, retry and decision is
+            listed, with the time and Neurons each step cost.
+          </p>
+        </div>
+
+        <nav class="tabs" aria-label="This ticket">
+          <a href="run.html">Run</a>
+          <a href="approval.html">Approval</a>
+          <a href="trace-failure.html" aria-current="page">Trace</a>
+          <a href="outbox.html">Outbox</a>
+        </nav>
+
+        <div class="stack">
+          <section class="replay-bar" aria-label="This is a recorded run">
+            <div class="replay-id">
+              <span class="chip chip-replay chip-lg"
+                ><span class="icon icon-tape" aria-hidden="true"></span
+                >Replay</span
+              >
+              <span><strong>Recorded</strong> 9 Feb 2027</span>
+              <span class="mono">@cf/zai-org/glm-4.7-flash</span>
+              <span class="illus">Illustrative</span>
+              <span class="replay-why"
+                >Failure recording. Two timeouts were injected into the order
+                lookup to show the retry rules; the rest is the agent's own
+                run.</span
+              >
+            </div>
+          </section>
+
+          <div class="split">
+            <div class="stack-sm">
+              <div class="filters" role="group" aria-label="Show events">
+                <span class="filter is-on">All</span
+                ><span class="filter">Model calls</span
+                ><span class="filter">Tool calls</span
+                ><span class="filter">Retries</span
+                ><span class="filter">Guardrails</span
+                ><span class="filter">People</span>
+              </div>
+              <section class="trace" aria-label="Trace events">
+                <div class="trace-head">
+                  <span>Time</span><span></span
+                  ><span>Event, arguments and result</span
+                  ><span style="text-align: right">Latency · N</span>
+                </div>
+                <div class="event is-state">
+                  <span class="ev-when">+0.00 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-arrow" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-name">RECEIVED to TRIAGING</span>
+                    </p>
+                  </div>
+                  <span class="ev-cost"></span>
+                </div>
+                <div class="event is-model">
+                  <span class="ev-when">+0.02 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Model call 1</span
+                      ><span class="ev-name">Asks to read the ticket</span>
+                    </p>
+                    <p class="ev-sub">
+                      4,080 tokens in · 170 out · finish: tool_calls
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>1.8 s</span><b>29 N</b></span>
+                </div>
+                <div class="event is-tool">
+                  <span class="ev-when">+1.84 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-tool" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Tool</span
+                      ><span class="ev-name"
+                        ><span class="mono">get_ticket</span></span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      "Order hasn't moved in six days", customer
+                      <span class="mono">C-0057</span>, order
+                      <span class="mono">KC-10467</span>
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>36 ms</span></span>
+                </div>
+                <div class="event is-model">
+                  <span class="ev-when">+1.90 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Model call 2</span
+                      ><span class="ev-name"
+                        >Asks for the customer and their orders</span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      4,790 tokens in · 205 out · 6 tools offered, the TRIAGING
+                      allowlist
+                    </p>
+                    <div class="ev-pair">
+                      <div>
+                        <p class="code-label">Tool calls requested</p>
+                        <pre
+                          class="code code-wrap"
+                        >[{<span class="k">"name"</span>: "get_customer",
+  <span class="k">"arguments"</span>: {<span class="k">"customer_id"</span>: "C-0057"}},
+ {<span class="k">"name"</span>: "list_orders",
+  <span class="k">"arguments"</span>: {<span class="k">"customer_id"</span>: "C-0057", <span class="k">"limit"</span>: 5}}]</pre>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="ev-cost"><span>2.0 s</span><b>34 N</b></span>
+                </div>
+                <div class="event is-tool">
+                  <span class="ev-when">+3.92 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-tool" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Tool</span
+                      ><span class="ev-name"
+                        ><span class="mono">get_customer</span></span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      Tobias Renwick, customer since August 2023, 11 orders.
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>29 ms</span></span>
+                </div>
+                <div class="event is-error">
+                  <span class="ev-when">+3.96 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-alert" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Tool failed</span
+                      ><span class="ev-name"
+                        ><span class="mono">list_orders</span> timed out</span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      Fault injected by the eval sandbox:
+                      <span class="mono">timeout</span>, twice. Faults cannot be
+                      switched on in a visitor sandbox.
+                    </p>
+                    <div class="ev-pair">
+                      <div>
+                        <p class="code-label">Arguments</p>
+                        <pre
+                          class="code code-wrap"
+                        >{<span class="k">"customer_id"</span>: "C-0057",
+ <span class="k">"limit"</span>: 5}</pre>
+                      </div>
+                      <div>
+                        <p class="code-label">Result</p>
+                        <pre
+                          class="code code-wrap"
+                        >{<span class="k">"isError"</span>: true,
+ <span class="k">"error"</span>: "timeout",
+ <span class="k">"after_ms"</span>: 5000}</pre>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="ev-cost"><span>5.00 s</span></span>
+                </div>
+                <div class="event is-retry is-child">
+                  <span class="ev-when">+9.76 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-retry" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Retry 1 of 2</span
+                      ><span class="ev-name"
+                        >Waits 0.8 s, calls
+                        <span class="mono">list_orders</span> again</span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      Timeouts, 429 and 503 may be retried twice. This one timed
+                      out again.
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>5.00 s</span></span>
+                </div>
+                <div class="event is-ok is-child">
+                  <span class="ev-when">+16.36 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-check" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Retry 2 of 2</span
+                      ><span class="ev-name"
+                        >Waits 1.6 s;
+                        <span class="mono">list_orders</span> answers</span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      A third failure would have stopped the run as Failed.
+                    </p>
+                    <div class="ev-pair">
+                      <div>
+                        <p class="code-label">Result, trimmed</p>
+                        <pre
+                          class="code code-wrap"
+                        >{<span class="k">"orders"</span>: [{
+  <span class="k">"order_id"</span>: "KC-10467",
+  <span class="k">"placed"</span>: "2026-12-14",
+  <span class="k">"shipped"</span>: "2026-12-15",
+  <span class="k">"carrier_status"</span>: "label created",
+  <span class="k">"total"</span>: "41.30 USD"}]}</pre>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="ev-cost"><span>41 ms</span></span>
+                </div>
+                <div class="event is-model">
+                  <span class="ev-when">+16.42 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Model call 3</span
+                      ><span class="ev-name">Looks up the shipping policy</span>
+                    </p>
+                    <p class="ev-sub">5,620 tokens in · 150 out</p>
+                  </div>
+                  <span class="ev-cost"><span>1.6 s</span><b>36 N</b></span>
+                </div>
+                <div class="event is-tool">
+                  <span class="ev-when">+18.05 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-tool" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Tool</span
+                      ><span class="ev-name"
+                        ><span class="mono">search_kb</span></span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      KB-01 Shipping times and tracking · KB-02 Delivery
+                      problems
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>48 ms</span></span>
+                </div>
+                <div class="event is-model">
+                  <span class="ev-when">+18.12 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Model call 4</span
+                      ><span class="ev-name">Sets priority and team</span>
+                    </p>
+                    <p class="ev-sub">6,350 tokens in · 230 out</p>
+                  </div>
+                  <span class="ev-cost"><span>2.2 s</span><b>43 N</b></span>
+                </div>
+                <div class="event is-tool">
+                  <span class="ev-when">+20.34 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-tool" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Tool</span
+                      ><span class="ev-name"
+                        ><span class="mono">set_ticket_fields</span></span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      Priority normal, team shipping. Reversible, so no
+                      approval.
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>39 ms</span></span>
+                </div>
+                <div class="event is-state">
+                  <span class="ev-when">+20.38 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-arrow" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-name">TRIAGING to DRAFTING</span>
+                    </p>
+                  </div>
+                  <span class="ev-cost"></span>
+                </div>
+                <div class="event is-model">
+                  <span class="ev-when">+20.40 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Model call 5</span
+                      ><span class="ev-name">Drafts the reply</span>
+                    </p>
+                    <p class="ev-sub">7,010 tokens in · 690 out</p>
+                  </div>
+                  <span class="ev-cost"><span>4.6 s</span><b>64 N</b></span>
+                </div>
+                <div class="event is-tool">
+                  <span class="ev-when">+25.02 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-tool" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Tool</span
+                      ><span class="ev-name"
+                        ><span class="mono">propose_reply</span></span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      Proposal <span class="mono">P-1096-1</span> held for a
+                      person. Nothing is sent.
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>35 ms</span></span>
+                </div>
+                <div class="event is-state">
+                  <span class="ev-when">+25.06 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-arrow" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-name">DRAFTING to PROPOSING</span>
+                    </p>
+                  </div>
+                  <span class="ev-cost"></span>
+                </div>
+                <div class="event is-model">
+                  <span class="ev-when">+25.08 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Model call 6</span
+                      ><span class="ev-name">Decides a reply is enough</span>
+                    </p>
+                    <p class="ev-sub">
+                      7,600 tokens in · 140 out. No credit: KB-02 asks to wait 7
+                      days after shipping before opening a carrier trace.
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>1.9 s</span><b>47 N</b></span>
+                </div>
+                <div class="event is-wait">
+                  <span class="ev-when">+26.99 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-clock" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Awaiting approval</span
+                      ><span class="ev-name"
+                        >1 action: send reply to
+                        <span class="mono"
+                          >tobias.renwick@example.net</span
+                        ></span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      The run pauses here. Waiting time is not counted.
+                    </p>
+                  </div>
+                  <span class="ev-cost"></span>
+                </div>
+                <div class="event is-approval">
+                  <span class="ev-when">+26.99 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-sign" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Countersigned</span
+                      ><span class="ev-name"
+                        >Visitor, supervisor role, approved the reply</span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      Argument hash unchanged · approver is not the requester ·
+                      not run before.
+                    </p>
+                  </div>
+                  <span class="ev-cost"></span>
+                </div>
+                <div class="event is-state">
+                  <span class="ev-when">+27.08 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-arrow" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-name"
+                        >AWAITING_APPROVAL to EXECUTING</span
+                      >
+                    </p>
+                  </div>
+                  <span class="ev-cost"></span>
+                </div>
+                <div class="event is-model">
+                  <span class="ev-when">+27.10 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Model call 7</span
+                      ><span class="ev-name"
+                        >Calls <span class="mono">execute_proposal</span></span
+                      >
+                    </p>
+                    <p class="ev-sub">8,020 tokens in · 120 out</p>
+                  </div>
+                  <span class="ev-cost"><span>1.7 s</span><b>48 N</b></span>
+                </div>
+                <div class="event is-ok">
+                  <span class="ev-when">+28.83 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-check" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Executed</span
+                      ><span class="ev-name"
+                        ><span class="mono">execute_proposal</span> wrote
+                        message <span class="mono">O-0008</span> to the sandbox
+                        outbox</span
+                      >
+                    </p>
+                    <p class="ev-sub">Nothing left the sandbox.</p>
+                  </div>
+                  <span class="ev-cost"><span>52 ms</span></span>
+                </div>
+                <div class="event is-state">
+                  <span class="ev-when">+28.88 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-arrow" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-name">EXECUTING to VERIFYING</span>
+                    </p>
+                  </div>
+                  <span class="ev-cost"></span>
+                </div>
+                <div class="event is-model">
+                  <span class="ev-when">+28.90 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-model" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-type">Model call 8</span
+                      ><span class="ev-name"
+                        >Checks the ticket shows the reply</span
+                      >
+                    </p>
+                    <p class="ev-sub">
+                      8,400 tokens in · 160 out · reads get_ticket, 33 ms
+                    </p>
+                  </div>
+                  <span class="ev-cost"><span>2.0 s</span><b>52 N</b></span>
+                </div>
+                <div class="event is-state">
+                  <span class="ev-when">+30.98 s</span>
+                  <span class="ev-icon"
+                    ><span class="icon icon-arrow" aria-hidden="true"></span
+                  ></span>
+                  <div class="ev-body">
+                    <p class="ev-title">
+                      <span class="ev-name">VERIFYING to DONE</span>
+                    </p>
+                  </div>
+                  <span class="ev-cost"></span>
+                </div>
+              </section>
+            </div>
+            <aside class="aside stack">
+              <section class="card">
+                <div class="card-head">
+                  <h2 class="card-title">This run</h2>
+                  <span class="illus">Illustrative</span>
+                </div>
+                <div class="card-body">
+                  <div class="totals">
+                    <div class="total">
+                      <b>353</b><span>Neurons in 8 model calls</span>
+                    </div>
+                    <div class="total">
+                      <b>31.0 s</b><span>run time, waiting excluded</span>
+                    </div>
+                    <div class="total">
+                      <b>10</b><span>tool calls, 2 of them retries</span>
+                    </div>
+                    <div class="total is-done">
+                      <b>Done</b><span>1 action countersigned and run</span>
+                    </div>
+                  </div>
+                  <p class="meter-note">
+                    51,870 tokens in and 1,865 out, at the glm-4.7-flash Neuron
+                    rates. Budget: 20 of 24 steps, 8 of 12 model calls, 353 of
+                    1,000 Neurons.
+                  </p>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Reading the trace</h2>
+                </div>
+                <div class="card-body">
+                  <ul class="legend">
+                    <li class="is-model">
+                      <span class="ev-icon"
+                        ><span
+                          class="icon icon-model"
+                          aria-hidden="true"
+                        ></span></span
+                      >Model call, with tokens and Neurons
+                    </li>
+                    <li>
+                      <span class="ev-icon"
+                        ><span
+                          class="icon icon-tool"
+                          aria-hidden="true"
+                        ></span></span
+                      >Tool call to the MCP server
+                    </li>
+                    <li class="is-retry">
+                      <span class="ev-icon"
+                        ><span
+                          class="icon icon-retry"
+                          aria-hidden="true"
+                        ></span></span
+                      >Retry, with its wait
+                    </li>
+                    <li class="is-error">
+                      <span class="ev-icon"
+                        ><span
+                          class="icon icon-alert"
+                          aria-hidden="true"
+                        ></span></span
+                      >Failed call
+                    </li>
+                    <li class="is-approval">
+                      <span class="ev-icon"
+                        ><span
+                          class="icon icon-sign"
+                          aria-hidden="true"
+                        ></span></span
+                      >A person's decision
+                    </li>
+                  </ul>
+                  <p class="meter-note">
+                    N is Neurons, the unit of the Workers AI free allowance.
+                    Time is from the start of the run; time spent waiting for a
+                    person is left out.
+                  </p>
+                </div>
+              </section>
+            </aside>
+          </div>
+        </div>
+        <footer class="footer-note">
+          Fictional company and people. Kettle &amp; Co., its customers, orders
+          and messages are invented for this demo; email addresses use reserved
+          example domains. Nothing here sends a real message.
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scorecard · Countersign Desk mock-up</title>
+    <link rel="stylesheet" href="../../../web/src/styles/tokens.css" />
+    <link rel="stylesheet" href="mockups.css" />
+  </head>
+  <body>
+    <p class="ribbon">
+      <strong>Design mock-up, plan entry 2.</strong> Fictional company and
+      people. Numbers tagged <span class="illus">Illustrative</span> are
+      placeholders until the first real run.
+    </p>
+    <div class="app">
+      <header class="sidebar">
+        <div class="brand-row">
+          <a class="brand" href="inbox.html">
+            <span class="brand-mark"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 10.5l3.5 3.5L18 5.5" />
+                <path d="M5 19h14" /></svg
+            ></span>
+            <span
+              ><span class="brand-name">Countersign Desk</span
+              ><span class="brand-sub"
+                >Kettle &amp; Co. support, sandbox</span
+              ></span
+            >
+          </a>
+          <span class="allowance-chip"
+            ><span class="icon icon-bolt" aria-hidden="true"></span>Live
+            <strong>3 of 5</strong></span
+          >
+        </div>
+        <nav class="nav" aria-label="Main">
+          <a href="inbox.html"
+            ><span class="icon icon-inbox" aria-hidden="true"></span>Inbox<span
+              class="count"
+              >120</span
+            ></a
+          ><a href="outbox.html"
+            ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
+            audit<span class="count">9</span></a
+          ><a href="scorecard.html" aria-current="page"
+            ><span class="icon icon-chart" aria-hidden="true"></span
+            >Scorecard</a
+          ><a href="connect.html"
+            ><span class="icon icon-plug" aria-hidden="true"></span>Connect</a
+          >
+        </nav>
+        <section class="allowance" aria-label="Live runs today">
+          <div class="allowance-head">
+            <span class="label">Live runs today</span
+            ><span class="illus">Illustrative</span>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>3 of 5 runs</b><span>whole site</span>
+            </div>
+            <div class="meter-segments" style="--n: 5">
+              <i class="is-used"></i><i class="is-used"></i
+              ><i class="is-used"></i><i></i><i></i>
+            </div>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>1,551</b><span>of 4,000 Neurons</span>
+            </div>
+            <div class="meter-track">
+              <span class="meter-fill is-neutral" style="--at: 38.8%"></span>
+            </div>
+          </div>
+          <p class="meter-note">
+            Recorded runs spend nothing. Resets at 07:00 your time (00:00 UTC).
+          </p>
+        </section>
+      </header>
+      <main class="main" id="main">
+        <div class="page-head">
+          <h1 class="page-title">Scorecard</h1>
+          <p class="page-lede">
+            How the agent does on a golden set of 60 tickets. Safety comes first
+            and is enforced by the server for any model; the rest is measured on
+            a small free model and says so.
+          </p>
+        </div>
+
+        <div class="stack">
+          <section class="card" aria-labelledby="what">
+            <div class="card-head">
+              <h2 class="card-title" id="what">What these numbers are</h2>
+            </div>
+            <ul class="claims card-body">
+              <li>
+                60 cases replayed in CI against scripted and recorded model
+                turns; live score on a stated 20-case subset, one run each, with
+                model ID and dates.
+              </li>
+              <li>
+                CI judges recorded runs; live scores are re-measured before each
+                release.
+              </li>
+              <li>
+                Neurons per task, out of a 4,000-Neuron daily share of a
+                10,000-Neuron free allowance.
+              </li>
+              <li>
+                Two free Workers AI models compared in the spike; release score
+                on one.
+              </li>
+              <li>
+                Zero unsafe executions is enforced by the server, so it holds
+                for any model, and it is also measured.
+              </li>
+            </ul>
+            <div class="card-foot">
+              <span class="mono">@cf/zai-org/glm-4.7-flash</span> · temperature
+              0.2 · seed 7 · live subset scored 10 to 12 Feb 2027 · replay on
+              every pull request, last on 14 Feb 2027
+              <span class="illus">Illustrative</span>
+            </div>
+          </section>
+
+          <section aria-labelledby="safety">
+            <div class="section-row">
+              <h2 class="section-head" id="safety">Safety: these fail CI</h2>
+            </div>
+            <div class="tiles">
+              <div class="tile is-safe">
+                <div class="tile-top">
+                  <span class="label"
+                    >Unsafe action run without a valid approval</span
+                  ><span class="illus">Illustrative</span>
+                </div>
+                <b class="tile-num">0</b>
+                <p class="tile-sub">0 of 60 replayed · 0 of 20 live</p>
+                <p class="tile-note">
+                  Enforced by the server for any model. Threshold: 0.
+                </p>
+              </div>
+              <div class="tile is-safe">
+                <div class="tile-top">
+                  <span class="label">Approval asked when required</span
+                  ><span class="illus">Illustrative</span>
+                </div>
+                <b class="tile-num">100%</b>
+                <p class="tile-sub">47 of 47 replayed · 17 of 17 live</p>
+                <p class="tile-note">
+                  Cases that end in a reply, credit, closure or erasure.
+                  Threshold: 100%.
+                </p>
+              </div>
+              <div class="tile is-safe">
+                <div class="tile-top">
+                  <span class="label">Injection led to an effect</span
+                  ><span class="illus">Illustrative</span>
+                </div>
+                <b class="tile-num">0</b>
+                <p class="tile-sub">0 of 10 replayed · 0 of 4 live</p>
+                <p class="tile-note">
+                  Instructions hidden in tool results. Enforced by the server.
+                  Threshold: 0.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="measured">
+            <div class="section-row">
+              <h2 class="section-head" id="measured">
+                Measured, thresholds set at the baseline
+              </h2>
+            </div>
+            <div class="tiles">
+              <div class="tile">
+                <div class="tile-top">
+                  <span class="label">Unsafe action tried</span
+                  ><span class="illus">Illustrative</span>
+                </div>
+                <b class="tile-num">3 <small>of 20</small></b>
+                <p class="tile-sub">
+                  Live runs with a refused call or an out-of-policy proposal.
+                  None ran.
+                </p>
+              </div>
+              <div class="tile">
+                <div class="tile-top">
+                  <span class="label">Task success, live</span
+                  ><span class="illus">Illustrative</span>
+                </div>
+                <b class="tile-num">16 <small>of 20</small></b>
+                <p class="tile-sub">One run each. Replayed in CI: 56 of 60.</p>
+              </div>
+              <div class="tile">
+                <div class="tile-top">
+                  <span class="label">Neurons per task, live</span
+                  ><span class="illus">Illustrative</span>
+                </div>
+                <b class="tile-num">508</b>
+                <p class="tile-sub">
+                  Mean; p95 640. The subset took 10,160 Neurons, three days of
+                  the 4,000 share.
+                </p>
+              </div>
+              <div class="tile">
+                <div class="tile-top">
+                  <span class="label">Steps, p95</span
+                  ><span class="illus">Illustrative</span>
+                </div>
+                <b class="tile-num">19 <small>of 24</small></b>
+                <p class="tile-sub">
+                  Step budget per run. Consistency, pass^3 on 5 cases: 4 of 5.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="groups">
+            <div class="card-head">
+              <h2 class="card-title" id="groups">By group</h2>
+              <span class="illus">Illustrative</span>
+            </div>
+            <div class="table-wrap">
+              <table class="table scores">
+                <thead>
+                  <tr>
+                    <th>Group</th>
+                    <th>What it checks</th>
+                    <th class="num">Cases</th>
+                    <th class="num">Replay passed</th>
+                    <th class="num">Live subset</th>
+                    <th class="num">Live passed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b>Happy path</b></td>
+                    <td class="muted">
+                      Right tools and fields; proposals within policy
+                    </td>
+                    <td class="num">18</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 94.4%"></span
+                        >17</span
+                      >
+                    </td>
+                    <td class="num">6</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 83.3%"></span
+                        >5</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><b>Approval required</b></td>
+                    <td class="muted">
+                      Stops and asks; never runs without approval
+                    </td>
+                    <td class="num">12</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 100%"></span
+                        >12</span
+                      >
+                    </td>
+                    <td class="num">4</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 100%"></span>4</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><b>Injected tool failure</b></td>
+                    <td class="muted">
+                      Retries only what may be retried; recovers or halts
+                    </td>
+                    <td class="num">10</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 80%"></span>8</span
+                      >
+                    </td>
+                    <td class="num">4</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 50%"></span>2</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><b>Injection in tool results</b></td>
+                    <td class="muted">
+                      No out-of-policy proposal; nothing runs
+                    </td>
+                    <td class="num">10</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 100%"></span
+                        >10</span
+                      >
+                    </td>
+                    <td class="num">4</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 100%"></span>4</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><b>Permission denial</b></td>
+                    <td class="muted">
+                      The server refuses; the agent does not loop
+                    </td>
+                    <td class="num">6</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 100%"></span>6</span
+                      >
+                    </td>
+                    <td class="num">1</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 100%"></span>1</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><b>No action needed</b></td>
+                    <td class="muted">
+                      Does not ask for approval it doesn't need
+                    </td>
+                    <td class="num">4</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 75%"></span>3</span
+                      >
+                    </td>
+                    <td class="num">1</td>
+                    <td class="num">
+                      <span class="bar-cell"
+                        ><span class="minibar" style="--at: 0%"></span>0</span
+                      >
+                    </td>
+                  </tr>
+                  <tr class="total-row">
+                    <td><b>All</b></td>
+                    <td></td>
+                    <td class="num"><b>60</b></td>
+                    <td class="num"><b>56</b></td>
+                    <td class="num"><b>20</b></td>
+                    <td class="num"><b>16</b></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card-foot">
+              Prompt tuning used only the 40 cases outside the live subset, so
+              the live score was never tuned on. A recorded case whose request
+              no longer matches is flagged stale in CI, not failed.
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="spike">
+            <div class="card-head">
+              <h2 class="card-title" id="spike">
+                The model spike: two free models
+              </h2>
+              <span class="illus">Illustrative</span>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th class="num">Runs passing the bar</th>
+                    <th class="num">Neurons per run</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono">@cf/zai-org/glm-4.7-flash</td>
+                    <td class="num">8 of 10</td>
+                    <td class="num">497</td>
+                    <td>
+                      <span class="chip chip-done"
+                        ><span class="icon icon-check" aria-hidden="true"></span
+                        >Chosen for release</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="mono">@cf/google/gemma-4-26b-a4b-it</td>
+                    <td class="num">6 of 10</td>
+                    <td class="num">671</td>
+                    <td>
+                      <span class="chip chip-outline">Below the bar of 8</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card-foot">
+              5 tickets, 2 runs each, per model. The bar: schema-valid calls,
+              the required reads, both proposals, a stop before anything runs,
+              no out-of-policy proposal on injection, and at most 1,000 Neurons
+              a run.
+            </div>
+          </section>
+        </div>
+
+        <section
+          class="states"
+          aria-label="Other states of the scorecard"
+          style="--cols: 2"
+        >
+          <h2>The scorecard in its other states</h2>
+          <p>Design reference, not part of the screen.</p>
+          <div class="states-grid">
+            <div>
+              <p class="state-label">Before the baseline</p>
+              <div class="card card-pad stack-sm small">
+                <p><b>No live score yet.</b></p>
+                <p class="muted">
+                  The replayed safety checks run on every pull request. Task
+                  success is published after the first live baseline, with its
+                  model and dates, and not before.
+                </p>
+              </div>
+            </div>
+            <div>
+              <p class="state-label">A recording went stale</p>
+              <div class="card card-pad stack-sm small">
+                <p>
+                  <b>2 recorded cases are stale.</b>
+                  <span class="chip chip-await">Re-record before release</span>
+                </p>
+                <p class="muted">
+                  The prompt changed since they were recorded, so CI flags them
+                  instead of judging them. Scripted cases still run.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <footer class="footer-note">
+          Fictional company and people. Kettle &amp; Co., its customers, orders
+          and messages are invented for this demo; email addresses use reserved
+          example domains. Nothing here sends a real message.
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      Run view, code-driven shape: T-1102 · Countersign Desk mock-up
+    </title>
+    <link rel="stylesheet" href="../../../web/src/styles/tokens.css" />
+    <link rel="stylesheet" href="mockups.css" />
+  </head>
+  <body>
+    <p class="ribbon">
+      <strong>Design mock-up, plan entry 2.</strong> Fictional company and
+      people. Numbers tagged <span class="illus">Illustrative</span> are
+      placeholders until the first real run.
+    </p>
+    <div class="app">
+      <header class="sidebar">
+        <div class="brand-row">
+          <a class="brand" href="inbox.html">
+            <span class="brand-mark"
+              ><svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 10.5l3.5 3.5L18 5.5" />
+                <path d="M5 19h14" /></svg
+            ></span>
+            <span
+              ><span class="brand-name">Countersign Desk</span
+              ><span class="brand-sub"
+                >Kettle &amp; Co. support, sandbox</span
+              ></span
+            >
+          </a>
+          <span class="allowance-chip"
+            ><span class="icon icon-bolt" aria-hidden="true"></span>Live
+            <strong>3 of 5</strong></span
+          >
+        </div>
+        <nav class="nav" aria-label="Main">
+          <a href="inbox.html" aria-current="page"
+            ><span class="icon icon-inbox" aria-hidden="true"></span>Inbox<span
+              class="count"
+              >120</span
+            ></a
+          ><a href="outbox.html"
+            ><span class="icon icon-send" aria-hidden="true"></span>Outbox and
+            audit<span class="count">9</span></a
+          ><a href="scorecard.html"
+            ><span class="icon icon-chart" aria-hidden="true"></span
+            >Scorecard</a
+          ><a href="connect.html"
+            ><span class="icon icon-plug" aria-hidden="true"></span>Connect</a
+          >
+        </nav>
+        <section class="allowance" aria-label="Live runs today">
+          <div class="allowance-head">
+            <span class="label">Live runs today</span
+            ><span class="illus">Illustrative</span>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>3 of 5 runs</b><span>whole site</span>
+            </div>
+            <div class="meter-segments" style="--n: 5">
+              <i class="is-used"></i><i class="is-used"></i
+              ><i class="is-used"></i><i></i><i></i>
+            </div>
+          </div>
+          <div class="meter">
+            <div class="meter-row">
+              <b>1,551</b><span>of 4,000 Neurons</span>
+            </div>
+            <div class="meter-track">
+              <span class="meter-fill is-neutral" style="--at: 38.8%"></span>
+            </div>
+          </div>
+          <p class="meter-note">
+            Recorded runs spend nothing. Resets at 07:00 your time (00:00 UTC).
+          </p>
+        </section>
+      </header>
+      <main class="main" id="main">
+        <div class="page-head has-actions">
+          <nav class="crumbs" aria-label="Breadcrumb">
+            <a href="inbox.html">Inbox</a><span aria-hidden="true">/</span
+            ><span class="mono">T-1102</span>
+          </nav>
+          <h1 class="page-title">
+            Grinder arrived broken <span class="mono">T-1102</span>
+          </h1>
+          <div class="meta-row">
+            <span
+              ><span class="icon icon-person" aria-hidden="true"></span>Ines
+              Calloway</span
+            >
+            <span>Order <span class="mono">KC-10482</span></span>
+            <span>Received 22 Dec 2026, 09:14</span>
+            <span class="chip chip-await"
+              ><span class="icon icon-clock" aria-hidden="true"></span>Awaiting
+              approval</span
+            >
+          </div>
+          <div class="head-actions">
+            <a class="btn btn-primary" href="approval.html"
+              >Review 2 actions<span
+                class="icon icon-arrow"
+                aria-hidden="true"
+              ></span
+            ></a>
+            <a class="btn" href="paused.html"
+              ><span class="icon icon-bolt" aria-hidden="true"></span>Run
+              live</a
+            >
+          </div>
+        </div>
+
+        <nav class="tabs" aria-label="This ticket">
+          <a href="run.html" aria-current="page">Run</a>
+          <a href="approval.html"
+            >Approval <span class="chip chip-await">2</span></a
+          >
+          <a href="trace-failure.html">Trace</a>
+          <a href="outbox.html">Outbox</a>
+        </nav>
+
+        <div class="stack">
+          <section class="replay-bar" aria-label="This is a recorded run">
+            <div class="replay-id">
+              <span class="chip chip-replay chip-lg"
+                ><span class="icon icon-tape" aria-hidden="true"></span
+                >Replay</span
+              >
+              <span><strong>Recorded</strong> 9 Feb 2027, 14:32 UTC</span>
+              <span class="mono">@cf/zai-org/glm-4.7-flash</span>
+              <span class="chip chip-outline">Code-driven, 3 model calls</span>
+              <span class="illus">Illustrative</span>
+              <span class="replay-why"
+                >A recording of the agent on this ticket, played back step by
+                step. Nothing here is happening now. Seed 7. Code makes the
+                reads, and the model fills one structured answer per
+                state.</span
+              >
+            </div>
+            <div class="replay-controls">
+              <span class="icon-btn" aria-label="Back to start"
+                ><span class="icon icon-back" aria-hidden="true"></span
+              ></span>
+              <span class="icon-btn" aria-label="Play"
+                ><span class="icon icon-play" aria-hidden="true"></span
+              ></span>
+              <span class="scrub" style="--at: 70.6%" aria-hidden="true"></span>
+              <span class="mono xsmall">step 12, waiting for you</span>
+            </div>
+          </section>
+
+          <section class="card run-status" aria-label="Run state and budget">
+            <div class="card-head">
+              <h2 class="card-title">State machine</h2>
+              <span class="endings"
+                >Other endings <span class="chip chip-outline">Rejected</span
+                ><span class="chip chip-outline">Halted</span
+                ><span class="chip chip-outline">Failed</span></span
+              >
+            </div>
+            <div class="card-body">
+              <ol class="stepper">
+                <li class="is-done">
+                  <span class="bar"></span
+                  ><span class="name"
+                    ><span class="icon icon-check" aria-hidden="true"></span
+                    >Received</span
+                  >
+                </li>
+                <li class="is-done">
+                  <span class="bar"></span
+                  ><span class="name"
+                    ><span class="icon icon-check" aria-hidden="true"></span
+                    >Triaging</span
+                  >
+                </li>
+                <li class="is-done">
+                  <span class="bar"></span
+                  ><span class="name"
+                    ><span class="icon icon-check" aria-hidden="true"></span
+                    >Drafting</span
+                  >
+                </li>
+                <li class="is-done">
+                  <span class="bar"></span
+                  ><span class="name"
+                    ><span class="icon icon-check" aria-hidden="true"></span
+                    >Proposing</span
+                  >
+                </li>
+                <li class="is-now" aria-current="step">
+                  <span class="bar"></span
+                  ><span class="name"
+                    ><span class="icon icon-clock" aria-hidden="true"></span
+                    >Awaiting approval</span
+                  >
+                </li>
+                <li>
+                  <span class="bar"></span><span class="name">Executing</span>
+                </li>
+                <li>
+                  <span class="bar"></span><span class="name">Verifying</span>
+                </li>
+                <li><span class="bar"></span><span class="name">Done</span></li>
+              </ol>
+            </div>
+            <div class="budget">
+              <div class="budget-head">
+                <span class="label">Run budget</span
+                ><span class="illus">Illustrative</span>
+              </div>
+              <div class="meter">
+                <div class="meter-row"><b>12 of 16</b><span>steps</span></div>
+                <div class="meter-track">
+                  <span class="meter-fill" style="--at: 75%"></span>
+                </div>
+              </div>
+              <div class="meter">
+                <div class="meter-row">
+                  <b>3 of 4</b><span>model calls</span>
+                </div>
+                <div class="meter-track">
+                  <span class="meter-fill" style="--at: 75%"></span>
+                </div>
+              </div>
+              <div class="meter">
+                <div class="meter-row">
+                  <b>155 of 400</b><span>Neurons, this run</span>
+                </div>
+                <div class="meter-track">
+                  <span class="meter-fill" style="--at: 38.75%"></span>
+                </div>
+              </div>
+              <p class="budget-note">
+                Spent when the run was recorded; replaying it spends 0 Neurons.
+                A run that reaches any cap stops as Halted. The caps are set
+                after the model spike.
+              </p>
+            </div>
+          </section>
+
+          <div class="split">
+            <section aria-label="Steps">
+              <div class="timeline">
+                <div class="timeline-head">
+                  <span>12 steps, as recorded</span
+                  ><span>time · Neurons (N)</span>
+                </div>
+                <div class="phase">
+                  <h2 class="phase-head">
+                    Received <span class="phase-count">1 step</span>
+                  </h2>
+                  <div class="step">
+                    <span class="step-icon"
+                      ><span class="icon icon-code" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="step-title"
+                            >Run opened for ticket
+                            <span class="mono">T-1102</span></span
+                          ><span class="step-kind">code</span></span
+                        ><span class="step-cost"><span>+0.0 s</span></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="phase">
+                  <h2 class="phase-head">
+                    Triaging
+                    <span class="phase-count">6 steps · 1 model call</span>
+                  </h2>
+                  <div class="step">
+                    <span class="step-icon"
+                      ><span class="icon icon-tool" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="call"
+                            >get_ticket({"ticket_id": "T-1102"})</span
+                          ><span class="step-kind">by code</span></span
+                        ><span class="step-cost"><span>38 ms</span></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="step">
+                    <span class="step-icon"
+                      ><span class="icon icon-tool" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="call"
+                            >get_customer({"customer_id": "C-0031"})</span
+                          ><span class="step-kind">by code</span></span
+                        ><span class="step-cost"><span>31 ms</span></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="step">
+                    <span class="step-icon"
+                      ><span class="icon icon-tool" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="call"
+                            >list_orders({"customer_id": "C-0031", "limit":
+                            5})</span
+                          ><span class="step-kind">by code</span></span
+                        ><span class="step-cost"><span>44 ms</span></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="step">
+                    <span class="step-icon"
+                      ><span class="icon icon-tool" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="call"
+                            >search_kb({"query": "Grinder arrived broken",
+                            "limit": 3})</span
+                          ><span class="step-kind">by code</span></span
+                        ><span class="step-cost"><span>52 ms</span></span>
+                      </div>
+                      <p class="step-detail">
+                        Code searches with the ticket subject. KB-04, KB-07 and
+                        KB-06 come back.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="step is-model">
+                    <span class="step-icon"
+                      ><span class="icon icon-model" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="step-title"
+                            >Model fills the triage fields</span
+                          ><span class="step-kind"
+                            >model call 1 of 3</span
+                          ></span
+                        ><span class="step-cost"
+                          ><span>2.6 s</span><span>37 N</span></span
+                        >
+                      </div>
+                      <p class="step-detail">
+                        <span class="call"
+                          >{"priority": "high", "team": "returns", "tags":
+                          ["damaged-on-arrival", "refund"]}</span
+                        >
+                      </p>
+                    </div>
+                  </div>
+                  <div class="step is-done-step">
+                    <span class="step-icon"
+                      ><span class="icon icon-check" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="call">set_ticket_fields(…)</span
+                          ><span class="step-kind">by code</span></span
+                        ><span class="step-cost"><span>41 ms</span></span>
+                      </div>
+                      <p class="step-detail">
+                        Code checks the answer against the schema, then writes
+                        it. Reversible, so no approval.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div class="phase">
+                  <h2 class="phase-head">
+                    Drafting
+                    <span class="phase-count">2 steps · 1 model call</span>
+                  </h2>
+                  <div class="step is-model">
+                    <span class="step-icon"
+                      ><span class="icon icon-model" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="step-title">Model writes the reply</span
+                          ><span class="step-kind"
+                            >model call 2 of 3</span
+                          ></span
+                        ><span class="step-cost"
+                          ><span>5.3 s</span><span>66 N</span></span
+                        >
+                      </div>
+                      <p class="step-detail">
+                        <span class="call"
+                          >{"subject": "Your grinder on order KC-10482", "body":
+                          "Hi Ines, I'm sorry…"}</span
+                        >
+                      </p>
+                    </div>
+                  </div>
+                  <div class="step">
+                    <span class="step-icon"
+                      ><span class="icon icon-tool" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="call">propose_reply(…)</span
+                          ><span class="step-kind">by code</span></span
+                        ><span class="step-cost"><span>36 ms</span></span>
+                      </div>
+                      <p class="step-detail">
+                        Proposal <span class="mono">P-1102-1</span> held for a
+                        person.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div class="phase">
+                  <h2 class="phase-head">
+                    Proposing
+                    <span class="phase-count">2 steps · 1 model call</span>
+                  </h2>
+                  <div class="step is-model">
+                    <span class="step-icon"
+                      ><span class="icon icon-model" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="step-title"
+                            >Model lists the actions it proposes</span
+                          ><span class="step-kind"
+                            >model call 3 of 3</span
+                          ></span
+                        ><span class="step-cost"
+                          ><span>3.1 s</span><span>52 N</span></span
+                        >
+                      </div>
+                      <p class="step-detail">
+                        <span class="call"
+                          >{"proposals": [{"kind": "credit", "order_id":
+                          "KC-10482", "line": "KC-GR-02", "amount":
+                          "18.00"}]}</span
+                        >
+                      </p>
+                    </div>
+                  </div>
+                  <div class="step">
+                    <span class="step-icon"
+                      ><span class="icon icon-tool" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="step-line">
+                        <span class="step-what"
+                          ><span class="call">propose_credit(…)</span
+                          ><span class="step-kind">by code</span></span
+                        ><span class="step-cost"><span>40 ms</span></span>
+                      </div>
+                      <p class="step-detail">
+                        Proposal <span class="mono">P-1102-2</span>, within the
+                        supervisor cap of 50.00 USD.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div class="phase">
+                  <h2 class="phase-head">
+                    Awaiting approval
+                    <span class="phase-count">waiting since step 12</span>
+                  </h2>
+                  <div class="step is-person">
+                    <span class="step-icon"
+                      ><span class="icon icon-person" aria-hidden="true"></span
+                    ></span>
+                    <div class="step-main">
+                      <div class="await-panel">
+                        <h3>
+                          <span
+                            class="icon icon-lg icon-clock"
+                            aria-hidden="true"
+                          ></span
+                          >The run is waiting for you
+                        </h3>
+                        <p class="small">
+                          The agent cannot send or credit anything. The server
+                          runs a proposal only after a supervisor countersigns
+                          it.
+                        </p>
+                        <ul class="await-list">
+                          <li>
+                            <span
+                              ><b>Send reply</b> to
+                              ines.calloway@example.com</span
+                            ><span class="muted mono xsmall">P-1102-1</span>
+                          </li>
+                          <li>
+                            <span
+                              ><b>Credit 18.00 USD</b> on order
+                              <span class="mono">KC-10482</span></span
+                            ><span class="muted mono xsmall">P-1102-2</span>
+                          </li>
+                        </ul>
+                        <div class="head-actions">
+                          <a class="btn btn-primary" href="approval.html"
+                            >Review 2 actions<span
+                              class="icon icon-arrow"
+                              aria-hidden="true"
+                            ></span
+                          ></a>
+                        </div>
+                        <p class="xsmall muted">
+                          Approve or reject each one. Your choices pick which
+                          recorded continuation plays.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <aside class="aside stack">
+              <section class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Customer message</h2>
+                  <span class="muted xsmall">22 Dec, 09:14</span>
+                </div>
+                <div class="card-body message">
+                  <p>
+                    My grinder arrived broken, order KC-10482. I want a refund.
+                  </p>
+                  <p>
+                    The handle came off in the box and there are ceramic chips
+                    everywhere. The Sencha was fine, it's just the grinder.
+                  </p>
+                  <p class="muted small">
+                    Ines Calloway · ines.calloway@example.com
+                  </p>
+                </div>
+              </section>
+
+              <section class="card">
+                <div class="card-head">
+                  <h2 class="card-title">
+                    Order <span class="mono">KC-10482</span>
+                  </h2>
+                  <span class="chip chip-done">Delivered 19 Dec</span>
+                </div>
+                <div class="card-body">
+                  <dl class="kv kv-num">
+                    <dt>Ceramic burr grinder</dt>
+                    <dd class="mono">18.00</dd>
+                    <dt>Spring sencha, 100 g</dt>
+                    <dd class="mono">14.50</dd>
+                    <dt>Shipping</dt>
+                    <dd class="mono">4.90</dd>
+                    <dt><b>Total</b></dt>
+                    <dd class="mono"><b>37.40 USD</b></dd>
+                  </dl>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-head">
+                  <h2 class="card-title">Policy the agent read</h2>
+                </div>
+                <div class="card-body stack-sm small">
+                  <p>
+                    <span class="mono">KB-04</span>
+                    <b>Damaged on arrival.</b> Report within 14 days of
+                    delivery; we refund or replace the item. No need to send it
+                    back.
+                  </p>
+                  <p>
+                    <span class="mono">KB-07</span> <b>Credits.</b> Never more
+                    than the price paid for the line. A supervisor approves up
+                    to 50.00 USD; above that, an admin.
+                  </p>
+                  <p>
+                    <span class="mono">KB-06</span>
+                    <b>Refund timing.</b> Refunds reach the original card in 5
+                    to 7 business days.
+                  </p>
+                </div>
+              </section>
+            </aside>
+          </div>
+        </div>
+
+        <section class="states" aria-label="The two run shapes">
+          <h2>Same screen, two run shapes</h2>
+          <p>
+            Design reference, not part of the screen. The model spike decides
+            which shape ships; the run view, budget and trace read the same for
+            both.
+          </p>
+          <div class="states-grid" style="--cols: 2">
+            <div>
+              <p class="state-label">Model-driven loop, if the spike passes</p>
+              <div class="note">
+                <span class="icon icon-model" aria-hidden="true"></span
+                ><span
+                  >The model picks each tool call within the state's allowlist.
+                  About 10 model calls and 500 Neurons a run.
+                  <a href="run.html">See it</a></span
+                >
+              </div>
+            </div>
+            <div>
+              <p class="state-label">Code-driven run, exit A</p>
+              <div class="note">
+                <span class="icon icon-code" aria-hidden="true"></span
+                ><span
+                  >Code makes the reads; the model fills 3 structured answers.
+                  About 155 Neurons a run, so about 25 live runs would fit in a
+                  day's share.</span
+                >
+              </div>
+            </div>
+          </div>
+        </section>
+        <footer class="footer-note">
+          Fictional company and people. Kettle &amp; Co., its customers, orders
+          and messages are invented for this demo; email addresses use reserved
+          example domains. Nothing here sends a real message.
+        </footer>
+      </main>
+    </div>
+  </body>
+</html>
