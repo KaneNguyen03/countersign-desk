@@ -14,7 +14,7 @@ The repository is a set of npm workspaces, one per part of the architecture in p
 - `mcp-server/`: the MCP server Worker. Today it answers every request with 404.
 - `auth/`: the demo authorization server Worker. Today it answers every request with 404.
 - `agent/`: the agent's core loop and its drivers.
-- `core/`: code shared by the other workspaces.
+- `core/`: code shared by the other workspaces, and the seeded world: `core/seed/` holds the builder, its authored input and the name-check lists; `core/src/seed/` holds the types and the two generated data files. [docs/data.md](docs/data.md) describes them.
 - `evals/`: the golden set and the eval runner.
 - `eslint-rules/`: the local ESLint rule `no-comments` and its tests.
 - `docs/`: every document. `docs/qa/` holds the test logs.
@@ -31,6 +31,7 @@ Use Node 26 and npm, from the repository root.
 - Type-check: `npm run typecheck`. It runs `wrangler types --check` in each Worker workspace, then `tsc -b`.
 - Test: `npm test`. Vitest runs every `*.test.*` file. The `web` test builds the placeholder page.
 - Build the web placeholder: `npm run build`.
+- Rebuild the seeded world: `npm run seed`. It validates the world, writes `core/src/seed/world.ts` and `core/src/seed/evaluation.ts` only if every validator passes, and prints their SHA-256. Never edit those two files by hand; commit them with the authored input that produced them.
 
 CI runs `npm ci` and then one of these in each of its jobs: `lint` runs `npm run lint`, `types` runs `npm run typecheck`, and `test` runs `npm test`.
 

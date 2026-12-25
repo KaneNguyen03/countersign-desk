@@ -4,7 +4,7 @@ A helpdesk ticket-triage agent for a fictional online tea shop. It will work thr
 
 ## Status
 
-Nothing is built yet. This repository holds the scaffold: six placeholder npm workspaces, strict TypeScript, linting with a no-comments rule, formatting, tests and CI. There is no agent, no MCP tool, no data and no deployment. The build plan is [docs/plan.md](docs/plan.md); its section 7 lists the entries in order.
+Early. This repository holds the scaffold (six npm workspaces, strict TypeScript, linting with a no-comments rule, formatting, tests and CI) and the seeded world of the fictional shop, described in [docs/data.md](docs/data.md). There is no agent, no MCP tool and no deployment yet. The build plan is [docs/plan.md](docs/plan.md); its section 7 lists the entries in order.
 
 ## Run the checks
 

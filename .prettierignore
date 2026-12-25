@@ -2,3 +2,5 @@ package-lock.json
 mcp-server/worker-configuration.d.ts
 auth/worker-configuration.d.ts
 docs/plan.md
+core/src/seed/world.ts
+core/src/seed/evaluation.ts

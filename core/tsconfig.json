@@ -4,5 +4,5 @@
     "composite": true,
     "tsBuildInfoFile": "../node_modules/.tmp/core.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src", "seed"]
 }
