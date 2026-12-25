@@ -89,6 +89,30 @@ The rule now sorts each comment into exactly one kind (tool directive, licence c
 
 **Gates and a fresh clone at `b17bf65`.** `npm run lint`, `npm run typecheck`, `npm test` (`Test Files 7 passed (7)`, `Tests 105 passed (105)`) and `npm run build` exit 0 locally. A fresh `git clone --branch KaneNguyen03/cd-01-scaffold` of the public repository at `b17bf65`, in a scratch folder from `mktemp -d`, gives the same results after `npm ci` (174 packages, 0 vulnerabilities); `npm run worker-types` and `npm run format` then change nothing, and the folder was removed.
 
+## Second review round: case variants and the dist folder
+
+The re-review of `788792d` closed S1 and S2 and left B1 open by two routes:
+
+- `// @TS-NOCHECK <allowed link>` and `// @Ts-Nocheck <allowed link>` were sorted as plain comments and kept by their link, while TypeScript reads pragma names in any case, so a type error below them passed `npm run lint` and `npm run typecheck`.
+- ESLint ignored every `dist/` folder, while `tsc -b` reads `<workspace>/src/dist/`, so a force-added `core/src/dist/hidden.ts` with `// @ts-nocheck` passed all three jobs.
+
+Fix, in `11c96f2`: the rule sorts any comment that mentions `@ts-` or `@jsx`, in any letter case, as a directive; `eslint.config.js` ignores only `web/dist/`, `mcp-server/.wrangler/` and `auth/.wrangler/` besides the two generated files; and a new test fails when any source file in the repository outside those paths is not linted.
+
+**New tests, failing first.** Against the old rule and configuration, `@TS-NOCHECK`, `@Ts-Ignore` and `@TS-EXPECT-ERROR`, each with an allowed link, failed (`Tests 3 failed | 100 passed (103)`). The coverage test failed with `core/src/dist/hidden.ts` planted (`+ "core/src/dist/hidden.ts"` in the ignored list). With the fix, all 103 rule tests and 109 tests in all pass.
+
+**The re-review's reproductions, after the fix.** One at a time, reverted after each:
+
+| Planted                                                                                              | `npm run lint`                                                                           | `npm run typecheck` |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------- |
+| `core/src/index.ts`: `// @TS-NOCHECK <link>`, then a type error                                      | 1; `1:1 … local/no-comments`                                                             | 0                   |
+| `mcp-server/src/index.ts`: `// @Ts-Nocheck <link>`, then a type error inside `fetch`                 | 1; `1:1 … local/no-comments`                                                             | 0                   |
+| `evals/src/index.ts`: `// @ts-NOCHECK <link>`, then a type error                                     | 1; `1:1 … local/no-comments`                                                             | 0                   |
+| `agent/src/index.ts`: `// @TS-IGNORE <link>`, then a type error                                      | 1; `1:1 … local/no-comments`                                                             | 2; `TS2322`         |
+| `core/src/dist/hidden.ts`, force-added: `// @ts-nocheck`, then a type error, re-exported from `core` | 1; `1:1 … @typescript-eslint/ban-ts-comment`; the no-comments pass alone also refuses it | 0                   |
+| Control: the same file without `// @ts-nocheck`                                                      | not run                                                                                  | 1; `TS2322`         |
+
+`npm run typecheck` still exits 0 where `tsc` honours the pragma; the `lint` job refuses each one. `npm test` exits 0 on the `src/dist/` row. `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` exit 0 on `11c96f2`.
+
 ## Fresh clone
 
 First round. In a scratch folder from `mktemp -d`, `git clone --branch KaneNguyen03/cd-01-scaffold` of the public repository at the scaffold commit, then the README commands:
