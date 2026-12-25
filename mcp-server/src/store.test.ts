@@ -9,8 +9,9 @@ import {
   mergeTicket,
   redactorFor,
   seedCredit,
-  seedTickets,
+  seedTicket,
 } from "./store.ts";
+import * as store from "./store.ts";
 
 const identity = (text: string) => text;
 
@@ -50,7 +51,7 @@ const mentions = (value: unknown, words: readonly string[]) =>
   stringsIn(value).some((text) =>
     words.some((word) =>
       new RegExp(
-        `(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`,
+        `(?<!\\p{L})${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`,
         "iu",
       ).test(text),
     ),
@@ -73,6 +74,12 @@ describe("an erased customer", () => {
       });
     },
   );
+
+  it("leaves no surname behind when digits follow it", () => {
+    expect(redactorFor(erasing("C-0035"))("Write to ivy.qureshi94 now")).toBe(
+      "Write to [erased].[erased]94 now",
+    );
+  });
 
   it("is removed from another customer's ticket that names them", () => {
     const ticket = everyView(erasing("C-0035")).tickets.find(
@@ -168,9 +175,19 @@ describe("the bundled seed", () => {
     walk(world, "world");
     expect(unfrozen).toEqual([]);
     expect(() => {
-      Object.assign(seedTickets.get("T-1007") ?? {}, { priority: "high" });
+      Object.assign(seedTicket("T-1007") ?? {}, { priority: "high" });
     }).toThrow(TypeError);
-    expect(seedTickets.get("T-1007")?.priority).toBeNull();
+    expect(seedTicket("T-1007")?.priority).toBeNull();
+  });
+
+  it("is reached only through lookups, and every exported list is frozen", () => {
+    const loose = Object.entries(store).flatMap(([name, value]) =>
+      value instanceof Map ||
+      (typeof value === "object" && value !== null && !Object.isFrozen(value))
+        ? [name]
+        : [],
+    );
+    expect(loose).toEqual([]);
   });
 });
 

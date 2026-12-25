@@ -7,6 +7,7 @@ import {
   type Subscription,
   type Team,
   type Ticket,
+  deepFrozen,
   paidLineCents,
   world,
 } from "@countersign-desk/core";
@@ -79,23 +80,23 @@ export interface OrderView extends Order {
   readonly credits: readonly CreditView[];
 }
 
-export const priorities: readonly Priority[] = [
+export const priorities: readonly Priority[] = deepFrozen([
   "low",
   "normal",
   "high",
   "urgent",
-];
-export const teams: readonly Team[] = [
+]);
+export const teams: readonly Team[] = deepFrozen([
   "orders",
   "billing",
   "tea-advice",
   "accounts",
-];
+]);
 
 const quoted = (values: readonly string[]) =>
   values.map((value) => `'${value}'`).join(", ");
 
-export const migrations: readonly (readonly string[])[] = [
+export const migrations: readonly (readonly string[])[] = deepFrozen([
   [
     "CREATE TABLE overlay_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
     `CREATE TABLE ticket_changes (ticket_id TEXT PRIMARY KEY, priority TEXT CHECK (priority IN (${quoted(priorities)})), team TEXT CHECK (team IN (${quoted(teams)})), status TEXT CHECK (status IN ('open', 'closed')), changed_at TEXT NOT NULL) WITHOUT ROWID`,
@@ -107,10 +108,10 @@ export const migrations: readonly (readonly string[])[] = [
     "CREATE TABLE credit_items (credit_id INTEGER NOT NULL, sku TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0), PRIMARY KEY (credit_id, sku)) WITHOUT ROWID",
     "CREATE TABLE charge_days (customer_id TEXT PRIMARY KEY, day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 28), changed_at TEXT NOT NULL) WITHOUT ROWID",
   ],
-];
+]);
 export const schemaVersion = migrations.length;
 
-export const overlayTables = [
+export const overlayTables = deepFrozen([
   "overlay_meta",
   "ticket_changes",
   "notes",
@@ -118,7 +119,7 @@ export const overlayTables = [
   "credits",
   "credit_items",
   "charge_days",
-] as const;
+] as const);
 
 export interface Overlay {
   readonly ticketChanges: readonly {
@@ -156,21 +157,26 @@ export interface Overlay {
   }[];
 }
 
-export const emptyOverlay: Overlay = {
+export const emptyOverlay: Overlay = deepFrozen({
   ticketChanges: [],
   notes: [],
   erasures: [],
   credits: [],
   creditItems: [],
   chargeDays: [],
-};
+});
 
 const byId = <T extends { readonly id: string }>(records: readonly T[]) =>
   new Map(records.map((record) => [record.id, record]));
 
-export const seedTickets = byId(world.tickets);
-export const seedCustomers = byId(world.customers);
-export const seedOrders = byId(world.orders);
+const lookup =
+  <T>(records: ReadonlyMap<string, T>) =>
+  (id: unknown): T | undefined =>
+    typeof id === "string" ? records.get(id) : undefined;
+
+export const seedTicket = lookup(byId(world.tickets));
+export const seedCustomer = lookup(byId(world.customers));
+export const seedOrder = lookup(byId(world.orders));
 
 const erasedText = "[erased]";
 
@@ -179,7 +185,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const redactorFor = (overlay: Overlay) => {
   const words = overlay.erasures
     .flatMap(({ customer_id }) => {
-      const customer = seedCustomers.get(customer_id);
+      const customer = seedCustomer(customer_id);
       return customer === undefined
         ? []
         : [customer.email, customer.name, ...customer.name.split(" ")];
@@ -190,7 +196,7 @@ export const redactorFor = (overlay: Overlay) => {
     return (text: string) => text;
   }
   const pattern = new RegExp(
-    `(?<![\\p{L}\\p{N}])(?:${words.join("|")})(?![\\p{L}\\p{N}])`,
+    `(?<!\\p{L})(?:${words.join("|")})(?!\\p{L})`,
     "giu",
   );
   return (text: string) => text.replace(pattern, erasedText);

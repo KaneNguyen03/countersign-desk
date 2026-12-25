@@ -1,14 +1,15 @@
 import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { world } from "@countersign-desk/core";
+import type { TamperingSandbox } from "./tamper.fixture.ts";
 import {
   emptyOverlay,
   mergeCustomer,
   mergeOrder,
   mergeTicket,
   migrations,
-  seedCustomers,
-  seedOrders,
-  seedTickets,
+  schemaVersion,
+  seedTicket,
 } from "./store.ts";
 
 type Server = ReturnType<typeof createTestHarness>;
@@ -42,8 +43,48 @@ const sandbox = (name: string) => env.SANDBOX.get(env.SANDBOX.idFromName(name));
 
 const usage = (name: string) => plain(sandbox(name).usage());
 
-const sql = async (name: string, query: string) =>
-  (await worker.getDurableObjectStorage("SANDBOX", { name })).exec(query);
+const sql = async (name: string, query: string, ...bindings: string[]) =>
+  (await worker.getDurableObjectStorage("SANDBOX", { name })).exec(
+    query,
+    ...bindings,
+  );
+
+const hoursAgo = (hours: number) =>
+  new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+
+const plant = async (
+  name: string,
+  version: number,
+  firstChangeAt: string,
+  ...extra: string[]
+) => {
+  for (const statement of migrations.slice(0, version).flat()) {
+    await sql(name, statement);
+  }
+  await sql(
+    name,
+    "INSERT INTO overlay_meta (key, value) VALUES ('schema_version', ?), ('first_change_at', ?)",
+    String(version),
+    firstChangeAt,
+  );
+  await sql(
+    name,
+    "INSERT INTO ticket_changes (ticket_id, priority, changed_at) VALUES ('T-1007', 'high', ?)",
+    firstChangeAt,
+  );
+  for (const statement of extra) {
+    await sql(name, statement);
+  }
+  await worker.evictDurableObject("SANDBOX", { name });
+};
+
+const waitUntil = async (done: () => Promise<boolean>) => {
+  const deadline = Date.now() + 20_000;
+  while (!(await done()) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return done();
+};
 
 const tablesOf = async (name: string) =>
   (
@@ -71,15 +112,13 @@ const readEverything = async (name: string) => {
 const identity = (text: string) => text;
 
 const seedView = {
-  tickets: [...seedTickets.values()].map((ticket) =>
+  tickets: world.tickets.map((ticket) =>
     mergeTicket(ticket, emptyOverlay, identity),
   ),
-  customers: [...seedCustomers.values()].flatMap(
+  customers: world.customers.flatMap(
     (customer) => mergeCustomer(customer, emptyOverlay, identity) ?? [],
   ),
-  orders: [...seedOrders.values()].map((order) =>
-    mergeOrder(order, emptyOverlay),
-  ),
+  orders: world.orders.map((order) => mergeOrder(order, emptyOverlay)),
 };
 
 const changeEverything = async (name: string) => {
@@ -169,28 +208,67 @@ describe("the 24-hour deletion", () => {
     expect(await stub.expiresAt()).toBe(due);
   });
 
-  it("deletes the overlay when the alarm fires", async () => {
+  it("deletes the overlay when the alarm fires, whatever its schema", async () => {
     const short = await start({ SANDBOX_LIFETIME_SECONDS: 2 });
     try {
-      const stub = short.env.SANDBOX.get(
-        short.env.SANDBOX.idFromName("fleeting"),
-      );
-      await stub.setTicketFields("T-1007", { priority: "urgent" });
-      expect((await stub.ticket("T-1007"))?.priority).toBe("urgent");
-      const storage = await short.worker.getDurableObjectStorage("SANDBOX", {
-        name: "fleeting",
-      });
-      const userTables = async () =>
-        (await storage.exec("SELECT name FROM sqlite_master"))
+      const stubOf = (name: string) =>
+        short.env.SANDBOX.get(short.env.SANDBOX.idFromName(name));
+      const storageOf = (name: string) =>
+        short.worker.getDurableObjectStorage("SANDBOX", { name });
+      const userTables = async (name: string) =>
+        (await (await storageOf(name)).exec("SELECT name FROM sqlite_master"))
           .map((row) => String(row.name))
           .filter((table) => table !== "__miniflare_do_name");
-      const deadline = Date.now() + 20_000;
-      while ((await userTables()).length > 0 && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
+
+      await stubOf("fleeting").setTicketFields("T-1007", {
+        priority: "urgent",
+      });
+      expect((await stubOf("fleeting").ticket("T-1007"))?.priority).toBe(
+        "urgent",
+      );
+
+      const plantShort = async (
+        name: string,
+        version: number,
+        stored: string,
+        ...extra: string[]
+      ) => {
+        const storage = await storageOf(name);
+        for (const statement of migrations.slice(0, version).flat()) {
+          await storage.exec(statement);
+        }
+        await storage.exec(
+          "INSERT INTO overlay_meta (key, value) VALUES ('schema_version', ?), ('first_change_at', ?)",
+          stored,
+          new Date().toISOString(),
+        );
+        for (const statement of extra) {
+          await storage.exec(statement);
+        }
+        await short.worker.evictDurableObject("SANDBOX", { name });
+      };
+      await plantShort("newer", schemaVersion, String(schemaVersion + 1));
+      await plantShort(
+        "failed-upgrade",
+        1,
+        "1",
+        "CREATE TABLE charge_days (planted INTEGER)",
+      );
+      await expect(stubOf("newer").tickets()).rejects.toThrow(
+        /newer than this code/,
+      );
+      await expect(stubOf("failed-upgrade").tickets()).rejects.toThrow(
+        /could not be upgraded/,
+      );
+
+      for (const name of ["fleeting", "newer", "failed-upgrade"]) {
+        const gone = await waitUntil(
+          async () => (await userTables(name)).length === 0,
+        );
+        expect([name, gone]).toEqual([name, true]);
       }
-      expect(await userTables()).toEqual([]);
-      expect(await stub.expiresAt()).toBeNull();
-      expect((await stub.ticket("T-1007"))?.priority).toBeNull();
+      expect(await stubOf("fleeting").expiresAt()).toBeNull();
+      expect((await stubOf("fleeting").ticket("T-1007"))?.priority).toBeNull();
     } finally {
       await short.server.close();
     }
@@ -209,38 +287,41 @@ describe("the seed", () => {
     expect(await plain(sandbox("after-mutator").tickets())).toEqual(
       seedView.tickets,
     );
-    expect(seedTickets.get("T-1007")?.priority).toBeNull();
+    expect(seedTicket("T-1007")?.priority).toBeNull();
   });
 });
 
 describe("a failed write", () => {
-  const duplicateItems = [
-    { sku: "KC-GM-01", quantity: 1 },
-    { sku: "KC-GM-01", quantity: 1 },
-  ];
-
-  it("on a new sandbox leaves no table, row or alarm", async () => {
-    const stub = sandbox("failing-first");
-    await expect(
-      stub.recordCredit("KC-10410", 2200, duplicateItems),
-    ).rejects.toThrow();
-    expect(await tablesOf("failing-first")).toEqual([]);
+  it("on a new sandbox leaves no table of its own, no row and no alarm", async () => {
+    const name = "failing-first";
+    await sql(name, "CREATE TABLE charge_days (planted INTEGER)");
+    const stub = sandbox(name);
+    await expect(stub.addNote("T-1007", "Lost.")).rejects.toThrow(
+      "the sandbox could not complete this request",
+    );
+    expect(await tablesOf(name)).toEqual(["charge_days"]);
     expect(await stub.expiresAt()).toBeNull();
-    expect((await stub.order("KC-10410"))?.credits).toEqual([]);
   });
 
-  it("on a sandbox with rows keeps them and adds nothing", async () => {
-    const stub = sandbox("failing-later");
+  it("on a sandbox with rows keeps them, adds nothing and hides the raw error", async () => {
+    const name = "failing-later";
+    const stub = sandbox(name);
     await stub.addNote("T-1007", "Kept.");
-    const before = await sql("failing-later", "SELECT * FROM notes");
-    await expect(
-      stub.recordCredit("KC-10410", 2200, duplicateItems),
-    ).rejects.toThrow();
-    expect(await sql("failing-later", "SELECT * FROM notes")).toEqual(before);
-    expect(await sql("failing-later", "SELECT * FROM credits")).toEqual([]);
-    expect(await sql("failing-later", "SELECT * FROM credit_items")).toEqual(
-      [],
+    const before = await sql(name, "SELECT * FROM notes");
+    await sql(
+      name,
+      "CREATE TRIGGER planted_failure BEFORE INSERT ON credit_items BEGIN SELECT RAISE(ABORT, 'planted failure'); END",
     );
+    const refused = stub.recordCredit("KC-10482", 1800, [
+      { sku: "KC-GR-02", quantity: 1 },
+    ]);
+    await expect(refused).rejects.toThrow(
+      "the sandbox could not complete this request",
+    );
+    await expect(refused).rejects.not.toThrow(/planted|ABORT|SQLITE/i);
+    expect(await sql(name, "SELECT * FROM notes")).toEqual(before);
+    expect(await sql(name, "SELECT * FROM credits")).toEqual([]);
+    expect(await sql(name, "SELECT * FROM credit_items")).toEqual([]);
   });
 });
 
@@ -252,7 +333,8 @@ describe("a schema upgrade", () => {
     }
     await sql(
       name,
-      "INSERT INTO overlay_meta (key, value) VALUES ('schema_version', '1'), ('first_change_at', '2026-12-20T10:00:00.000Z')",
+      "INSERT INTO overlay_meta (key, value) VALUES ('schema_version', '1'), ('first_change_at', ?)",
+      hoursAgo(1),
     );
     await sql(
       name,
@@ -402,5 +484,161 @@ describe("rows written, measured", () => {
       reset: 8,
       laterAlarms: 0,
     });
+  });
+});
+
+describe("a sandbox whose schema or alarm went wrong", () => {
+  it("refuses reads and writes on a newer schema, and reset still deletes it", async () => {
+    const name = "newer-schema";
+    await plant(name, schemaVersion, hoursAgo(1));
+    await sql(
+      name,
+      "UPDATE overlay_meta SET value = ? WHERE key = 'schema_version'",
+      String(schemaVersion + 1),
+    );
+    await worker.evictDurableObject("SANDBOX", { name });
+    const stub = sandbox(name);
+    await expect(stub.ticket("T-1007")).rejects.toThrow(/newer than this code/);
+    await expect(stub.addNote("T-1007", "No.")).rejects.toThrow(
+      /newer than this code/,
+    );
+    await stub.reset();
+    expect(await tablesOf(name)).toEqual([]);
+    expect((await stub.ticket("T-1007"))?.priority).toBeNull();
+  });
+
+  it("keeps the rows of an upgrade that fails, refuses reads, and reset still deletes it", async () => {
+    const name = "failing-upgrade";
+    await plant(
+      name,
+      1,
+      hoursAgo(1),
+      "CREATE TABLE charge_days (planted INTEGER)",
+    );
+    const stub = sandbox(name);
+    await expect(stub.ticket("T-1007")).rejects.toThrow(
+      /could not be upgraded/,
+    );
+    expect(await sql(name, "SELECT priority FROM ticket_changes")).toEqual([
+      { priority: "high" },
+    ]);
+    await stub.reset();
+    expect(await tablesOf(name)).toEqual([]);
+    expect((await stub.ticket("T-1007"))?.priority).toBeNull();
+  });
+
+  it("sets a lost alarm again from the first change, on any access", async () => {
+    const name = "lost-alarm";
+    const firstChangeAt = hoursAgo(1);
+    await plant(name, schemaVersion, firstChangeAt);
+    const stub = sandbox(name);
+    expect((await stub.ticket("T-1007"))?.priority).toBe("high");
+    expect(await stub.expiresAt()).toBe(
+      Date.parse(firstChangeAt) + 24 * 60 * 60 * 1000,
+    );
+  });
+
+  it("deletes a sandbox past its lifetime on the next access, with no alarm", async () => {
+    const name = "overdue";
+    await plant(name, schemaVersion, hoursAgo(25));
+    const stub = sandbox(name);
+    expect((await stub.ticket("T-1007"))?.priority).toBeNull();
+    expect(await tablesOf(name)).toEqual([]);
+    expect(await stub.expiresAt()).toBeNull();
+  });
+});
+
+describe("what a caller is told", () => {
+  it("sums a credit's items by product", async () => {
+    const stub = sandbox("summed");
+    await stub.recordCredit("KC-10410", 2200, [
+      { sku: "KC-GM-01", quantity: 1 },
+      { sku: "KC-GM-01", quantity: 1 },
+    ]);
+    expect((await plain(stub.order("KC-10410")))?.credits).toMatchObject([
+      { source: "sandbox", items: [{ sku: "KC-GM-01", quantity: 2 }] },
+    ]);
+    await expect(
+      stub.recordCredit("KC-10410", 1, [{ sku: "KC-GM-01", quantity: 1 }]),
+    ).rejects.toThrow("KC-GM-01: 2 of 2 units were already credited (KB-01)");
+  });
+
+  it.each([
+    [
+      "more units than were bought",
+      [{ sku: "KC-GM-01", quantity: 3 }],
+      "KC-GM-01: 3 units asked, but the order has 2",
+    ],
+    ["no list of items", null, "items must be a list of { sku, quantity }"],
+    ["an item without a sku", [{ quantity: 1 }], "each item needs a sku"],
+  ])("refuses %s with a true message", async (_, items, message) => {
+    await expect(
+      sandbox("credit-messages").recordCredit(
+        "KC-10410",
+        100,
+        items as unknown as { sku: string; quantity: number }[],
+      ),
+    ).rejects.toThrow(message);
+  });
+
+  it("refuses fields that are not an object, without a TypeError", async () => {
+    const refused = sandbox("field-messages").setTicketFields(
+      "T-1007",
+      null as unknown as { priority: "high" },
+    );
+    await expect(refused).rejects.toThrow(
+      "fields must be an object with a priority, a team or both",
+    );
+  });
+
+  it("caps a note's size and refuses a NUL character", async () => {
+    const stub = sandbox("note-messages");
+    await expect(stub.addNote("T-1007", "x".repeat(2001))).rejects.toThrow(
+      "a note is at most 2000 characters",
+    );
+    await expect(stub.addNote("T-1007", "\u0000hidden")).rejects.toThrow(
+      "a note cannot contain a NUL character",
+    );
+    await stub.addNote("T-1007", "x".repeat(2000));
+    expect((await stub.ticket("T-1007"))?.notes).toHaveLength(1);
+  });
+});
+
+describe("the module a sandbox shares with others", () => {
+  it("cannot be changed from one sandbox so that another reads it", async () => {
+    const shared = createTestHarness({
+      workers: [
+        {
+          config: {
+            name: "tampering",
+            main: "mcp-server/src/tamper.fixture.ts",
+            compatibility_date: "2026-12-17",
+            durable_objects: {
+              bindings: [{ name: "SANDBOX", class_name: "TamperingSandbox" }],
+            },
+            migrations: [
+              { tag: "v1", new_sqlite_classes: ["TamperingSandbox"] },
+            ],
+            vars: { SANDBOX_LIFETIME_SECONDS: 86400 },
+          },
+        },
+      ],
+    });
+    await shared.listen();
+    try {
+      const namespace = (await shared.getWorker<Env>().getEnv()).SANDBOX;
+      const stubOf = (name: string) =>
+        namespace.get(
+          namespace.idFromName(name),
+        ) as unknown as DurableObjectStub<TamperingSandbox>;
+      const changed = await stubOf("tamperer").tamper();
+      const other = stubOf("bystander");
+      expect(changed).toEqual([]);
+      expect(await plain(other.tickets())).toEqual(seedView.tickets);
+      await other.setTicketFields("T-1007", { priority: "high" });
+      expect((await other.ticket("T-1007"))?.priority).toBe("high");
+    } finally {
+      await shared.close();
+    }
   });
 });
