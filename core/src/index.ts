@@ -1,1 +1,2 @@
-export const status = "not built yet";
+export { world } from "./seed/world.ts";
+export type * from "./seed/types.ts";
