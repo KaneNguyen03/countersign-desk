@@ -4,7 +4,7 @@ Plan entry 5 ([plan.md](plan.md), section 7). The project claims that the server
 
 ## How to read the status
 
-- **Built** means the defence is merged on `main` and has a test. When this document was written, entries 1 (scaffold) and 3 (seeded world) were merged, and entry 5 adds this document and the permission table.
+- **Built** means the defence is merged on `main` and has a test. When this document was written, entries 1 (scaffold), 2 (design) and 3 (seeded world) were merged, and entry 5 adds this document and the permission table.
 - **Planned** means the entry that builds it is not merged. Today the MCP server and the authorization server answer every request with 404, so every defence that acts on a request is planned.
 - The pull request that builds a defence changes its status here.
 
