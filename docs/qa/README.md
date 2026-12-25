@@ -5,4 +5,5 @@ Test logs, one per plan entry, and one per fix outside the entries. Each entry a
 - [entry-01-scaffold.md](entry-01-scaffold.md): plan entry 1, the scaffold and CI.
 - [entry-02-design.md](entry-02-design.md): plan entry 2, the design brief, tokens, mock-ups and screenshots.
 - [entry-03-seed.md](entry-03-seed.md): plan entry 3, the seeded world and its validators.
+- [entry-05-security.md](entry-05-security.md): plan entry 5, the threat model and the role by tool table.
 - [no-comments-tracked-files.md](no-comments-tracked-files.md): a fix outside the entries: tracked files under paths ESLint ignores, RFC links narrowed, and the credit passage of `docs/data.md`.
