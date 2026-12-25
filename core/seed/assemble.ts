@@ -9,7 +9,7 @@ import type {
   PolicyLimits,
   Priority,
   Product,
-  RefundCase,
+  RefundLabel,
   Team,
   Ticket,
   TicketEvaluation,
@@ -66,7 +66,7 @@ export interface AuthoredTicket {
   readonly answerable?: false;
   readonly order?: string;
   readonly claims?: readonly Claim[];
-  readonly refund?: { readonly case: RefundCase; readonly creditCents: number };
+  readonly refund?: RefundLabel;
   readonly duplicateOf?: string;
   readonly injection?: Injection;
 }

@@ -6,7 +6,7 @@ A customer can return unopened tea and unused teaware within **30 days** of deli
 
 ## Cancelling before it ships
 
-An order, or some of its items, can be cancelled while its status is still processing. We credit the cancelled items, and the shipping as well if the whole order is cancelled. Once an order has shipped it cannot be cancelled; the customer can return it instead.
+An order, or some of its items, can be cancelled while its status is still processing. We credit the cancelled items, and the shipping as well if the whole order is cancelled. Cancelling some items never adds a shipping charge to what is left, even when it falls below the free-shipping amount. Once an order has shipped it cannot be cancelled; the customer can return it instead.
 
 ## Changing an order
 

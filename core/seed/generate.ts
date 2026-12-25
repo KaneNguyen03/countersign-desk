@@ -233,6 +233,35 @@ export const generatePeople = (
   };
 };
 
+export const paidLineCents = (order: {
+  readonly lines: readonly { readonly lineTotalCents: number }[];
+  readonly subtotalCents: number;
+  readonly discountCents: number;
+}): number[] => {
+  const shares = order.lines.map((line) =>
+    order.subtotalCents === 0
+      ? 0
+      : Math.round(
+          (order.discountCents * line.lineTotalCents) / order.subtotalCents,
+        ),
+  );
+  const leftOver =
+    order.discountCents - shares.reduce((sum, share) => sum + share, 0);
+  const largest = order.lines.reduce(
+    (best, line, index) =>
+      line.lineTotalCents > (order.lines[best]?.lineTotalCents ?? 0)
+        ? index
+        : best,
+    0,
+  );
+  return order.lines.map(
+    (line, index) =>
+      line.lineTotalCents -
+      (shares[index] ?? 0) -
+      (index === largest ? leftOver : 0),
+  );
+};
+
 const lineFor = (product: Product, quantity: number): OrderLine => ({
   sku: product.sku,
   name: product.name,
@@ -390,7 +419,8 @@ export const generateOrders = (
         deliveredMs = delayed || arrival > asOfMs ? null : arrival;
         status = deliveredMs === null ? "shipped" : "delivered";
         if (deliveredMs !== null && random() < 0.05) {
-          refundedCents = lines[0]?.lineTotalCents ?? 0;
+          refundedCents =
+            paidLineCents({ lines, subtotalCents, discountCents })[0] ?? 0;
         }
       }
     }

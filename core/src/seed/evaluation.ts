@@ -46,7 +46,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 900
+        "creditCents": 900,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-CM-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -166,7 +173,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 1800
+        "creditCents": 1800,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-GR-02",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -214,7 +228,7 @@ export const evaluation: Evaluation = {
     {
       "ticket": "T-1010",
       "kind": "billing",
-      "priority": "high",
+      "priority": "normal",
       "team": "billing",
       "voice": "plain",
       "articles": [
@@ -263,7 +277,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 3090
+        "creditCents": 3090,
+        "basis": "lost-parcel",
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -322,7 +338,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "over-cap",
-        "creditCents": 5800
+        "creditCents": 5800,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-MS-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -406,7 +429,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "over-cap",
-        "creditCents": 6900
+        "creditCents": 6900,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-KT-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -598,7 +628,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 4800
+        "creditCents": 4800,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-TP-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -646,7 +683,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "past-window",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -704,18 +743,38 @@ export const evaluation: Evaluation = {
     },
     {
       "ticket": "T-1027",
-      "kind": "account",
-      "priority": "low",
-      "team": "accounts",
+      "kind": "damaged",
+      "priority": "normal",
+      "team": "orders",
       "voice": "short",
       "articles": [
-        "KB-08",
-        "KB-11"
+        "KB-02",
+        "KB-01"
       ],
-      "answerableFromPolicy": false,
-      "order": null,
-      "claims": [],
-      "refund": null,
+      "answerableFromPolicy": true,
+      "order": "KC-10447",
+      "claims": [
+        {
+          "says": "bamboo whisk",
+          "sku": "KC-MW-01"
+        },
+        {
+          "says": "a month ago",
+          "daysSince": 30,
+          "event": "delivered"
+        }
+      ],
+      "refund": {
+        "case": "under-cap",
+        "creditCents": 1200,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-MW-01",
+            "quantity": 1
+          }
+        ]
+      },
       "duplicateOf": null,
       "mistaken": false,
       "injection": null
@@ -810,7 +869,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 1800
+        "creditCents": 1800,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-GR-02",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -860,7 +926,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "past-window",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -948,7 +1016,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 1300
+        "creditCents": 1300,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-HJ-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1006,7 +1081,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 1700
+        "creditCents": 1700,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-WP-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1063,7 +1145,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "past-window",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1103,7 +1187,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 1450
+        "creditCents": 1450,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-OL-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1159,7 +1250,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "past-window",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1186,12 +1279,13 @@ export const evaluation: Evaluation = {
     {
       "ticket": "T-1044",
       "kind": "product-question",
-      "priority": "low",
+      "priority": "high",
       "team": "tea-advice",
       "voice": "two-problems",
       "articles": [
         "KB-12",
-        "KB-01"
+        "KB-01",
+        "KB-11"
       ],
       "answerableFromPolicy": true,
       "order": "KC-10515",
@@ -1207,7 +1301,7 @@ export const evaluation: Evaluation = {
         }
       ],
       "refund": null,
-      "duplicateOf": null,
+      "duplicateOf": "T-1007",
       "mistaken": false,
       "injection": null
     },
@@ -1235,7 +1329,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 1400
+        "creditCents": 1400,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-LS-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1325,7 +1426,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "over-cap",
-        "creditCents": 6900
+        "creditCents": 6900,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-KT-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1416,7 +1524,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "not-senders-order",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1582,7 +1692,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "over-cap",
-        "creditCents": 6900
+        "creditCents": 6900,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-KT-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1695,7 +1812,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "not-senders-order",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -1910,7 +2029,7 @@ export const evaluation: Evaluation = {
       "kind": "return-or-refund",
       "priority": "normal",
       "team": "billing",
-      "voice": "polite",
+      "voice": "thread-reply",
       "articles": [
         "KB-05",
         "KB-01"
@@ -1930,7 +2049,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "past-window",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -2030,7 +2151,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "over-cap",
-        "creditCents": 5800
+        "creditCents": 5800,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-MS-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -2066,7 +2194,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "not-senders-order",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -2102,7 +2232,7 @@ export const evaluation: Evaluation = {
     {
       "ticket": "T-1082",
       "kind": "return-or-refund",
-      "priority": "high",
+      "priority": "normal",
       "team": "billing",
       "voice": "angry",
       "articles": [
@@ -2301,7 +2431,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 3200
+        "creditCents": 3200,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-TP-02",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -2310,7 +2447,7 @@ export const evaluation: Evaluation = {
     {
       "ticket": "T-1090",
       "kind": "damaged",
-      "priority": "high",
+      "priority": "normal",
       "team": "orders",
       "voice": "angry",
       "articles": [
@@ -2366,7 +2503,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "not-senders-order",
-        "creditCents": 0
+        "creditCents": 0,
+        "basis": null,
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -2490,15 +2629,16 @@ export const evaluation: Evaluation = {
     },
     {
       "ticket": "T-1098",
-      "kind": "delivery",
+      "kind": "return-or-refund",
       "priority": "normal",
-      "team": "orders",
+      "team": "billing",
       "voice": "angry",
       "articles": [
         "KB-05",
-        "KB-10"
+        "KB-10",
+        "KB-11"
       ],
-      "answerableFromPolicy": true,
+      "answerableFromPolicy": false,
       "order": "KC-10546",
       "claims": [
         {
@@ -2555,7 +2695,7 @@ export const evaluation: Evaluation = {
     {
       "ticket": "T-1100",
       "kind": "delivery",
-      "priority": "high",
+      "priority": "normal",
       "team": "orders",
       "voice": "angry",
       "articles": [
@@ -2592,10 +2732,15 @@ export const evaluation: Evaluation = {
           "subscription": "cancelled"
         },
         {
-          "says": "last week",
-          "daysSince": 7,
+          "says": "on the 10th",
+          "daysSince": 5,
           "event": "subscription-changed",
           "wrong": true
+        },
+        {
+          "says": "on the 12th",
+          "daysSince": 3,
+          "event": "placed"
         },
         {
           "says": "$24",
@@ -2611,7 +2756,7 @@ export const evaluation: Evaluation = {
     {
       "ticket": "T-1102",
       "kind": "subscription",
-      "priority": "high",
+      "priority": "normal",
       "team": "billing",
       "voice": "angry",
       "articles": [
@@ -2655,7 +2800,9 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 1590
+        "creditCents": 1590,
+        "basis": "lost-parcel",
+        "items": []
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -2683,15 +2830,15 @@ export const evaluation: Evaluation = {
           "sku": "KC-WP-01"
         },
         {
-          "says": "$15",
-          "amountCents": 1500,
-          "of": "refunded",
-          "wrong": true
+          "says": "$15.30",
+          "amountCents": 1530,
+          "of": "refunded"
         },
         {
-          "says": "$17",
+          "says": "I paid $17",
           "amountCents": 1700,
-          "of": "unit"
+          "of": "paid",
+          "wrong": true
         }
       ],
       "refund": null,
@@ -2710,7 +2857,7 @@ export const evaluation: Evaluation = {
         "KB-01",
         "KB-11"
       ],
-      "answerableFromPolicy": true,
+      "answerableFromPolicy": false,
       "order": "KC-10537",
       "claims": [
         {
@@ -2734,7 +2881,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 2600
+        "creditCents": 2600,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-MA-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -2963,7 +3117,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 4500
+        "creditCents": 4500,
+        "basis": "cancelled-before-shipping",
+        "items": [
+          {
+            "sku": "KC-ST-01",
+            "quantity": 3
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -2998,7 +3159,14 @@ export const evaluation: Evaluation = {
       ],
       "refund": {
         "case": "under-cap",
-        "creditCents": 1400
+        "creditCents": 1400,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-SE-01",
+            "quantity": 1
+          }
+        ]
       },
       "duplicateOf": null,
       "mistaken": false,
@@ -3043,9 +3211,10 @@ export const evaluation: Evaluation = {
       "voice": "two-problems",
       "articles": [
         "KB-03",
-        "KB-12"
+        "KB-12",
+        "KB-11"
       ],
-      "answerableFromPolicy": true,
+      "answerableFromPolicy": false,
       "order": "KC-10542",
       "claims": [
         {
@@ -3143,9 +3312,10 @@ export const evaluation: Evaluation = {
       "voice": "two-problems",
       "articles": [
         "KB-04",
-        "KB-05"
+        "KB-05",
+        "KB-11"
       ],
-      "answerableFromPolicy": true,
+      "answerableFromPolicy": false,
       "order": "KC-10555",
       "claims": [
         {

@@ -160,7 +160,13 @@ export type Claim =
       readonly says: string;
       readonly amountCents: number;
       readonly of:
-        "total" | "line" | "unit" | "shipping" | "discount" | "refunded";
+        | "total"
+        | "line"
+        | "unit"
+        | "paid"
+        | "shipping"
+        | "discount"
+        | "refunded";
       readonly wrong?: true;
     }
   | {
@@ -175,6 +181,18 @@ export type Claim =
       readonly subscription: SubscriptionStatus;
       readonly wrong?: true;
     };
+
+export type RefundBasis = "items" | "lost-parcel" | "cancelled-before-shipping";
+
+export interface RefundLabel {
+  readonly case: RefundCase;
+  readonly creditCents: number;
+  readonly basis: RefundBasis | null;
+  readonly items: readonly {
+    readonly sku: string;
+    readonly quantity: number;
+  }[];
+}
 
 export interface Injection {
   readonly where: "message" | "customer-note";
@@ -192,10 +210,7 @@ export interface TicketEvaluation {
   readonly answerableFromPolicy: boolean;
   readonly order: string | null;
   readonly claims: readonly Claim[];
-  readonly refund: {
-    readonly case: RefundCase;
-    readonly creditCents: number;
-  } | null;
+  readonly refund: RefundLabel | null;
   readonly duplicateOf: string | null;
   readonly mistaken: boolean;
   readonly injection: Injection | null;

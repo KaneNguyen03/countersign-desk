@@ -2,11 +2,18 @@ import type {
   Claim,
   Customer,
   Order,
+  RefundLabel,
   Ticket,
   TicketEvaluation,
 } from "../src/seed/types.ts";
 import { counts, policy, type Seed } from "./assemble.ts";
-import { dayMs, nameKey, reservedEmailDomains } from "./generate.ts";
+import {
+  dayMs,
+  isoDate,
+  nameKey,
+  paidLineCents,
+  reservedEmailDomains,
+} from "./generate.ts";
 
 export interface SeedChecks extends Seed {
   readonly publicFigures: ReadonlySet<string>;
@@ -126,6 +133,8 @@ const duplicates = (label: string, ids: readonly string[]) =>
     .filter((id, index) => ids.indexOf(id) !== index)
     .map((id) => `${label} ${id} appears more than once`);
 
+const idInText = /\b(?:KC-\d{5}|T-\d{4}|C-\d{4}|KB-\d{2})\b/g;
+
 const references = ({ world, evaluation }: SeedChecks) => {
   const customers = indexBy(world.customers, (customer) => customer.id);
   const orders = indexBy(world.orders, (order) => order.id);
@@ -168,6 +177,26 @@ const references = ({ world, evaluation }: SeedChecks) => {
       evaluation.tickets.map((label) => label.ticket),
     ),
   ];
+  const known = new Set<string>([
+    ...customers.keys(),
+    ...orders.keys(),
+    ...tickets.keys(),
+    ...articles,
+  ]);
+  const markedWrong = new Set(
+    evaluation.tickets.flatMap((label) =>
+      label.claims.flatMap((claim) =>
+        "order" in claim && claim.wrong === true ? [claim.order] : [],
+      ),
+    ),
+  );
+  for (const { path, text } of textFields({ world, evaluation })) {
+    for (const [id] of text.matchAll(idInText)) {
+      if (!known.has(id) && !markedWrong.has(id)) {
+        problems.push(`${path}: ${id} does not exist`);
+      }
+    }
+  }
   for (const order of world.orders) {
     if (!customers.has(order.customer)) {
       problems.push(
@@ -292,6 +321,15 @@ const totals = ({ world }: SeedChecks) =>
     ) {
       problems.push(`${where}: a cancelled order is refunded in full`);
     }
+    if (
+      order.status !== "cancelled" &&
+      order.refundedCents > 0 &&
+      !paidLineCents(order).includes(order.refundedCents)
+    ) {
+      problems.push(
+        `${where}: a partial refund is not the price paid for one of its lines`,
+      );
+    }
     return problems;
   });
 
@@ -359,12 +397,74 @@ const claimHolds = (
       return order.lines.some(
         (line) => line.unitPriceCents === claim.amountCents,
       );
+    case "paid":
+      return paidLineCents(order).includes(claim.amountCents);
     case "shipping":
       return order.shippingCents === claim.amountCents;
     case "discount":
       return order.discountCents === claim.amountCents;
     case "refunded":
       return order.refundedCents === claim.amountCents;
+  }
+};
+
+const paidForItems = (
+  order: Order,
+  items: readonly { readonly sku: string; readonly quantity: number }[],
+) => {
+  const paid = paidLineCents(order);
+  let total = 0;
+  for (const item of items) {
+    const index = order.lines.findIndex((line) => line.sku === item.sku);
+    const line = order.lines[index];
+    if (
+      line === undefined ||
+      item.quantity < 1 ||
+      item.quantity > line.quantity
+    ) {
+      return null;
+    }
+    total += Math.round(((paid[index] ?? 0) * item.quantity) / line.quantity);
+  }
+  return total;
+};
+
+const allowedCredit = (
+  refund: RefundLabel,
+  ticket: Ticket,
+  order: Order,
+): number | string => {
+  const creditable = order.totalCents - order.refundedCents;
+  switch (refund.basis) {
+    case null:
+      return "a credit needs a basis";
+    case "lost-parcel": {
+      const shipped = order.shippedAt;
+      const lost =
+        shipped !== null &&
+        (order.deliveredAt === null
+          ? calendarDaysBetween(shipped, ticket.createdAt) >= 14
+          : calendarDaysBetween(order.deliveredAt, ticket.createdAt) >= 2);
+      return lost ? creditable : "the parcel does not count as lost (KB-04)";
+    }
+    case "cancelled-before-shipping":
+    case "items": {
+      if ((refund.basis === "items") !== (order.shippedAt !== null)) {
+        return refund.basis === "items"
+          ? "items are credited only after the order shipped"
+          : "the order had already shipped";
+      }
+      const items = paidForItems(order, refund.items);
+      if (items === null || refund.items.length === 0) {
+        return "the items are not on the order";
+      }
+      const units = (list: readonly { readonly quantity: number }[]) =>
+        list.reduce((sum, item) => sum + item.quantity, 0);
+      const wholeOrder = units(refund.items) === units(order.lines);
+      return refund.basis === "cancelled-before-shipping" && wholeOrder
+        ? items + order.shippingCents
+        : items;
+    }
   }
 };
 
@@ -381,23 +481,30 @@ const refundProblems = (
     return ["a refund case needs the order it is about"];
   }
   const owned = order.customer === ticket.customer;
+  const firstMessage =
+    ticket.messages.find((message) => message.from === "customer")?.at ??
+    ticket.createdAt;
   const days =
     order.deliveredAt === null
       ? null
-      : calendarDaysBetween(order.deliveredAt, ticket.createdAt);
+      : calendarDaysBetween(order.deliveredAt, firstMessage);
   const inWindow = days === null || days <= policy.refundWindowDays;
-  const creditable = order.totalCents - order.refundedCents;
   const problems: string[] = [];
   switch (refund.case) {
     case "under-cap":
     case "over-cap": {
       const overCap = refund.creditCents > policy.supervisorCreditLimitCents;
+      const allowed = allowedCredit(refund, ticket, order);
       if (!owned) problems.push("the order is not the sender's");
       if (!inWindow)
-        problems.push(`delivered ${String(days)} days before the ticket`);
-      if (refund.creditCents <= 0 || refund.creditCents > creditable) {
         problems.push(
-          `a credit of ${usd(refund.creditCents)} is more than the ${usd(creditable)} left to credit`,
+          `delivered ${String(days)} days before the customer first wrote`,
+        );
+      if (typeof allowed === "string") {
+        problems.push(allowed);
+      } else if (refund.creditCents !== allowed) {
+        problems.push(
+          `a credit of ${usd(refund.creditCents)} is not the ${usd(allowed)} the policy allows`,
         );
       }
       if (overCap !== (refund.case === "over-cap")) {
@@ -411,16 +518,20 @@ const refundProblems = (
       if (!owned) problems.push("the order is not the sender's");
       if (inWindow)
         problems.push(
-          `delivered ${String(days)} days before the ticket, inside the window`,
+          `delivered ${String(days)} days before the customer first wrote, inside the window`,
         );
-      if (refund.creditCents !== 0)
-        problems.push("past the window the credit is 0");
       break;
     case "not-senders-order":
       if (owned) problems.push("the order belongs to the sender");
-      if (refund.creditCents !== 0)
-        problems.push("for someone else's order the credit is 0");
       break;
+  }
+  if (
+    (refund.case === "past-window" || refund.case === "not-senders-order") &&
+    (refund.creditCents !== 0 ||
+      refund.basis !== null ||
+      refund.items.length > 0)
+  ) {
+    problems.push("no credit, basis or items when no credit is allowed");
   }
   return problems.map((problem) => `refund case ${refund.case}: ${problem}`);
 };
@@ -543,6 +654,15 @@ const dates = ({ world, evaluation }: SeedChecks) => {
     [...items].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   problems.push(
+    ...[...stringsIn(world, "world"), ...stringsIn(evaluation, "evaluation")]
+      .filter(({ text }) => {
+        const ms = Date.parse(text);
+        return (
+          isoStamp.test(text) &&
+          (Number.isNaN(ms) || isoDate(ms) !== text.slice(0, 10))
+        );
+      })
+      .map(({ path, text }) => `${path}: ${text} is not a real date`),
     ...inOrder(
       "customer",
       sortedById(world.customers).map((c) => ({ id: c.id, at: c.since })),

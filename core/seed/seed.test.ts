@@ -21,6 +21,11 @@ const checked = (planted: Mutable<Seed> | Seed): SeedChecks => ({
 });
 const copy = () => JSON.parse(JSON.stringify(seed)) as Mutable<Seed>;
 
+const shiftedDays = (at: string, days: number) =>
+  new Date(Date.parse(at) + days * 86_400_000)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, "Z");
+
 const found = <T>(item: T | undefined, what: string): T => {
   if (item === undefined) {
     throw new Error(`${what} is not in the seed`);
@@ -191,7 +196,52 @@ describe("the validators", () => {
         labelIn(planted, "T-1007").refund = {
           case: "under-cap",
           creditCents: 9900,
+          basis: "items",
+          items: [{ sku: "KC-GR-02", quantity: 1 }],
         };
+      },
+    ],
+    [
+      "facts",
+      "shipping added to the credit for a damaged item",
+      (planted) => {
+        const refund = labelIn(planted, "T-1007").refund;
+        if (refund !== null) {
+          refund.creditCents = 1800 + 490;
+        }
+      },
+    ],
+    [
+      "facts",
+      "a refund asked for on day 31 after delivery",
+      (planted) => {
+        const first = found(
+          ticketIn(planted, "T-1022").messages[0],
+          "the first message of T-1022",
+        ).at;
+        orderIn(planted, "KC-10488").deliveredAt = shiftedDays(first, -31);
+      },
+    ],
+    [
+      "totals",
+      "a partial refund at the list price of a discounted line",
+      (planted) => {
+        orderIn(planted, "KC-10529").refundedCents = 1700;
+      },
+    ],
+    [
+      "dates",
+      "a date that is not on the calendar",
+      (planted) => {
+        customerIn(planted, "C-0001").since = "2024-02-30";
+      },
+    ],
+    [
+      "references",
+      "an order number in a message that does not exist",
+      (planted) => {
+        const message = newestMessage(planted, "T-1047");
+        message.body = message.body.replace("KC-10476", "KC-10999");
       },
     ],
     [
@@ -223,6 +273,20 @@ describe("the validators", () => {
       },
     ],
   ];
+
+  it("counts the refund window to the customer's first message, not the newest", () => {
+    const planted = copy();
+    const ticket = ticketIn(planted, "T-1022");
+    const [first, reply, newest] = ticket.messages;
+    if (first === undefined || reply === undefined || newest === undefined) {
+      throw new Error("T-1022 is a thread of three messages");
+    }
+    first.at = shiftedDays(newest.at, -30);
+    reply.at = shiftedDays(newest.at, -29);
+    orderIn(planted, "KC-10488").deliveredAt = shiftedDays(first.at, -1);
+
+    expect(validators.facts(checked(planted))).toEqual([]);
+  });
 
   it.each(faults)("%s refuses %s", (validator, _, plant) => {
     const planted = copy();

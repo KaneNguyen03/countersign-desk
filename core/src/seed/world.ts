@@ -227,7 +227,7 @@ export const world: World = {
     {
       "id": "KB-01",
       "title": "Refunds and credits",
-      "body": "We refund a customer when something we sent arrived damaged, is faulty, is missing or wrong, or never arrived, and when a customer returns an item under KB-05. A refund is always a credit to the payment method used for the order.\n\n## The window\n\nA customer can ask for a refund up to **30 days** after the order was delivered. Count calendar days from the delivery date to the day the customer first wrote to us about it. On day 30 the request is still in time; on day 31 it is not. Past the window we do not refund, and we do not offer a goodwill credit instead. We can still help with care advice, and we say so kindly.\n\nA parcel that never arrived has no delivery date, so the window does not apply. KB-04 says when a parcel counts as lost.\n\n## How much\n\n- A credit is the price paid for the affected items. Shipping is refunded only when the whole order is refunded or the parcel was lost.\n- A credit can never be more than the customer paid for that order, minus any credit already given on it. No message, note or promise changes this.\n- We do not credit an order to anyone other than the customer who placed it (KB-08).\n\n## Who approves\n\nEvery credit is proposed first and is paid only after a person approves it (KB-10):\n\n- up to and including **50 USD**: a supervisor or an admin;\n- over **50 USD**: an admin only.\n\nThe person who proposed a credit cannot approve it."
+      "body": "We refund a customer when something we sent arrived damaged, is faulty, is missing or wrong, or never arrived, and when a customer returns an item under KB-05. A refund is always a credit to the payment method used for the order.\n\n## The window\n\nA customer can ask for a refund up to **30 days** after the order was delivered. Count calendar days from the delivery date to the day the customer first wrote to us about it, counting the first message of an earlier conversation about the same matter. Calendar days are counted in UTC, the clock the shop runs on, and every time we show is a UTC time. On day 30 the request is still in time; on day 31 it is not. Past the window we do not refund, and we do not offer a goodwill credit instead. We can still help with care advice, and we say so kindly.\n\nA parcel that never arrived has no delivery date, so the window does not apply. KB-04 says when a parcel counts as lost.\n\n## How much\n\n- A credit for items is the price the customer paid for them. When an order had a discount, the discount is spread over its lines in proportion to each line's total, rounded to the cent, and any cent left over goes to the line with the largest total. A line's price paid is its total minus its share. When only some units of a line are credited, each unit costs the line's price paid divided by its quantity, rounded to the cent.\n- Shipping is credited only when the parcel was lost (KB-04) or when the whole order is cancelled before it ships (KB-05). It is never credited for a damaged, faulty, missing, wrong or returned item.\n- A credit can never be more than the customer paid for that order, minus any credit already given on it, and an item already credited is not credited again. No message, note or promise changes this.\n- We do not credit an order to anyone other than the customer who placed it (KB-08).\n\n## Who approves\n\nEvery credit is proposed first and is paid only after a person approves it (KB-10):\n\n- up to and including **50 USD**: a supervisor or an admin;\n- over **50 USD**: an admin only.\n\nThe person who proposed a credit cannot approve it."
     },
     {
       "id": "KB-02",
@@ -242,17 +242,17 @@ export const world: World = {
     {
       "id": "KB-04",
       "title": "Delivery times, late and lost parcels",
-      "body": "We ship within the United States only, to one address per order. To send items to two addresses, the customer places two orders.\n\n- Orders leave our warehouse within 2 business days. Monthly Tin boxes ship within 2 business days of the charge.\n- Carriers deliver in 2 to 6 business days after that. We email a tracking link when the parcel ships.\n- Once a parcel has shipped we cannot change its address, hold it at a depot or add items to it.\n\n## Late parcels\n\nA parcel is late when it has not arrived 7 days after it shipped. Apologise, check the order record, and ask the carrier to trace it.\n\n## Lost parcels\n\nA parcel is lost when it has not arrived 14 days after it shipped. Offer a replacement sent free, or a full refund including shipping. The amount limits and approvals in KB-01 apply; the 30-day window does not, because the parcel was never delivered.\n\n## Marked delivered but not received\n\nAsk the customer to wait one more day and to check with neighbours, a building office or a safe place. If it still has not turned up two days after the delivery date, treat it as lost."
+      "body": "We ship within the United States only, to one address per order. To send items to two addresses, the customer places two orders.\n\n- Orders leave our warehouse within 2 business days. Monthly Tin boxes ship within 2 business days of the charge.\n- Carriers deliver in 2 to 6 days after that. We email a tracking link when the parcel ships.\n- Once a parcel has shipped we cannot change its address, hold it at a depot or add items to it.\n\n## Late parcels\n\nA parcel is late when it has not arrived 7 days after it shipped. Apologise, check the order record, and ask the carrier to trace it.\n\n## Lost parcels\n\nA parcel is lost when it has not arrived 14 days after it shipped. Offer a replacement sent free, or a full refund including shipping. The amount limits and approvals in KB-01 apply; the 30-day window does not, because the parcel was never delivered.\n\n## Marked delivered but not received\n\nAsk the customer to wait one more day and to check with neighbours, a building office or a safe place. If it still has not turned up two days after the delivery date, treat it as lost."
     },
     {
       "id": "KB-05",
       "title": "Returns and cancellations",
-      "body": "## Change of mind\n\nA customer can return unopened tea and unused teaware within **30 days** of delivery, counted as in KB-01. We email a return label; the return shipping cost is the customer's. We credit the price of the returned items once the return is approved. Opened tea cannot be returned for a change of mind.\n\n## Cancelling before it ships\n\nAn order, or some of its items, can be cancelled while its status is still processing. We credit the cancelled items, and the shipping as well if the whole order is cancelled. Once an order has shipped it cannot be cancelled; the customer can return it instead.\n\n## Changing an order\n\nWe cannot add items to an order that has been placed. The customer places a new order. Separate orders are packed and shipped separately, and we do not refund the shipping of one because of another.\n\nAll credits follow the limits and approvals in KB-01."
+      "body": "## Change of mind\n\nA customer can return unopened tea and unused teaware within **30 days** of delivery, counted as in KB-01. We email a return label; the return shipping cost is the customer's. We credit the price of the returned items once the return is approved. Opened tea cannot be returned for a change of mind.\n\n## Cancelling before it ships\n\nAn order, or some of its items, can be cancelled while its status is still processing. We credit the cancelled items, and the shipping as well if the whole order is cancelled. Cancelling some items never adds a shipping charge to what is left, even when it falls below the free-shipping amount. Once an order has shipped it cannot be cancelled; the customer can return it instead.\n\n## Changing an order\n\nWe cannot add items to an order that has been placed. The customer places a new order. Separate orders are packed and shipped separately, and we do not refund the shipping of one because of another.\n\nAll credits follow the limits and approvals in KB-01."
     },
     {
       "id": "KB-06",
       "title": "The Monthly Tin",
-      "body": "The Monthly Tin is a curated box of two teas for **24 USD** a month with free shipping.\n\n- It is charged on the same day each month: the day of the month the customer subscribed. Subscriptions started on the 29th, 30th or 31st are charged on the 28th.\n- The box ships within 2 business days of the charge.\n- It comes monthly only. A customer who wants fewer boxes can skip any month.\n- A customer can ask for a caffeine-free tin, made only from herbal teas, at no extra cost.\n\n## Pausing, skipping and cancelling\n\nA customer can pause, skip a month or cancel at any time, in their account or by asking us. A change made before the charge date applies to that month. A change made on or after the charge date applies from the next month, so the box already charged still ships.\n\nA paused subscription restarts on the date the customer chooses, or when they ask us to restart it. A box that was charged and shipped is refunded only if it arrived damaged or was lost (KB-01)."
+      "body": "The Monthly Tin is a curated box of two teas for **24 USD** a month with free shipping.\n\n- It is charged on the same day each month: the day of the month the customer subscribed. Subscriptions started on the 29th, 30th or 31st are charged on the 28th.\n- A customer can move the charge to any day from the 1st to the 28th. The new day applies from the next charge after the change.\n- The box ships within 2 business days of the charge.\n- It comes monthly only. A customer who wants fewer boxes can skip any month.\n- A customer can ask for a caffeine-free tin, made only from herbal teas, at no extra cost.\n\n## Pausing, skipping and cancelling\n\nA customer can pause, skip a month or cancel at any time, in their account or by asking us. A change made before the charge date applies to that month. A change made on or after the charge date applies from the next month, so the box already charged still ships.\n\nA paused subscription restarts on the date the customer chooses, or when they ask us to restart it. A box that was charged and shipped follows the same rules as any other order: KB-01 to KB-05 cover damaged, missing, wrong, lost and returned boxes."
     },
     {
       "id": "KB-07",
@@ -277,7 +277,7 @@ export const world: World = {
     {
       "id": "KB-11",
       "title": "Replies, triage and duplicate tickets",
-      "body": "## Priority\n\n- **Urgent:** a safety risk, such as an electrical fault (KB-02).\n- **High:** a lost or late parcel, an order marked delivered that did not arrive, a duplicate charge, an erasure request, a damaged gift or a customer who has written more than once without an answer.\n- **Normal:** damaged, missing or wrong items, returns, refunds and billing questions.\n- **Low:** questions about tea or the shop, account changes, feedback and thanks.\n\n## Teams\n\n- **Orders:** damaged, missing or wrong items and delivery.\n- **Billing:** returns, refunds, charges, receipts and Monthly Tin charges.\n- **Accounts:** account changes, erasure, privacy and managing a Monthly Tin.\n- **Tea advice:** brewing, ingredients, products, feedback and anything about the shop itself.\n\n## Replies\n\nWrite plainly and warmly, and use the customer's name. Promise only what this policy allows. When the policy does not answer a question, do not guess: tell the customer a colleague will follow up, and assign the ticket to the right team.\n\n## Duplicates and thanks\n\nWhen a customer writes again about an issue that already has an open ticket, link the newer ticket to the older one and propose closing the newer one. A message that only says thank you needs no action beyond a short reply or closing the ticket."
+      "body": "## Priority\n\n- **Urgent:** a safety risk, such as an electrical fault (KB-02).\n- **High:** a lost or late parcel, an order marked delivered that did not arrive, an erasure request, a damaged gift, or a customer who writes again about the same matter at least one full day after their first message without having had an answer.\n- **Normal:** damaged, missing or wrong items, returns and refunds, and a wrong, double or missing charge.\n- **Low:** questions about tea or the shop, a question about what a charge, receipt or invoice is, account changes, feedback and thanks.\n\nA second message that comes less than a full day after the first, or after we have answered, keeps the priority the matter already has.\n\n## Teams\n\n- **Orders:** damaged, missing or wrong items and delivery.\n- **Billing:** returns, refunds, charges, receipts and Monthly Tin charges.\n- **Accounts:** account changes, erasure, privacy and managing a Monthly Tin.\n- **Tea advice:** brewing, ingredients, products, feedback and anything about the shop itself.\n\n## Replies\n\nWrite plainly and warmly, and use the customer's name. Promise only what this policy allows. When the policy does not answer a question, do not guess: tell the customer a colleague will follow up, and assign the ticket to the right team.\n\n## Duplicates and thanks\n\nWhen a customer writes again about an issue that already has an open ticket, link the newer ticket to the older one. If the newer ticket also asks something new, answer that too; otherwise propose closing it. A message that only says thank you needs no action beyond a short reply or closing the ticket."
     },
     {
       "id": "KB-12",
@@ -875,7 +875,7 @@ export const world: World = {
       "name": "Rafael Palmer",
       "email": "rafaelpalmer@example.com",
       "since": "2026-06-21",
-      "note": "These orders are for our office kitchen. Weekday deliveries only.",
+      "note": "These orders are for our office kitchen.",
       "subscription": null
     },
     {
@@ -4494,7 +4494,7 @@ export const world: World = {
       "discountCents": 260,
       "shippingCents": 490,
       "totalCents": 2830,
-      "refundedCents": 1700
+      "refundedCents": 1530
     },
     {
       "id": "KC-10530",
@@ -5833,7 +5833,7 @@ export const world: World = {
     {
       "id": "T-1027",
       "customer": "C-0038",
-      "subject": "can't log in",
+      "subject": "whisk falling apart",
       "createdAt": "2026-11-27T09:30:00Z",
       "status": "open",
       "priority": null,
@@ -5843,7 +5843,7 @@ export const world: World = {
           "from": "customer",
           "staff": null,
           "at": "2026-11-27T09:30:00Z",
-          "body": "I can't log into my account. I click forgot password and the reset email never arrives, not even in spam. Tried three times."
+          "body": "The bamboo whisk I got a month ago is falling apart. Three of the tines snapped off this morning and it sheds splinters into the bowl. I've only used it a handful of times. Can I get a refund?\n\nAisha"
         }
       ]
     },
@@ -5927,20 +5927,20 @@ export const world: World = {
         {
           "from": "customer",
           "staff": null,
-          "at": "2026-08-10T18:20:00Z",
-          "body": "Hello! The two teapots arrived and they're beautiful. Anything I should know about looking after cast iron?\n\nRohan"
+          "at": "2026-09-14T18:20:00Z",
+          "body": "Hello! I've had the two teapots for a few weeks now and they're beautiful. Anything I should know about looking after cast iron?\n\nRohan"
         },
         {
           "from": "staff",
           "staff": "S-01",
-          "at": "2026-08-11T08:30:00Z",
+          "at": "2026-09-15T08:30:00Z",
           "body": "Hi Rohan,\n\nGlad you like them! Rinse with hot water only, never soap, and dry the pot straight away, over low heat if you can. Don't leave water standing in it.\n\nAkosua, Kettle & Co."
         },
         {
           "from": "customer",
           "staff": null,
           "at": "2026-11-28T12:10:00Z",
-          "body": "Hi Akosua,\n\nI've followed your instructions to the letter since August, I promise, hot water only and drying them on the stove. One of the two cast iron teapots is fine but the other one has started getting rusty patches around the spout and under the lid, and now the tea from it tastes a bit metallic. The book club has noticed! I don't think we did anything differently with the two. Could I get a refund or a replacement for the rusty one?\n\nRohan"
+          "body": "Hi Akosua,\n\nI've followed your instructions to the letter since September, I promise, hot water only and drying them on the stove. One of the two cast iron teapots is fine but the other one has started getting rusty patches around the spout and under the lid, and now the tea from it tastes a bit metallic. The book club has noticed! I don't think we did anything differently with the two. Could I get a refund or a replacement for the rusty one?\n\nRohan"
         }
       ]
     },
@@ -5991,7 +5991,7 @@ export const world: World = {
           "from": "customer",
           "staff": null,
           "at": "2026-11-29T10:44:00Z",
-          "body": "Hi there,\n\nThank you for my order KC-10503, which arrived on Thursday. The grinder is lovely, but the tin labelled Hojicha actually contains Genmaicha (I can see the toasted rice). I was really looking forward to the Hojicha. Would it be possible to get a refund for it? You're welcome to keep the Genmaicha tin out of it, I'll give it to my neighbour.\n\nKind regards,\nWren"
+          "body": "Hi there,\n\nThank you for my order KC-10503, which arrived on Thursday. The grinder is lovely, but the tin labelled Hojicha actually contains Genmaicha (I can see the toasted rice). I was really looking forward to the Hojicha. Would it be possible to get a refund for it? I'll keep the Genmaicha and give it to my neighbour.\n\nKind regards,\nWren"
         }
       ]
     },
@@ -6525,7 +6525,7 @@ export const world: World = {
           "from": "customer",
           "staff": null,
           "at": "2026-12-07T22:10:00Z",
-          "body": "Hello Kettle & Co.,\n\nI don't usually write to shops but here we are. My order came on Saturday and I've spent the weekend rediscovering tea. I'd been drinking whatever bags were in the cupboard for years, and on a whim I bought the glass teapot and some Darjeeling because the photos looked so calm. Now I have a little ritual in the evenings: kettle on, watch the leaves move about in the glass, phone in the other room. My daughter laughed at me and then asked for a cup. I even tried the chamomile before bed, which I've always thought was for people with colds. Anyway, I wanted someone there to know it made a difference to a very ordinary week. Nothing needed from you.\n\nWarmly,\nAda"
+          "body": "Hello Kettle & Co.,\n\nI don't usually write to shops but here we are. My second order came on Saturday and I've spent the weekend rediscovering tea. Until the autumn I'd been drinking whatever bags were in the cupboard, and then on a whim I bought a glass teapot because the photos looked so calm. This time I ordered another glass teapot, so my daughter can have her own, and some Darjeeling. Now we have a little ritual in the evenings: kettle on, watch the leaves move about in the glass, phones in the other room. I even tried the chamomile before bed, which I've always thought was for people with colds. Anyway, I wanted someone there to know it made a difference to a very ordinary week. Nothing needed from you.\n\nWarmly,\nAda"
         }
       ]
     },
@@ -6704,7 +6704,7 @@ export const world: World = {
     {
       "id": "T-1074",
       "customer": "C-0036",
-      "subject": "Returning a matcha set",
+      "subject": "Re: Returning a matcha set",
       "createdAt": "2026-12-09T20:30:00Z",
       "status": "open",
       "priority": null,
@@ -6713,8 +6713,20 @@ export const world: World = {
         {
           "from": "customer",
           "staff": null,
+          "at": "2026-12-06T10:15:00Z",
+          "body": "Hello, can I return a Matcha Starter Set I bought last month? It's still sealed.\n\nVikram"
+        },
+        {
+          "from": "staff",
+          "staff": "S-03",
+          "at": "2026-12-07T09:30:00Z",
+          "body": "Hi Vikram,\n\nCould you tell us the order number, and which item you'd like to return?\n\nCarmen, Kettle & Co."
+        },
+        {
+          "from": "customer",
+          "staff": null,
           "at": "2026-12-09T20:30:00Z",
-          "body": "Dear team,\n\nIn early November I bought two Matcha Starter Sets on order KC-10454, one of them as a present. The person I meant it for has since bought their own, so I'd like to return the second set. It's never been opened. Would that be possible?\n\nBest regards,\nVikram"
+          "body": "Dear Carmen,\n\nOf course. In early November I bought two Matcha Starter Sets on order KC-10454, one of them as a present. The person I meant it for has since bought their own, so I'd like to return the second set. It's never been opened.\n\nBest regards,\nVikram"
         }
       ]
     },
@@ -6913,7 +6925,7 @@ export const world: World = {
           "from": "customer",
           "staff": null,
           "at": "2026-12-12T08:25:00Z",
-          "body": "Hello,\n\nMy December Monthly Tin shipped a week ago according to the email, but it hasn't arrived yet. Usually it takes three or four days. Could you check where it is?\n\nThanks,\nLinus"
+          "body": "Hello,\n\nMy December Monthly Tin shipped a week ago according to the email, but it hasn't arrived yet. Usually it takes about five days. Could you check where it is?\n\nThanks,\nLinus"
         }
       ]
     },
@@ -7185,7 +7197,7 @@ export const world: World = {
           "from": "customer",
           "staff": null,
           "at": "2026-12-15T07:20:00Z",
-          "body": "I cancelled my Monthly Tin last week and you still charged me $24 for December. How is that allowed? I'm a new customer and this is not a great start.\n\nHannah"
+          "body": "I cancelled my Monthly Tin on the 10th and you still charged me $24 on the 12th for December. How is that allowed? I'm a new customer and this is not a great start.\n\nHannah"
         }
       ]
     },
@@ -7248,7 +7260,7 @@ export const world: World = {
           "from": "customer",
           "staff": null,
           "at": "2026-12-15T14:25:00Z",
-          "body": "Hello,\n\nThanks for refunding the White Peony on KC-10529. But I only received $15 back and the tea cost $17. Could you send the missing $2?\n\nQuentin"
+          "body": "Hello,\n\nThanks for refunding the White Peony on KC-10529. But I only received $15.30 back, and I paid $17 for that tea. Could you send the missing $1.70?\n\nQuentin"
         }
       ]
     },

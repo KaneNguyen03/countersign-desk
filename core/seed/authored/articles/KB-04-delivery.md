@@ -3,7 +3,7 @@
 We ship within the United States only, to one address per order. To send items to two addresses, the customer places two orders.
 
 - Orders leave our warehouse within 2 business days. Monthly Tin boxes ship within 2 business days of the charge.
-- Carriers deliver in 2 to 6 business days after that. We email a tracking link when the parcel ships.
+- Carriers deliver in 2 to 6 days after that. We email a tracking link when the parcel ships.
 - Once a parcel has shipped we cannot change its address, hold it at a depot or add items to it.
 
 ## Late parcels
