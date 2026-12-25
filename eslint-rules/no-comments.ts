@@ -29,7 +29,7 @@ const copyrightLine = /^Copyright (?:\(c\) )?\d{4}(?:-\d{4})? (.+)$/;
 const licenceStart = /^(?:SPDX-License-Identifier|Copyright)/;
 const toolDirective =
   /^(?:eslint|globals?\b|exported\b|jshint|jslint|istanbul\b|c8\b|v8\b|prettier-ignore|@ts-|@jsx|@vitest-environment|@vite-ignore|@flow|@license|@preserve|[#@]__|webpack)/;
-const typeScriptPragma = /@ts-|@jsx/;
+const typeScriptPragma = /@ts-|@jsx/i;
 
 const ruleNames = String.raw`[@\w][\w@/.-]*(?:, [@\w][\w@/.-]*)*`;
 const lineSuppression = new RegExp(

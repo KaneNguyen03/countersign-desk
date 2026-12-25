@@ -1,4 +1,5 @@
 import { ESLint } from "eslint";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const noCommentsPass = new ESLint({
@@ -301,6 +302,21 @@ describe("local/no-comments", () => {
       "/* istanbul ignore next https://vitest.dev/guide/coverage */\nexport const total = 1;\n",
     ],
     [
+      "@TS-NOCHECK",
+      "core/src/probe.ts",
+      '// @TS-NOCHECK https://www.typescriptlang.org/docs/handbook/intro.html\nexport const status: number = "not built yet";\n',
+    ],
+    [
+      "@Ts-Ignore",
+      "core/src/probe.ts",
+      '// @Ts-Ignore https://www.typescriptlang.org/docs/handbook/intro.html\nexport const status: number = "not built yet";\n',
+    ],
+    [
+      "@TS-EXPECT-ERROR",
+      "core/src/probe.ts",
+      '// @TS-EXPECT-ERROR https://www.typescriptlang.org/docs/handbook/intro.html\nexport const status: number = "not built yet";\n',
+    ],
+    [
       "a JSX pragma",
       "web/src/probe.tsx",
       "/** @jsx h https://www.typescriptlang.org/tsconfig/#jsxFactory */\nexport const View = () => <p>view</p>;\n",
@@ -506,5 +522,34 @@ describe("the main ESLint pass", () => {
         '/* eslint @typescript-eslint/no-explicit-any: "error" */\nexport const total = 1;\n',
       ),
     ).toEqual([expect.stringMatching(/^Unused inline config/)]);
+  });
+});
+
+describe("the ESLint configuration", () => {
+  it("lints every source file outside the build output, the Wrangler folders and the generated Worker types", async () => {
+    const root = ts.sys.getCurrentDirectory();
+    const sourceFiles = ts.sys
+      .readDirectory(
+        root,
+        [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"],
+        [
+          "node_modules",
+          "web/dist",
+          "mcp-server/.wrangler",
+          "auth/.wrangler",
+          "mcp-server/worker-configuration.d.ts",
+          "auth/worker-configuration.d.ts",
+        ],
+      )
+      .map((file) => file.slice(root.length + 1));
+    const ignored: string[] = [];
+    for (const file of sourceFiles) {
+      if (await noCommentsPass.isPathIgnored(file)) {
+        ignored.push(file);
+      }
+    }
+
+    expect(sourceFiles).toContain("core/src/index.ts");
+    expect(ignored).toEqual([]);
   });
 });

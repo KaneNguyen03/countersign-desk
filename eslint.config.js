@@ -3,8 +3,9 @@ import tseslint from "typescript-eslint";
 import noComments from "./eslint-rules/no-comments.ts";
 
 export const ignores = globalIgnores([
-  "**/dist/",
-  "**/.wrangler/",
+  "web/dist/",
+  "mcp-server/.wrangler/",
+  "auth/.wrangler/",
   "mcp-server/worker-configuration.d.ts",
   "auth/worker-configuration.d.ts",
 ]);
