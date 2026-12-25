@@ -2,12 +2,13 @@
 
 Every document in this repository is listed here. Add a row when you add a document.
 
-| Document                     | What it holds                                                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| [plan.md](plan.md)           | The approved build plan: the demo, architecture, free-tier limits and Neurons, evaluation, safety, design, the entries and decisions. |
-| [qa/](qa/README.md)          | Test logs, one per entry.                                                                                                             |
-| [../AGENTS.md](../AGENTS.md) | The layout, the commands and the rules every pull request follows.                                                                    |
-| [../README.md](../README.md) | What the project is, its status and how to run the checks.                                                                            |
-| [../LICENSE](../LICENSE)     | The MIT licence of the code.                                                                                                          |
+| Document                     | What it holds                                                                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [plan.md](plan.md)           | The approved build plan: the demo, architecture, free-tier limits and Neurons, evaluation, safety, design, the entries and decisions.                             |
+| [data.md](data.md)           | The seeded world of Kettle & Co.: how it is made, its spread, the evaluation labels and injection marks, the validators and the name check, and what is invented. |
+| [qa/](qa/README.md)          | Test logs, one per entry.                                                                                                                                         |
+| [../AGENTS.md](../AGENTS.md) | The layout, the commands and the rules every pull request follows.                                                                                                |
+| [../README.md](../README.md) | What the project is, its status and how to run the checks.                                                                                                        |
+| [../LICENSE](../LICENSE)     | The MIT licence of the code.                                                                                                                                      |
 
 `plan.md` is left out of Prettier (`.prettierignore`) so that it stays as Kane approved it.

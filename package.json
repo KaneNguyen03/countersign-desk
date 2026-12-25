@@ -12,6 +12,7 @@
   ],
   "scripts": {
     "build": "npm run build --workspace web",
+    "seed": "node core/seed/build.ts",
     "lint": "eslint . && eslint --quiet --config eslint.no-comments.config.js . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "npm run worker-types:check --workspaces --if-present && tsc -b",

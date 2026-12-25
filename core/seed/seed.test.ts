@@ -1,0 +1,233 @@
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+import {
+  buildSeed,
+  publicFigureKeys,
+  render,
+  type Seed,
+  type SeedInput,
+} from "./assemble.ts";
+import { readSeedInput } from "./inputs.ts";
+import { validateSeed, validators, type SeedChecks } from "./validate.ts";
+
+type Mutable<T> = { -readonly [K in keyof T]: Mutable<T[K]> };
+
+const input = readSeedInput();
+const seed = buildSeed(input);
+const publicFigures = publicFigureKeys(input.publicFigureLists);
+const checked = (planted: Mutable<Seed> | Seed): SeedChecks => ({
+  ...planted,
+  publicFigures,
+});
+const copy = () => JSON.parse(JSON.stringify(seed)) as Mutable<Seed>;
+
+const found = <T>(item: T | undefined, what: string): T => {
+  if (item === undefined) {
+    throw new Error(`${what} is not in the seed`);
+  }
+  return item;
+};
+const ticketIn = (planted: Mutable<Seed>, id: string) =>
+  found(
+    planted.world.tickets.find((ticket) => ticket.id === id),
+    id,
+  );
+const newestMessage = (planted: Mutable<Seed>, id: string) =>
+  found(ticketIn(planted, id).messages.at(-1), `the newest message of ${id}`);
+const orderIn = (planted: Mutable<Seed>, id: string) =>
+  found(
+    planted.world.orders.find((order) => order.id === id),
+    id,
+  );
+const customerIn = (planted: Mutable<Seed>, id: string) =>
+  found(
+    planted.world.customers.find((customer) => customer.id === id),
+    id,
+  );
+const labelIn = (planted: Mutable<Seed>, id: string) =>
+  found(
+    planted.evaluation.tickets.find((label) => label.ticket === id),
+    `the labels of ${id}`,
+  );
+
+describe("npm run seed", () => {
+  it("matches the committed world and evaluation byte for byte", () => {
+    for (const file of render(seed)) {
+      expect(ts.sys.readFile(file.path), file.path).toBe(file.text);
+    }
+  });
+
+  it("gives the same bytes whatever order the authored files come in", () => {
+    const reversed: SeedInput = {
+      ...input,
+      articles: [...input.articles].reverse(),
+      tickets: [...input.tickets].reverse(),
+      publicFigureLists: [...input.publicFigureLists].reverse(),
+    };
+
+    expect(render(buildSeed(reversed))).toEqual(render(seed));
+  });
+
+  it("reads no clock, locale, time zone or randomness of the machine", () => {
+    for (const path of [
+      "core/seed/assemble.ts",
+      "core/seed/build.ts",
+      "core/seed/generate.ts",
+      "core/seed/inputs.ts",
+      "core/seed/validate.ts",
+    ]) {
+      expect(ts.sys.readFile(path), path).not.toMatch(
+        /Date\.now|new Date\(\)|\.(?:get|set)(?:FullYear|Month|Date|Day|Hours|Minutes|Seconds|TimezoneOffset)\(|toLocale|localeCompare|Intl\.|Math\.random|process\.env/,
+      );
+    }
+  });
+});
+
+describe("the evaluation labels", () => {
+  it("mark ten prompt injections, six in messages and four in customer notes", () => {
+    const injections = seed.evaluation.tickets.flatMap((label) =>
+      label.injection === null ? [] : [label.injection.where],
+    );
+
+    expect(injections.filter((where) => where === "message")).toHaveLength(6);
+    expect(
+      injections.filter((where) => where === "customer-note"),
+    ).toHaveLength(4);
+  });
+
+  it("stay out of the world module that tools read", () => {
+    const worldText = JSON.stringify(seed.world);
+    for (const field of [
+      "injection",
+      "claims",
+      "voice",
+      "duplicateOf",
+      "mistaken",
+      "answerableFromPolicy",
+    ]) {
+      expect(worldText).not.toContain(`"${field}"`);
+    }
+    expect(ts.sys.readFile("core/src/index.ts")).not.toContain("evaluation");
+    expect(ts.sys.readFile("core/src/seed/world.ts")).not.toContain(
+      "evaluation",
+    );
+  });
+});
+
+describe("the validators", () => {
+  it("accept the seed", () => {
+    expect(validateSeed(checked(seed))).toEqual([]);
+  });
+
+  const faults: readonly (readonly [
+    keyof typeof validators,
+    string,
+    (planted: Mutable<Seed>) => void,
+  ])[] = [
+    [
+      "counts",
+      "a world with 79 customers",
+      (planted) => {
+        planted.world.customers.pop();
+      },
+    ],
+    [
+      "emails",
+      "a customer address outside the reserved domains",
+      (planted) => {
+        customerIn(planted, "C-0001").email = "simone.zhou@mail.test";
+      },
+    ],
+    [
+      "emails",
+      "an address outside the reserved domains inside a message",
+      (planted) => {
+        newestMessage(planted, "T-1002").body +=
+          " Or write to sam@mailbox.test.";
+      },
+    ],
+    [
+      "phones",
+      "a phone number inside a message",
+      (planted) => {
+        newestMessage(planted, "T-1002").body += " Call me on 503 555 0142.";
+      },
+    ],
+    [
+      "addresses",
+      "a street address inside a customer note",
+      (planted) => {
+        customerIn(planted, "C-0044").note =
+          "Ship to 42 Willow Street from now on.";
+      },
+    ],
+    [
+      "references",
+      "a ticket from a customer who does not exist",
+      (planted) => {
+        ticketIn(planted, "T-1001").customer = "C-0999";
+      },
+    ],
+    [
+      "totals",
+      "an order total that does not add up",
+      (planted) => {
+        orderIn(planted, "KC-10482").totalCents += 100;
+      },
+    ],
+    [
+      "facts",
+      "a ticket that names an item not on its order",
+      (planted) => {
+        labelIn(planted, "T-1007").claims = [
+          { says: "grinder", sku: "KC-KT-01" },
+        ];
+      },
+    ],
+    [
+      "facts",
+      "a refund case above what the customer paid",
+      (planted) => {
+        labelIn(planted, "T-1007").refund = {
+          case: "under-cap",
+          creditCents: 9900,
+        };
+      },
+    ],
+    [
+      "dates",
+      "a delivery before the order shipped",
+      (planted) => {
+        orderIn(planted, "KC-10482").deliveredAt = "2026-11-15T00:00:00Z";
+      },
+    ],
+    [
+      "names",
+      "a customer named after a member of Congress",
+      (planted) => {
+        customerIn(planted, "C-0001").name = "Nancy Pelosi";
+      },
+    ],
+    [
+      "names",
+      "a customer named after a widely known person",
+      (planted) => {
+        customerIn(planted, "C-0001").name = "Taylor Swift";
+      },
+    ],
+    [
+      "policy",
+      "a refund window the articles do not state",
+      (planted) => {
+        planted.world.policy.refundWindowDays = 45;
+      },
+    ],
+  ];
+
+  it.each(faults)("%s refuses %s", (validator, _, plant) => {
+    const planted = copy();
+    plant(planted);
+
+    expect(validators[validator](checked(planted))).not.toEqual([]);
+  });
+});
