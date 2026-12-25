@@ -1,4 +1,4 @@
-import type { Rule, SourceCode } from "eslint";
+import type { AST, Rule, SourceCode } from "eslint";
 
 type Comment = ReturnType<SourceCode["getAllComments"]>[number];
 
@@ -19,12 +19,17 @@ const documentationHosts = new Set([
   "datatracker.ietf.org",
 ]);
 
+const spdxIdentifiers = ["MIT", "Apache-2.0"];
+const copyrightHolders = ["Kane Nguyen"];
+
 const linkOnHost = /^https:\/\/([a-z0-9.-]+)\/\S+$/;
 const linkToThisRepository =
-  /^https:\/\/github\.com\/KaneNguyen03\/countersign-desk\/(?:issues|pull)\/\d+(?:#\S+)?$/;
-
-const licenceLine =
-  /^(?:SPDX-License-Identifier: \S+(?: (?:AND|OR|WITH) \S+)*|Copyright (?:\(c\) )?\d{4}(?:-\d{4})? \S.*)$/;
+  /^https:\/\/github\.com\/KaneNguyen03\/countersign-desk\/(?:issues|pull)\/\d+(?:#(?:issuecomment|pullrequestreview)-\d+)?$/;
+const copyrightLine = /^Copyright (?:\(c\) )?\d{4}(?:-\d{4})? (.+)$/;
+const licenceStart = /^(?:SPDX-License-Identifier|Copyright)/;
+const toolDirective =
+  /^(?:eslint|globals?\b|exported\b|jshint|jslint|istanbul\b|c8\b|v8\b|prettier-ignore|@ts-|@jsx|@vitest-environment|@vite-ignore|@flow|@license|@preserve|[#@]__|webpack)/;
+const typeScriptPragma = /@ts-|@jsx/;
 
 const ruleNames = String.raw`[@\w][\w@/.-]*(?:, [@\w][\w@/.-]*)*`;
 const lineSuppression = new RegExp(
@@ -35,28 +40,52 @@ const blockSuppression = new RegExp(
 );
 const blockEnable = new RegExp(String.raw`^ eslint-enable (${ruleNames}) $`);
 const expectErrorWithReason = /^ @ts-expect-error \S/;
-const tripleSlashReference = /^\/ <reference (?:path|types|lib)="[^"\s]+" \/>$/;
 const docComment = /^\*(?!\*)[\s\S]*[^\s*]/;
-const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const testFile =
+  /\.(?:test|spec|test-d)\.[cm]?[jt]sx?$|(?:^|[\\/])__tests__[\\/]/;
 
-const isLicence = (comment: Comment) => {
-  const lines = comment.value
+const literalTokenTypes = new Set([
+  "String",
+  "Template",
+  "Numeric",
+  "Boolean",
+  "Null",
+  "RegularExpression",
+  "Punctuator",
+]);
+const literalKeywords = new Set(["void", "typeof", "await"]);
+const memberAccess = new Set([".", "?."]);
+
+const linesOf = (comment: Comment) =>
+  comment.value
     .split("\n")
-    .map((line) => line.replace(/^\s*\*?\s*/, "").trimEnd())
+    .map((line) => line.replace(/^[\s*/]*/, "").trimEnd())
     .filter((line) => line !== "");
-  return lines.length > 0 && lines.every((line) => licenceLine.test(line));
+
+const kindOf = (comment: Comment) => {
+  const lines = linesOf(comment);
+  if (
+    String(comment.type) === "Shebang" ||
+    (comment.type === "Block" && comment.value.startsWith("!")) ||
+    (comment.type === "Line" && comment.value.startsWith("/")) ||
+    typeScriptPragma.test(comment.value) ||
+    lines.some((line) => toolDirective.test(line))
+  ) {
+    return "directive";
+  }
+  if (licenceStart.test(lines[0] ?? "")) {
+    return "licence";
+  }
+  if (comment.type === "Block" && comment.value.startsWith("*")) {
+    return "doc";
+  }
+  return "plain";
 };
 
-const hasKeptLink = (comment: Comment) =>
-  comment.value
-    .split(/\s+/)
-    .some(
-      (token) =>
-        linkToThisRepository.test(token) ||
-        documentationHosts.has(linkOnHost.exec(token)?.[1] ?? ""),
-    );
-
-const isJustifiedDirective = (comment: Comment) => {
+const isAllowedDirective = (comment: Comment) => {
+  if (comment.type === "Line" && expectErrorWithReason.test(comment.value)) {
+    return true;
+  }
   const match =
     comment.type === "Line"
       ? lineSuppression.exec(comment.value)
@@ -67,6 +96,24 @@ const isJustifiedDirective = (comment: Comment) => {
     names !== undefined && !names.split(", ").includes("local/no-comments")
   );
 };
+
+const isLicenceLine = (line: string) =>
+  spdxIdentifiers.some((id) => line === `SPDX-License-Identifier: ${id}`) ||
+  copyrightHolders.includes(copyrightLine.exec(line)?.[1] ?? "");
+
+const hasKeptLink = (comment: Comment) =>
+  comment.value
+    .split(/\s+/)
+    .some(
+      (token) =>
+        linkToThisRepository.test(token) ||
+        documentationHosts.has(linkOnHost.exec(token)?.[1] ?? ""),
+    );
+
+const isLiteralOnly = (token: AST.Token, previous: AST.Token | undefined) =>
+  literalTokenTypes.has(token.type) ||
+  (token.type === "Identifier" && memberAccess.has(previous?.value ?? "")) ||
+  (token.type === "Keyword" && literalKeywords.has(token.value));
 
 const rule: Rule.RuleModule = {
   meta: {
@@ -79,16 +126,13 @@ const rule: Rule.RuleModule = {
       comment:
         "Remove this comment and let names, types and structure say it. AGENTS.md lists the comments that may stay.",
       stringStatement:
-        "Remove this string statement: a string used as a comment counts as a comment.",
+        "Remove this statement: a string used as a statement counts as a comment.",
     },
     schema: [],
   },
   create(context) {
     const { sourceCode } = context;
     const inTestFile = testFile.test(context.filename);
-
-    const isLeading = (comment: Comment) =>
-      sourceCode.getTokenBefore(comment) === null;
 
     const documentsExportedDeclaration = (comment: Comment) => {
       const next = sourceCode.getTokenAfter(comment, { includeComments: true });
@@ -102,18 +146,25 @@ const rule: Rule.RuleModule = {
       );
     };
 
-    const isKept = (comment: Comment) =>
-      (isLeading(comment) && isLicence(comment)) ||
-      hasKeptLink(comment) ||
-      isJustifiedDirective(comment) ||
-      (comment.type === "Line" && expectErrorWithReason.test(comment.value)) ||
-      (comment.type === "Line" &&
-        isLeading(comment) &&
-        tripleSlashReference.test(comment.value)) ||
-      (comment.type === "Block" &&
-        !inTestFile &&
-        docComment.test(comment.value) &&
-        documentsExportedDeclaration(comment));
+    const isKept = (comment: Comment) => {
+      switch (kindOf(comment)) {
+        case "directive":
+          return isAllowedDirective(comment);
+        case "licence":
+          return (
+            sourceCode.getTokenBefore(comment) === null &&
+            linesOf(comment).every(isLicenceLine)
+          );
+        case "doc":
+          return (
+            !inTestFile &&
+            docComment.test(comment.value) &&
+            documentsExportedDeclaration(comment)
+          );
+        case "plain":
+          return hasKeptLink(comment);
+      }
+    };
 
     return {
       Program() {
@@ -127,11 +178,14 @@ const rule: Rule.RuleModule = {
         }
       },
       ExpressionStatement(node) {
-        const { expression } = node;
+        const tokens = sourceCode.getTokens(node);
         if (
-          expression.type === "TemplateLiteral" ||
-          (expression.type === "Literal" &&
-            typeof expression.value === "string")
+          tokens.some(
+            (token) => token.type === "String" || token.type === "Template",
+          ) &&
+          tokens.every((token, index) =>
+            isLiteralOnly(token, tokens[index - 1]),
+          )
         ) {
           context.report({ node, messageId: "stringStatement" });
         }

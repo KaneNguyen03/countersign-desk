@@ -136,6 +136,11 @@ describe("local/no-comments", () => {
       "/// <reference this loop is slow\nexport const total = 1;\n",
     ],
     [
+      "a leading reference directive",
+      "core/src/probe.ts",
+      '/// <reference types="vite/client" />\nexport const total = 1;\n',
+    ],
+    [
       "a reference after code",
       "core/src/probe.ts",
       'export const total = 1;\n/// <reference types="vite/client" />\n',
@@ -230,8 +235,160 @@ describe("local/no-comments", () => {
   });
 
   it.each([
+    [
+      "a blanket disable",
+      "core/src/probe.ts",
+      "/* eslint-disable -- https://eslint.org/docs/latest/use/configure/rules */\nexport const total: any = 1;\n",
+    ],
+    [
+      "a blanket next-line disable",
+      "core/src/probe.ts",
+      "// eslint-disable-next-line -- https://eslint.org/docs/latest/use/configure/rules\nexport const total: any = 1;\n",
+    ],
+    [
+      "an inline config",
+      "mcp-server/src/probe.ts",
+      '/* eslint @typescript-eslint/no-explicit-any: "off" -- https://eslint.org/docs/latest/use/configure/rules */\nexport const total: any = 1;\n',
+    ],
+    [
+      "@ts-ignore",
+      "core/src/probe.ts",
+      '// @ts-ignore https://www.typescriptlang.org/docs/handbook/intro.html\nexport const status: number = "not built yet";\n',
+    ],
+    [
+      "@ts-nocheck",
+      "mcp-server/src/probe.ts",
+      '// @ts-nocheck https://www.typescriptlang.org/docs/handbook/intro.html\nexport const status: number = "not built yet";\n',
+    ],
+    [
+      "@ts-ignore in a doc comment",
+      "core/src/probe.ts",
+      '/**\n * The status.\n * @ts-ignore https://www.typescriptlang.org/docs/handbook/intro.html\n */\nexport const status: number = "not built yet";\n',
+    ],
+    [
+      "@ts-expect-error in a block comment",
+      "core/src/probe.ts",
+      '/* @ts-expect-error https://www.typescriptlang.org/docs/handbook/intro.html */\nexport const status: number = "not built yet";\n',
+    ],
+    [
+      "a globals comment",
+      "core/src/probe.js",
+      "/* global foo -- https://eslint.org/docs */\nexport const value = foo;\n",
+    ],
+    [
+      "a preserved block",
+      "core/src/probe.ts",
+      "/*! keep this banner https://eslint.org/docs */\nexport const total = 1;\n",
+    ],
+    [
+      "a shebang",
+      "core/src/probe.ts",
+      "#!/usr/bin/env node https://nodejs.org/api/cli.html\nexport const total = 1;\n",
+    ],
+    [
+      "a Vitest environment docblock",
+      "core/src/probe.test.ts",
+      "/** @vitest-environment node https://vitest.dev/config/ */\nexport const total = 1;\n",
+    ],
+    [
+      "prettier-ignore",
+      "core/src/probe.ts",
+      "// prettier-ignore https://prettier.io/docs/ignore\nexport const total = 1;\n",
+    ],
+    [
+      "a coverage hint",
+      "core/src/probe.ts",
+      "/* istanbul ignore next https://vitest.dev/guide/coverage */\nexport const total = 1;\n",
+    ],
+    [
+      "a JSX pragma",
+      "web/src/probe.tsx",
+      "/** @jsx h https://www.typescriptlang.org/tsconfig/#jsxFactory */\nexport const View = () => <p>view</p>;\n",
+    ],
+    [
+      "a reference directive",
+      "mcp-server/src/probe.ts",
+      '/// <reference types="node" /> https://www.typescriptlang.org/docs/handbook/triple-slash-directives.html\nexport const total = 1;\n',
+    ],
+  ])(
+    "refuses %s even when it carries an allowed link",
+    async (_, filePath, code) => {
+      expect(await refusedLines(filePath, code)).toContain(1);
+    },
+  );
+
+  it.each([
+    [
+      "narration after a copyright year",
+      "// Copyright 2026 the retry below waits because the vendor API is flaky\nexport const total = 1;\n",
+    ],
+    [
+      "two copyright lines of narration",
+      "/*\n * Copyright 2026 the retry below waits\n * Copyright 2026 because the vendor API is flaky\n */\nexport const total = 1;\n",
+    ],
+    [
+      "narration as SPDX terms",
+      "// SPDX-License-Identifier: retries-three-times AND backs-off OR gives-up\nexport const total = 1;\n",
+    ],
+    [
+      "narration after an SPDX identifier",
+      "// SPDX-License-Identifier: MIT and this loop is slow\nexport const total = 1;\n",
+    ],
+    [
+      "narration after the holder",
+      "// Copyright (c) 2026 Kane Nguyen, this loop is slow\nexport const total = 1;\n",
+    ],
+    [
+      "a copyright sentence with an allowed link",
+      "// Copyright aside, see https://eslint.org/docs/latest/\nexport const total = 1;\n",
+    ],
+  ])("refuses %s as a licence", async (_, code) => {
+    expect(await refusedLines("core/src/probe.ts", code)).toEqual([1]);
+  });
+
+  it.each([
+    [
+      "an issue link whose fragment is prose",
+      "core/src/probe.ts",
+      "// https://github.com/KaneNguyen03/countersign-desk/issues/1#this-loop-is-slow\nexport const total = 1;\n",
+    ],
+    [
+      "a doc comment in a type test",
+      "core/src/probe.test-d.ts",
+      "/** narration */\nexport const total = 1;\n",
+    ],
+    [
+      "a doc comment in a __tests__ folder",
+      "core/__tests__/probe.ts",
+      "/** narration */\nexport const total = 1;\n",
+    ],
+    [
+      "a hand-written file named worker-configuration.d.ts",
+      "core/src/worker-configuration.d.ts",
+      "// narration\nexport declare const total: number;\n",
+    ],
+  ])("refuses %s", async (_, filePath, code) => {
+    expect(await refusedLines(filePath, code)).toEqual([1]);
+  });
+
+  it("fails a real lint error under a blanket disable with a link, through both passes", async () => {
+    const code =
+      "/* eslint-disable -- https://eslint.org/docs/latest/use/configure/rules */\nexport const total: any = 1;\n";
+
+    expect(await mainPassErrors(code)).toEqual([]);
+    expect(await refusedLines("core/src/probe.ts", code)).toEqual([1]);
+  });
+
+  it.each([
     ["a string statement", '"narration";\nexport const total = 1;\n'],
     ["a template statement", "`narration`;\nexport const total = 1;\n"],
+    ["a string behind void", 'void "the next line adds one";\n'],
+    ["a template behind void", "void `the next line adds one`;\n"],
+    ["a call on a template", "`the next line adds one`.trim();\n"],
+    ["a call on a string", '"the next line adds one".concat("!");\n'],
+    ["a string in a sequence", '("the next line adds one", 0);\n'],
+    ["a string in an array", '["the next line adds one"];\n'],
+    ["joined strings", '"the next line " + "adds one";\n'],
   ])("refuses %s used as a comment", async (_, code) => {
     const [result] = await noCommentsPass.lintText(code, {
       filePath: "core/src/probe.ts",
@@ -284,9 +441,24 @@ describe("local/no-comments", () => {
       '// @ts-expect-error the vendor types omit this field\nexport const total: number = "1";\n',
     ],
     [
-      "a leading reference directive",
+      "a copyright line naming the holder in LICENSE",
       "core/src/probe.ts",
-      '/// <reference types="vite/client" />\nexport const total = 1;\n',
+      "// Copyright (c) 2026 Kane Nguyen\nexport const total = 1;\n",
+    ],
+    [
+      "a link to a comment on an issue in this repository",
+      "core/src/probe.ts",
+      "// Blocked on https://github.com/KaneNguyen03/countersign-desk/issues/1#issuecomment-123\nexport const total = 1;\n",
+    ],
+    [
+      "a suppression whose reason is a link",
+      "core/src/probe.ts",
+      "// eslint-disable-next-line @typescript-eslint/no-explicit-any -- https://eslint.org/docs/latest/use/configure/rules\nexport const parse = (input: any) => input;\n",
+    ],
+    [
+      "a call that passes a string",
+      "core/src/probe.ts",
+      'export const shout = (text: string) => text.toUpperCase();\nshout("hi");\n',
     ],
     [
       "a doc comment on an exported constant",

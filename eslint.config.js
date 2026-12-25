@@ -5,7 +5,8 @@ import noComments from "./eslint-rules/no-comments.ts";
 export const ignores = globalIgnores([
   "**/dist/",
   "**/.wrangler/",
-  "**/worker-configuration.d.ts",
+  "mcp-server/worker-configuration.d.ts",
+  "auth/worker-configuration.d.ts",
 ]);
 
 export const sourceFiles = ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"];
