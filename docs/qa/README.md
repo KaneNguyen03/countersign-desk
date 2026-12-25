@@ -5,3 +5,4 @@ Test logs, one per plan entry. Each entry adds `entry-NN-<name>.md` with the com
 - [entry-01-scaffold.md](entry-01-scaffold.md): plan entry 1, the scaffold and CI.
 - [entry-02-design.md](entry-02-design.md): plan entry 2, the design brief, tokens, mock-ups and screenshots.
 - [entry-03-seed.md](entry-03-seed.md): plan entry 3, the seeded world and its validators.
+- [entry-04-store.md](entry-04-store.md): plan entry 4, the bundled seed and the sandbox overlay.
