@@ -8,7 +8,7 @@ Every document in this repository is listed here. Add a row when you add a docum
 | [design.md](design.md)       | The design brief: the visitor, the one idea, type, colour, spacing and motion, the approval moment, recorded or live, the pause, the states.                      |
 | [design/](design/README.md)  | The tokens' contrast table, the ten mock-ups and their 21 screenshots, with what to look at in each.                                                              |
 | [data.md](data.md)           | The seeded world of Kettle & Co.: how it is made, its spread, the evaluation labels and injection marks, the validators and the name check, and what is invented. |
-| [qa/](qa/README.md)          | Test logs, one per entry.                                                                                                                                         |
+| [qa/](qa/README.md)          | Test logs, one per entry or fix.                                                                                                                                  |
 | [../AGENTS.md](../AGENTS.md) | The layout, the commands and the rules every pull request follows.                                                                                                |
 | [../README.md](../README.md) | What the project is, its status and how to run the checks.                                                                                                        |
 | [../LICENSE](../LICENSE)     | The MIT licence of the code.                                                                                                                                      |
