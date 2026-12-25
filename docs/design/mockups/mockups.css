@@ -1811,6 +1811,7 @@ kbd,
 }
 
 .mini-action {
+  container: mini / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
@@ -3142,6 +3143,29 @@ kbd,
 
 .ev-name .mono,
 .ev-sub .mono {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container log (max-width: 21rem) {
+  .log-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "when decision"
+      "who who"
+      "call call"
+      "detail detail";
+  }
+}
+
+@container mini (max-width: 17rem) {
+  .mini-action .countersign {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.states .replay-id .mono,
+.live-bar .mono {
   white-space: normal;
   overflow-wrap: anywhere;
 }

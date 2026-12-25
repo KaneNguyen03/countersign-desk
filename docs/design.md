@@ -22,13 +22,13 @@ Every risky action is a line on a form with two slots: **Proposed by** the agent
 
 **Colour.** A warm off-white canvas, near-black in dark mode. Colour means state only: amber waits for a person, green ran or passed, red was refused, blue is a person; the agent is graphite. Every text pair is at least 4.5:1 and every mark 3:1 in both schemes ([contrast.md](design/contrast.md)).
 
-**Layout.** A 4 px base in rem; radii from 3 px (tags) to 14 px (approval cards). Phone first. At 64 rem the 15 rem sidebar appears; at 90 rem the 21 rem aside moves beside the content. Rows inside a card (trace events, audit entries, inbox tickets, argument and result side by side) lay out their columns from the card's own width with container queries, never from the window's. Checked at 320, 390, 768, 1024, 1100, 1280 and 1440 px.
+**Layout.** A 4 px base in rem; radii from 3 px (tags) to 14 px (approval cards). Phone first. At 64 rem the 15 rem sidebar appears; at 90 rem the 21 rem aside moves beside the content. Rows inside a card (trace events, audit entries, inbox tickets, argument and result side by side) lay out their columns from the card's own width with container queries, never from the window's.
 
 **Motion.** 80 to 400 ms, only to confirm (a step slides in, a signature line draws); 0 under `prefers-reduced-motion`.
 
 ## Time and order
 
-A recorded event keeps its recording time, labelled "Recorded … UTC". A visitor's own act (a countersignature, a rejection, a message it sends, an audit entry) shows the moment the visitor acted, in their zone and in UTC. Ticket times are UTC. The mock-ups' "today" is 23 February 2027 at UTC+7, after every recording (9 February) and the last scoring (14 February). Nothing runs while a run is in Awaiting approval: approving one action while another is open only records the countersignature, and the approved actions run once the last one is decided.
+A recorded event keeps its recording time, labelled "Recorded … UTC". A visitor's own act (a countersignature, a rejection, a message it sends, an audit entry) shows the moment the visitor acted, in their zone and in UTC. Ticket times are UTC. The mock-ups' "today" is 23 February 2027 at UTC+7, after every recording (9 February) and the last scoring (14 February). The plan does not say whether an approved action runs while another is still open; the mock-ups assume it waits (the fourth rule below).
 
 ## The approval moment
 
@@ -48,13 +48,16 @@ One row per event: time from the start, an icon for its kind, a plain title, arg
 
 ## Controls, states and marks
 
-Every control is real (buttons, radios in a fieldset with a legend, a search input, a range for the replay position, links); tables have captions and row and column headers; focus is a 2 px blue ring. A dashed band below each mock-up shows its other states (loading, empty, error, paused, expired, above the cap, changed); on the code-driven run view it sets the two run shapes side by side. Every card, table and timeline holding an invented measurement or a model's output carries an ILLUSTRATIVE tag, repeated down long timelines, so a crop of any part says so; the [test log](qa/entry-02-design.md) shows that the numbers still obey the plan's arithmetic.
+Every control is real (buttons, radios in a fieldset with a legend, a search input, a range for the replay position, links); tables have captions and row and column headers; focus is a 2 px blue ring. A dashed band below each mock-up shows its other states (loading, empty, error, paused, expired, above the cap, changed); on the code-driven run view it sets the two run shapes side by side. Every card, table and timeline holding an invented measurement or a model's output carries an ILLUSTRATIVE tag on its heading, and timelines and traces repeat it on each state; the ribbon on every page says the same. A crop inside one long trace state can miss it. The [test log](qa/entry-02-design.md) shows the numbers obey the plan's arithmetic.
 
 ## Proposed, not in the plan yet
 
-- **Rejection reasons come from a fixed list.** The brief asks for a reason, and a fixed list keeps visitors' free text out of the demo.
-- **A run with one action approved and one rejected runs the approved one and ends Done.** The plan lists the ending Rejected but not this mixed case, which the approval screen shows.
-- **Run live is off once the share left is smaller than one model call's reservation.** The plan reserves per call, so a run that could not make its first call should not start.
+The pages show these four as settled; entries 23 and 25 decide them.
+
+- **Nothing runs until every action of the run is decided.** The plan's single step to Executing does not say. Shown on `approval.html`, `run.html`, `run-code-driven.html` and `outbox.html`.
+- **Rejection reasons come from a fixed list.** A fixed list keeps visitors' free text out of the demo. Shown on `approval.html`.
+- **One action approved and one rejected: the approved one runs and the run ends Done.** The plan lists the ending Rejected but not this mixed case. Shown on `approval.html`.
+- **Run live is off once the share left is smaller than one model call's reservation.** The plan reserves per call; a run that cannot make its first call should not start. Shown on `paused.html`.
 
 ## Rejected
 

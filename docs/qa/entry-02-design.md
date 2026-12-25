@@ -471,6 +471,51 @@ $ node shoot.mjs <shell> fresh.json && node cmp.mjs <scratch>/fresh docs/design/
 - N9: the illustrative caps rise to 32 steps and 16 model calls (model-driven) and 24 and 6 (code-driven); section 8 shows the longest branch fits.
 - N10: the 320 px diff table no longer scrolls and the cap labels no longer touch; the Trace and Run tabs that pointed at another ticket are now inert labels.
 
+## 12. Review round 2
+
+The closing review of `8582be1` (pull request comment "pullrequestreview-6509845456") left two items, R1 and R2, and three Notes this round takes.
+
+### R1, the audit log at 320 to 359 px, and the probe's new checks
+
+`probe.mjs` gained two checks. **Covered**: for each text run it asks Chromium which element is on top at three points along the run (`document.elementFromPoint`, viewport set to the full page height) and fails if that element is neither the text's own element nor its ancestor or descendant. **Spill**: it fails if a text run passes the content box of its nearest block ancestor that draws a background or border. On `8582be1`, ten pages at the seven widths in each scheme, plus the audit log at 330 to 360 px:
+
+```text
+FAIL run 1024 light spill="@cf/zai-org/glm-4.7-flash" past div.replay-bar by 35 | ... past div.live-bar by 12
+FAIL run 1100 light spill="@cf/zai-org/glm-4.7-flash" past div.replay-bar by 9
+FAIL approval 1024 light spill="Countersign" past div.mini-action by 11
+FAIL trace-failure 1024 light spill="@cf/zai-org/glm-4.7-flash" past div.live-bar by 12
+FAIL trace-attack 1024 light spill="@cf/zai-org/glm-4.7-flash" past div.live-bar by 12
+FAIL outbox 320 light covered="You, supervisor" under span.log-decision
+(the same six in dark)
+FAIL outbox 330 light covered="You, supervisor" under span.log-decision
+FAIL outbox 330 dark covered="You, supervisor" under span.log-decision
+```
+
+The fix: below a 21 rem audit log (viewports under about 375 px) the row puts the time and the decision on the first line and "who" on its own line; a mini-card narrower than 17 rem stacks its two signature slots; the model ID in the states bands may wrap. After the fix:
+
+```text
+light: 70 ok, 0 renders with problems
+dark: 70 ok, 0 renders with problems
+outbox 330, 340, 350, 359, 360 in both schemes: 10 ok, 0 renders with problems
+```
+
+The audit log at 320 (light) and 340 (dark), the run view's states band at 1024 and the approval states band at 1024 were also read by eye.
+
+### R2, the four proposed rules
+
+`docs/design.md`, "Proposed, not in the plan yet", now lists four rules, says the pages show them as settled until entries 23 and 25 decide, and names the pages for each: nothing runs until every action is decided (`approval.html`, `run.html`, `run-code-driven.html`, `outbox.html`); reasons from a fixed list (`approval.html`); one approved and one rejected ends Done (`approval.html`); Run live off when one call's reservation no longer fits (`paused.html`). The pages were found with a text search for each rule's wording. "Time and order" now says the plan is silent on an approval while another action is open and points to the fourth rule. The pages are unchanged.
+
+### Notes taken
+
+- The states bands at 1024 and 1100 px: fixed with R1 above.
+- The inbox card now says "19 steps · 2 approvals", the length of the recording the run view plays ("step 15 of 19").
+- `docs/design.md` no longer says a crop of any part shows the tag: it says where the tags are and that a crop inside one long trace state can miss it.
+- The brief still prints to 2 A4 pages with 2 cm margins (section 9 method).
+
+### Screenshots
+
+All 23 were rendered again into `<scratch>` and compared with the committed files: 21 identical, `01-inbox-390-light.png` and `02-inbox-1440-light.png` different (the step count). Those two were re-encoded losslessly with identical pixels (`reencode.mjs`) and copied in; the compare then gave 23 identical. The set is 9,792,533 bytes.
+
 ## Not verified
 
 - Other browsers: only Chrome for Testing 159 (headless shell) rendered the mock-ups. Firefox and Safari were not tried.
