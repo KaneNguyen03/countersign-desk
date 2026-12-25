@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./web" },
+    { "path": "./mcp-server" },
+    { "path": "./auth" },
+    { "path": "./agent" },
+    { "path": "./core" },
+    { "path": "./evals" },
+    { "path": "./tsconfig.tools.json" }
+  ]
+}
