@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "../node_modules/.tmp/mcp-server.tsbuildinfo",
+    "types": ["./worker-configuration.d.ts"]
+  },
+  "include": ["src"]
+}

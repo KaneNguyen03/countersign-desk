@@ -1,0 +1,9 @@
+{
+  "name": "@countersign-desk/mcp-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "worker-types": "WRANGLER_SEND_METRICS=false wrangler types",
+    "worker-types:check": "WRANGLER_SEND_METRICS=false wrangler types --check"
+  }
+}

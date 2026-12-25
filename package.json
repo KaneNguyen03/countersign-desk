@@ -1,0 +1,30 @@
+{
+  "name": "countersign-desk",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "web",
+    "mcp-server",
+    "auth",
+    "agent",
+    "core",
+    "evals"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace web",
+    "lint": "eslint . && eslint --quiet --config eslint.no-comments.config.js . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "npm run worker-types:check --workspaces --if-present && tsc -b",
+    "worker-types": "npm run worker-types --workspaces --if-present",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
+  }
+}
