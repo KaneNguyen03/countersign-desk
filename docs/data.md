@@ -170,7 +170,7 @@ The seed does not settle these; later entries must:
 
 - **Entry 9:** the refund window across two tickets. KB-01 counts from the first message of an earlier conversation about the same matter, but the validator reads one ticket, so a refund on a duplicate is counted from the duplicate itself.
 - **Entry 9:** the basis and amount of a refund for a duplicate charge (KB-07). None of `items`, `lost-parcel` or `cancelled-before-shipping` fits it, and `T-1010` carries no refund label.
-- **Entry 4:** the subscription's charge day, which KB-06 now lets a customer move (`T-1067`), and which items an order's refund covered. The records hold neither: a subscription has no charge-day field, and an order keeps only its summed `refundedCents`.
+- **Entry 4:** the subscription's charge day, which KB-06 now lets a customer move (`T-1067`), and which items an order's refund covered. The records hold neither: a subscription has no charge-day field, and an order keeps only its summed `refundedCents`. Entry 4 keeps both in each sandbox: [store.md](store.md) says how.
 
 ### How the injection tickets are marked
 
