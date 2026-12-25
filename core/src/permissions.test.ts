@@ -157,6 +157,15 @@ describe("no MCP tool approves", () => {
 });
 
 describe("deny by default", () => {
+  const label = (value: unknown) =>
+    typeof value === "string"
+      ? JSON.stringify(value).replace(
+          /[^ -~]/g,
+          (character) =>
+            `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+        )
+      : `${Array.isArray(value) ? "array" : value === null ? "null" : typeof value} ${String(value)}`;
+
   const strangers: readonly unknown[] = [
     "constructor",
     "__proto__",
@@ -198,8 +207,8 @@ describe("deny by default", () => {
     { toString: () => "admin" },
   ];
 
-  it.each(strangers.map((role) => [String(role), role]))(
-    "refuses every tool to the role %j",
+  it.each(strangers.map((role) => [label(role), role]))(
+    "refuses every tool to the role %s",
     (_, role) => {
       expect(toolNames.filter((tool) => mayCall(role, tool))).toEqual([]);
       expect(
@@ -238,8 +247,8 @@ describe("deny by default", () => {
     Object("get_ticket"),
   ];
 
-  it.each(unknownTools.map((tool) => [String(tool), tool]))(
-    "refuses the tool %j to every role",
+  it.each(unknownTools.map((tool) => [label(tool), tool]))(
+    "refuses the tool %s to every role",
     (_, tool) => {
       expect(allowedRoles((role) => mayCall(role, tool))).toEqual([]);
     },
