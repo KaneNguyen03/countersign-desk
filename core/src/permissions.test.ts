@@ -287,6 +287,136 @@ describe("mayApprove", () => {
       expect(allowedRoles((role) => mayApprove(role, proposal))).toEqual([]);
     },
   );
+
+  it.each([
+    ["null", null],
+    ["undefined", undefined],
+    ["a string", "reply"],
+    ["a number", 5000],
+    ["an array", ["reply"]],
+    ["an inherited kind", Object.create({ kind: "reply" }) as unknown],
+    [
+      "a kind behind a getter",
+      {
+        get kind() {
+          return "reply";
+        },
+      },
+    ],
+  ])("refuses %s as a proposal, without throwing", (_, proposal) => {
+    expect(allowedRoles((role) => mayApprove(role, proposal))).toEqual([]);
+  });
+
+  it("reads each field of a proposal once", () => {
+    const reads = new Map<PropertyKey, number>();
+    const count = (key: PropertyKey) => {
+      reads.set(key, (reads.get(key) ?? 0) + 1);
+    };
+    const proposal = new Proxy(
+      { kind: "credit", amountCents: 100 },
+      {
+        get: (target, key, receiver) => {
+          count(key);
+          return Reflect.get(target, key, receiver);
+        },
+        getOwnPropertyDescriptor: (target, key) => {
+          count(key);
+          return Reflect.getOwnPropertyDescriptor(target, key);
+        },
+      },
+    );
+    expect(mayApprove("supervisor", proposal)).toBe(true);
+    expect(Object.fromEntries(reads)).toEqual({ kind: 1, amountCents: 1 });
+  });
+});
+
+describe("the exported tables and lists", () => {
+  const answers = () =>
+    accessRoles.map((role) => [
+      toolNames.map((tool) => mayCall(role, tool)),
+      proposals.map((proposal) => mayApprove(role, proposal)),
+    ]);
+
+  it("are frozen all the way down", () => {
+    const unfrozen: string[] = [];
+    const walk = (value: unknown, path: string) => {
+      if (typeof value === "object" && value !== null) {
+        if (!Object.isFrozen(value)) {
+          unfrozen.push(path);
+        }
+        for (const [key, child] of Object.entries(value)) {
+          walk(child, `${path}.${key}`);
+        }
+      }
+    };
+    walk(
+      {
+        accessRoles,
+        toolNames,
+        toolKinds,
+        toolPermissions,
+        approvalActions,
+        approvalPermissions,
+      },
+      "exports",
+    );
+    expect(unfrozen).toEqual(["exports"]);
+  });
+
+  it.each([
+    [
+      "a tool cell",
+      () => {
+        (toolPermissions.anonymous as Record<string, string>)[
+          "execute_proposal"
+        ] = "allow";
+      },
+    ],
+    [
+      "an approval cell",
+      () => {
+        (approvalPermissions.supervisor as Record<string, string>)[
+          "erase_customer"
+        ] = "allow";
+      },
+    ],
+    [
+      "a new role row",
+      () => {
+        (toolPermissions as Record<string, unknown>)["root"] = {};
+      },
+    ],
+    [
+      "a tool's kind",
+      () => {
+        (toolKinds as Record<string, string>)["execute_proposal"] = "read";
+      },
+    ],
+    [
+      "a new tool name",
+      () => {
+        (toolNames as unknown as string[]).push("delete_everything");
+      },
+    ],
+    [
+      "a new role name",
+      () => {
+        (accessRoles as unknown as string[]).push("root");
+      },
+    ],
+    [
+      "a removed approval action",
+      () => {
+        (approvalActions as unknown as string[]).splice(0, 1);
+      },
+    ],
+  ])("refuse a write to %s and change no answer", (_, write) => {
+    const before = answers();
+    expect(write).toThrow(TypeError);
+    expect(answers()).toEqual(before);
+    expect(mayCall("anonymous", "execute_proposal")).toBe(false);
+    expect(mayCall("root", "get_ticket")).toBe(false);
+  });
 });
 
 describe("the numbers agree with the policy articles", () => {

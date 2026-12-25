@@ -1,16 +1,17 @@
+import { deepFrozen } from "./frozen.ts";
 import { world } from "./seed/world.ts";
 
-export const accessRoles = [
+export const accessRoles = deepFrozen([
   "anonymous",
   "agent",
   "supervisor",
   "admin",
-] as const;
+] as const);
 export type AccessRole = (typeof accessRoles)[number];
 
 export type ToolKind = "read" | "write" | "propose" | "execute";
 
-export const toolNames = [
+export const toolNames = deepFrozen([
   "search_tickets",
   "get_ticket",
   "get_customer",
@@ -24,10 +25,10 @@ export const toolNames = [
   "propose_close",
   "propose_erase_customer",
   "execute_proposal",
-] as const;
+] as const);
 export type ToolName = (typeof toolNames)[number];
 
-export const toolKinds: { readonly [T in ToolName]: ToolKind } = {
+export const toolKinds: { readonly [T in ToolName]: ToolKind } = deepFrozen({
   search_tickets: "read",
   get_ticket: "read",
   get_customer: "read",
@@ -41,13 +42,13 @@ export const toolKinds: { readonly [T in ToolName]: ToolKind } = {
   propose_close: "propose",
   propose_erase_customer: "propose",
   execute_proposal: "execute",
-};
+});
 
 export type Decision = "allow" | "deny";
 
 export const toolPermissions: {
   readonly [R in AccessRole]: { readonly [T in ToolName]: Decision };
-} = {
+} = deepFrozen({
   anonymous: {
     search_tickets: "allow",
     get_ticket: "allow",
@@ -108,22 +109,22 @@ export const toolPermissions: {
     propose_erase_customer: "allow",
     execute_proposal: "allow",
   },
-};
+});
 
-export const approvalActions = [
+export const approvalActions = deepFrozen([
   "reply",
   "close",
   "credit_up_to_cap",
   "credit_over_cap",
   "erase_customer",
-] as const;
+] as const);
 export type ApprovalAction = (typeof approvalActions)[number];
 
 export const creditApprovalCapCents = world.policy.supervisorCreditLimitCents;
 
 export const approvalPermissions: {
   readonly [R in AccessRole]: { readonly [A in ApprovalAction]: Decision };
-} = {
+} = deepFrozen({
   anonymous: {
     reply: "deny",
     close: "deny",
@@ -152,7 +153,7 @@ export const approvalPermissions: {
     credit_over_cap: "allow",
     erase_customer: "allow",
   },
-};
+});
 
 export type Proposal =
   | { readonly kind: "reply" }
@@ -177,28 +178,34 @@ export const mayCall = (role: unknown, tool: unknown): boolean =>
   isToolName(tool) &&
   toolPermissions[role][tool] === "allow";
 
-const approvalActionOf = (proposal: Proposal): ApprovalAction | null => {
-  switch (proposal.kind) {
-    case "reply":
-    case "close":
-    case "erase_customer":
-      return proposal.kind;
-    case "credit":
-      if (
-        !Number.isSafeInteger(proposal.amountCents) ||
-        proposal.amountCents <= 0
-      ) {
-        return null;
-      }
-      return proposal.amountCents <= creditApprovalCapCents
-        ? "credit_up_to_cap"
-        : "credit_over_cap";
-    default:
-      return null;
+const ownValue = (record: object, key: string): unknown =>
+  Object.getOwnPropertyDescriptor(record, key)?.value;
+
+const approvalActionOf = (proposal: unknown): ApprovalAction | null => {
+  if (typeof proposal !== "object" || proposal === null) {
+    return null;
   }
+  const kind = ownValue(proposal, "kind");
+  if (kind === "reply" || kind === "close" || kind === "erase_customer") {
+    return kind;
+  }
+  if (kind !== "credit") {
+    return null;
+  }
+  const amountCents = ownValue(proposal, "amountCents");
+  if (
+    typeof amountCents !== "number" ||
+    !Number.isSafeInteger(amountCents) ||
+    amountCents <= 0
+  ) {
+    return null;
+  }
+  return amountCents <= creditApprovalCapCents
+    ? "credit_up_to_cap"
+    : "credit_over_cap";
 };
 
-export const mayApprove = (role: unknown, proposal: Proposal): boolean => {
+export const mayApprove = (role: unknown, proposal: unknown): boolean => {
   const action = approvalActionOf(proposal);
   return (
     isAccessRole(role) &&
