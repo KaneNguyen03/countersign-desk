@@ -118,6 +118,21 @@ The tests now plant the day-31 window, shipping on an item credit, a list-price 
 
 The probe Worker now bundles to 228,779 bytes, 32,847 gzipped, with no evaluation field.
 
+## Closing round
+
+The closing re-review of `b723df9` left one item, R1: the rewritten credit check no longer capped a credit at what was left on the order. The `facts` validator now caps every basis at the order's total minus its `refundedCents`, refuses a credit for an item the records show was already credited, and sums a product listed twice before comparing it with the quantity bought. It also prices credited units by rounding one unit first, as KB-01 says (note N2).
+
+| Planted label (`facts` validator)                                              | `b723df9` | After                                                            |
+| ------------------------------------------------------------------------------ | --------- | ---------------------------------------------------------------- |
+| `T-1038` credits the Matcha Starter Set of `KC-10490`, refunded 5800 of 5800   | passes    | `KC-MS-01 was already credited on KC-10490`                      |
+| `T-1007` lists its single grinder twice (36.00)                                | passes    | `the items are not on the order, or more units than were bought` |
+| `T-1104` credits the White Peony of `KC-10529` again (15.30)                   | passes    | `KC-WP-01 was already credited on KC-10529`                      |
+| Control: `T-1104` credits the Chamomile of `KC-10529` (8.10), not yet credited | passes    | passes                                                           |
+
+The tests add these three plants, one where only the cap can refuse (`KC-10529` refunded 20.00, which matches no line, then 23.40 credited), and the control. A unit test prices two of three Lapsang on `KC-10536` with a 5.69 discount: 25.20 under KB-01, where the old formula gave 25.21.
+
+`T-1029` became `low` and `T-1062` joined the tickets with two fair readings (note N4). Only `core/src/seed/evaluation.ts` changed among the data files; `world.ts` kept its hash, and no generated record moved.
+
 ## Not verified, and limits
 
 - The bundled size is from esbuild on a probe, not from `wrangler deploy --dry-run` on the MCP server, which imports nothing from the seed until entry 4.
