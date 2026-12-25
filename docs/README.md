@@ -5,6 +5,8 @@ Every document in this repository is listed here. Add a row when you add a docum
 | Document                     | What it holds                                                                                                                                                              |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [plan.md](plan.md)           | The approved build plan: the demo, architecture, free-tier limits and Neurons, evaluation, safety, design, the entries and decisions.                                      |
+| [design.md](design.md)       | The design brief: the visitor, the one idea, type, colour, spacing and motion, the approval moment, recorded or live, the pause, the states.                               |
+| [design/](design/README.md)  | The tokens' contrast table, the ten mock-ups and their 21 screenshots, with what to look at in each.                                                                       |
 | [data.md](data.md)           | The seeded world of Kettle & Co.: how it is made, its spread, the evaluation labels and injection marks, the validators and the name check, and what is invented.          |
 | [security.md](security.md)   | The threat model: what is protected, from whom, by which entry and test, and what is not; the role by tool and approval tables, checked against `core/src/permissions.ts`. |
 | [qa/](qa/README.md)          | Test logs, one per entry.                                                                                                                                                  |

@@ -3,5 +3,6 @@
 Test logs, one per plan entry. Each entry adds `entry-NN-<name>.md` with the commands it ran, their results, every new gate shown failing once on a planted fault, and anything not verified. Logs name no machine, private address or absolute local path.
 
 - [entry-01-scaffold.md](entry-01-scaffold.md): plan entry 1, the scaffold and CI.
+- [entry-02-design.md](entry-02-design.md): plan entry 2, the design brief, tokens, mock-ups and screenshots.
 - [entry-03-seed.md](entry-03-seed.md): plan entry 3, the seeded world and its validators.
 - [entry-05-security.md](entry-05-security.md): plan entry 5, the threat model and the role by tool table.
