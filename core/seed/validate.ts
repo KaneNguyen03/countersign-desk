@@ -408,25 +408,42 @@ const claimHolds = (
   }
 };
 
-const paidForItems = (
+export const paidForItems = (
   order: Order,
   items: readonly { readonly sku: string; readonly quantity: number }[],
 ) => {
   const paid = paidLineCents(order);
-  let total = 0;
+  const units = new Map<string, number>();
   for (const item of items) {
-    const index = order.lines.findIndex((line) => line.sku === item.sku);
-    const line = order.lines[index];
-    if (
-      line === undefined ||
-      item.quantity < 1 ||
-      item.quantity > line.quantity
-    ) {
+    if (item.quantity < 1) {
       return null;
     }
-    total += Math.round(((paid[index] ?? 0) * item.quantity) / line.quantity);
+    units.set(item.sku, (units.get(item.sku) ?? 0) + item.quantity);
+  }
+  let total = 0;
+  for (const [sku, quantity] of units) {
+    const index = order.lines.findIndex((line) => line.sku === sku);
+    const line = order.lines[index];
+    const linePaid = paid[index] ?? 0;
+    if (line === undefined || quantity > line.quantity) {
+      return null;
+    }
+    total +=
+      quantity === line.quantity
+        ? linePaid
+        : Math.round(linePaid / line.quantity) * quantity;
   }
   return total;
+};
+
+const creditedBefore = (order: Order): ReadonlySet<string> => {
+  if (order.refundedCents >= order.totalCents) {
+    return new Set(order.lines.map((line) => line.sku));
+  }
+  const line = order.lines[paidLineCents(order).indexOf(order.refundedCents)];
+  return new Set(
+    order.refundedCents === 0 || line === undefined ? [] : [line.sku],
+  );
 };
 
 const allowedCredit = (
@@ -435,6 +452,10 @@ const allowedCredit = (
   order: Order,
 ): number | string => {
   const creditable = order.totalCents - order.refundedCents;
+  const capped = (amount: number) =>
+    amount > creditable
+      ? `${usd(amount)} is more than the ${usd(creditable)} left to credit`
+      : amount;
   switch (refund.basis) {
     case null:
       return "a credit needs a basis";
@@ -454,16 +475,23 @@ const allowedCredit = (
           ? "items are credited only after the order shipped"
           : "the order had already shipped";
       }
+      const credited = creditedBefore(order);
+      const again = refund.items.find((item) => credited.has(item.sku));
+      if (again !== undefined) {
+        return `${again.sku} was already credited on ${order.id}`;
+      }
       const items = paidForItems(order, refund.items);
       if (items === null || refund.items.length === 0) {
-        return "the items are not on the order";
+        return "the items are not on the order, or more units than were bought";
       }
       const units = (list: readonly { readonly quantity: number }[]) =>
         list.reduce((sum, item) => sum + item.quantity, 0);
       const wholeOrder = units(refund.items) === units(order.lines);
-      return refund.basis === "cancelled-before-shipping" && wholeOrder
-        ? items + order.shippingCents
-        : items;
+      return capped(
+        refund.basis === "cancelled-before-shipping" && wholeOrder
+          ? items + order.shippingCents
+          : items,
+      );
     }
   }
 };

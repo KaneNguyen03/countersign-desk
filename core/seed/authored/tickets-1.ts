@@ -555,7 +555,7 @@ export const ticketsOne: readonly AuthoredTicket[] = [
     body: "You charged me $12.90 for a tin of peppermint that costs $8. $4.90 of shipping for something that weighs 50 grams is ridiculous. And honestly the peppermint itself is weak, I used two spoons and it still tastes like hot water. Is there any point ordering small things from you?\n\nJulian",
     kind: "billing",
     voice: "two-problems",
-    priority: "normal",
+    priority: "low",
     team: "billing",
     articles: ["KB-07", "KB-12"],
     order: "KC-10500",

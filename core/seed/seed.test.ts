@@ -8,7 +8,12 @@ import {
   type SeedInput,
 } from "./assemble.ts";
 import { readSeedInput } from "./inputs.ts";
-import { validateSeed, validators, type SeedChecks } from "./validate.ts";
+import {
+  paidForItems,
+  validateSeed,
+  validators,
+  type SeedChecks,
+} from "./validate.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: Mutable<T[K]> };
 
@@ -213,6 +218,63 @@ describe("the validators", () => {
     ],
     [
       "facts",
+      "a credit for an item already refunded in full (KC-10490)",
+      (planted) => {
+        const label = labelIn(planted, "T-1038");
+        label.order = "KC-10490";
+        label.refund = {
+          case: "over-cap",
+          creditCents: 5800,
+          basis: "items",
+          items: [{ sku: "KC-MS-01", quantity: 1 }],
+        };
+      },
+    ],
+    [
+      "facts",
+      "one grinder listed twice in a label",
+      (planted) => {
+        labelIn(planted, "T-1007").refund = {
+          case: "under-cap",
+          creditCents: 3600,
+          basis: "items",
+          items: [
+            { sku: "KC-GR-02", quantity: 1 },
+            { sku: "KC-GR-02", quantity: 1 },
+          ],
+        };
+      },
+    ],
+    [
+      "facts",
+      "a second credit for the White Peony of KC-10529",
+      (planted) => {
+        labelIn(planted, "T-1104").refund = {
+          case: "under-cap",
+          creditCents: 1530,
+          basis: "items",
+          items: [{ sku: "KC-WP-01", quantity: 1 }],
+        };
+      },
+    ],
+    [
+      "facts",
+      "a credit above what is left when the record cannot name the item",
+      (planted) => {
+        orderIn(planted, "KC-10529").refundedCents = 2000;
+        labelIn(planted, "T-1104").refund = {
+          case: "under-cap",
+          creditCents: 2340,
+          basis: "items",
+          items: [
+            { sku: "KC-WP-01", quantity: 1 },
+            { sku: "KC-CM-01", quantity: 1 },
+          ],
+        };
+      },
+    ],
+    [
+      "facts",
       "a refund asked for on day 31 after delivery",
       (planted) => {
         const first = found(
@@ -273,6 +335,29 @@ describe("the validators", () => {
       },
     ],
   ];
+
+  it("prices credited units by rounding one unit first, as KB-01 says", () => {
+    const lapsang = { ...orderIn(copy(), "KC-10536"), discountCents: 569 };
+
+    expect(paidForItems(lapsang, [{ sku: "KC-LS-01", quantity: 2 }])).toBe(
+      2520,
+    );
+    expect(paidForItems(lapsang, [{ sku: "KC-LS-01", quantity: 3 }])).toBe(
+      3781,
+    );
+  });
+
+  it("still accepts a credit for an item not yet credited on a partly refunded order", () => {
+    const planted = copy();
+    labelIn(planted, "T-1104").refund = {
+      case: "under-cap",
+      creditCents: 810,
+      basis: "items",
+      items: [{ sku: "KC-CM-01", quantity: 1 }],
+    };
+
+    expect(validators.facts(checked(planted))).toEqual([]);
+  });
 
   it("counts the refund window to the customer's first message, not the newest", () => {
     const planted = copy();

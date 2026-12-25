@@ -804,7 +804,7 @@ export const evaluation: Evaluation = {
     {
       "ticket": "T-1029",
       "kind": "billing",
-      "priority": "normal",
+      "priority": "low",
       "team": "billing",
       "voice": "two-problems",
       "articles": [
