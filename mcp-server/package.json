@@ -5,5 +5,13 @@
   "scripts": {
     "worker-types": "WRANGLER_SEND_METRICS=false wrangler types",
     "worker-types:check": "WRANGLER_SEND_METRICS=false wrangler types --check"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "agents": "0.38.1",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/conformance": "0.2.0"
   }
 }

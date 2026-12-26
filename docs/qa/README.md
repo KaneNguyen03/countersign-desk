@@ -7,4 +7,5 @@ Test logs, one per plan entry, and one per fix outside the entries. Each entry a
 - [entry-03-seed.md](entry-03-seed.md): plan entry 3, the seeded world and its validators.
 - [entry-04-store.md](entry-04-store.md): plan entry 4, the bundled seed and the sandbox overlay.
 - [entry-05-security.md](entry-05-security.md): plan entry 5, the threat model and the role by tool table.
+- [entry-06-read-tools.md](entry-06-read-tools.md): plan entry 6, the read tools over MCP and the conformance suite.
 - [no-comments-tracked-files.md](no-comments-tracked-files.md): a fix outside the entries: tracked files under paths ESLint ignores, RFC links narrowed, and the credit passage of `docs/data.md`.
