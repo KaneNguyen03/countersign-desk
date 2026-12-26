@@ -192,6 +192,16 @@ So five checks can still be deleted without a red test, none with a change a cal
 
 `npm test` then ran three times in a row on the pushed head; the results are in the pull request's "logs" comment.
 
+### A second try for the conformance runs
+
+The first of those three runs failed the signed-in conformance test on `server-stateless:sep-2575-server-sends-subscription-ack` and `-server-tags-subscription-id`. Both read one `subscriptions/listen` probe that the suite aborts after 800 ms; the next two runs passed. The two conformance tests in `mcp-server/src/worker.test.ts` now carry `{ retry: 1, timeout: 300_000 }`, and no other test is retried. A second try runs the test function again, so it spawns a new suite process and, for the signed-in run, a new proxy. The baseline did not change.
+
+Unchanged code, `vitest run mcp-server/src/worker.test.ts -t "requirements"`: both pass on the first try, `Baseline check passed` twice.
+
+Planted fault: the Host and Origin checks removed from the gate and from the options handed to `agents`. The same command printed `Running requirements 2026-07-28` four times and `Unexpected failures (not in baseline): ✗ dns-rebinding-protection` after each, and Vitest reported both tests failed with `(retry x1)`, "initial run, 1st retry": `Tests 2 failed | 7 skipped (9)`.
+
+The gates and three more runs of `npm test` on the pushed head are in the "logs" comment.
+
 ## Not verified
 
 - Start-up, CPU and the edge's handling of `Authorization` on Cloudflare: nothing was deployed.

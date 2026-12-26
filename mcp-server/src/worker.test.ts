@@ -129,6 +129,8 @@ const notesIn = async (response: Response) =>
     }
   ).result.structuredContent.internal_notes.map((note) => note.body.untrusted);
 
+const retriedOnce = { retry: 1, timeout: 300_000 } as const;
+
 describe("the local Worker", () => {
   it("answers a plain JSON-RPC POST over HTTP", async () => {
     const response = await fetch(endpoint, {
@@ -160,38 +162,46 @@ describe("the local Worker", () => {
     });
   });
 
-  it("passes the MCP conformance suite's 2026-07-28 requirements, apart from the checks listed in conformance-baseline.yml", async () => {
-    expect(
-      await run([
-        "server",
-        "--url",
-        endpoint.href,
-        "--requirements",
-        "2026-07-28",
-        "--expected-failures",
-        baseline,
-      ]),
-    ).toBe(0);
-  }, 300_000);
-
-  it("passes the same requirements, against the same baseline, as a signed-in caller", async () => {
-    const proxy = await withToken(endpoint, testTokens.agent.token);
-    try {
+  it(
+    "passes the MCP conformance suite's 2026-07-28 requirements, apart from the checks listed in conformance-baseline.yml",
+    retriedOnce,
+    async () => {
       expect(
         await run([
           "server",
           "--url",
-          proxy.url.href,
+          endpoint.href,
           "--requirements",
           "2026-07-28",
           "--expected-failures",
           baseline,
         ]),
       ).toBe(0);
-    } finally {
-      await proxy.close();
-    }
-  }, 300_000);
+    },
+  );
+
+  it(
+    "passes the same requirements, against the same baseline, as a signed-in caller",
+    retriedOnce,
+    async () => {
+      const proxy = await withToken(endpoint, testTokens.agent.token);
+      try {
+        expect(
+          await run([
+            "server",
+            "--url",
+            proxy.url.href,
+            "--requirements",
+            "2026-07-28",
+            "--expected-failures",
+            baseline,
+          ]),
+        ).toBe(0);
+      } finally {
+        await proxy.close();
+      }
+    },
+  );
 
   it("gives each signed-in caller its own Durable Object sandbox, and an anonymous caller the seed", async () => {
     const env = await server.getWorker<Env>().getEnv();
