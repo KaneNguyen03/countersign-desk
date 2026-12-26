@@ -22,10 +22,12 @@ const schema = [
 
 export const sqlLedgerStore = (sql: SqlStorage): LedgerStore => {
   let written = 0;
+  let read = 0;
   const run = <Row>(query: string, ...bindings: SqlStorageValue[]): Row[] => {
     const cursor = sql.exec(query, ...bindings);
     const rows = cursor.toArray();
     written += cursor.rowsWritten;
+    read += cursor.rowsRead;
     return rows as Row[];
   };
   for (const statement of schema) {
@@ -45,16 +47,24 @@ export const sqlLedgerStore = (sql: SqlStorage): LedgerStore => {
             : (JSON.parse(stored.site) as Record<string, number>),
         counters: new Map(
           run<{ name: string; value: number }>(
-            "SELECT name, value FROM quota_counters WHERE day = ?",
+            "SELECT name, value FROM quota_counters WHERE day = ? AND name >= 'outcome:' AND name < 'outcome;'",
             day,
           ).map(({ name, value }) => [name, value]),
         ),
-        sandboxes: run<{ sandbox: string }>(
-          "SELECT sandbox FROM quota_sandboxes WHERE day = ?",
-          day,
-        ).map(({ sandbox }) => sandbox),
       };
     },
+    loadCounter: (day, name) =>
+      run<{ value: number }>(
+        "SELECT value FROM quota_counters WHERE day = ? AND name = ?",
+        day,
+        name,
+      )[0]?.value ?? null,
+    hasSandbox: (day, sandbox) =>
+      run(
+        "SELECT 1 FROM quota_sandboxes WHERE day = ? AND sandbox = ?",
+        day,
+        sandbox,
+      ).length > 0,
     saveSalt: (day, salt) => {
       run(
         "INSERT INTO quota_days (day, salt) VALUES (?, ?) ON CONFLICT (day) DO NOTHING",
@@ -90,11 +100,12 @@ export const sqlLedgerStore = (sql: SqlStorage): LedgerStore => {
       }
     },
     rowsWritten: () => written,
+    rowsRead: () => read,
   };
 };
 
 export class Quota extends DurableObject<Env> {
-  private readonly ledger: Ledger;
+  protected ledger: Ledger;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);

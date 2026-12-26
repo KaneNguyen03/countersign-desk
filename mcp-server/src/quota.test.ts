@@ -8,20 +8,18 @@ const memoryStore = () => {
   const counters = new Map<string, number>();
   const sandboxes = new Set<string>();
   let written = 0;
-  const ofDay = (key: string, day: string) => key.startsWith(`${day} `);
   const store: LedgerStore = {
     load: (day) => ({
       salt: salts.get(day) ?? null,
       site: sites.get(day) ?? {},
       counters: new Map(
         [...counters]
-          .filter(([key]) => ofDay(key, day))
+          .filter(([key]) => key.startsWith(`${day} outcome:`))
           .map(([key, value]) => [key.slice(day.length + 1), value]),
       ),
-      sandboxes: [...sandboxes]
-        .filter((key) => ofDay(key, day))
-        .map((key) => key.slice(day.length + 1)),
     }),
+    loadCounter: (day, name) => counters.get(`${day} ${name}`) ?? null,
+    hasSandbox: (day, sandbox) => sandboxes.has(`${day} ${sandbox}`),
     saveSalt: (day, salt) => {
       salts.set(day, salt);
       written += 1;
@@ -60,6 +58,7 @@ const memoryStore = () => {
       }
     },
     rowsWritten: () => written,
+    rowsRead: () => 0,
   };
   return { store, salts, sites, counters, sandboxes };
 };

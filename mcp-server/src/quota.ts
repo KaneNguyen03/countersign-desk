@@ -58,7 +58,6 @@ export interface StoredDay {
   readonly salt: Uint8Array | null;
   readonly site: Readonly<Record<string, number>>;
   readonly counters: ReadonlyMap<string, number>;
-  readonly sandboxes: readonly string[];
 }
 
 export interface LedgerStore {
@@ -66,9 +65,12 @@ export interface LedgerStore {
   saveSalt(day: string, salt: Uint8Array): void;
   saveSite(day: string, site: Readonly<Record<string, number>>): void;
   saveCounter(day: string, name: string, value: number): void;
+  loadCounter(day: string, name: string): number | null;
+  hasSandbox(day: string, sandbox: string): boolean;
   saveSandbox(day: string, sandbox: string): void;
   dropBefore(day: string): void;
   rowsWritten(): number;
+  rowsRead(): number;
 }
 
 export interface LedgerReport {
@@ -80,6 +82,7 @@ export interface LedgerReport {
   readonly busiestWindow: number;
   readonly admissionsReceived: number;
   readonly rowsWrittenByQuota: number;
+  readonly rowsReadByQuota: number;
 }
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -175,6 +178,7 @@ const siteBlocks = {
   tool_calls: persistEvery.tool_calls,
   anonymous_tool_calls: persistEvery.anonymous_tool_calls,
   rows: persistEvery.rows,
+  sandboxes: 1,
 } as const;
 
 type SiteCounter = keyof typeof siteBlocks;
@@ -236,7 +240,7 @@ export class Ledger {
       day,
       salt,
       counters,
-      sandboxes: new Set(stored.sandboxes),
+      sandboxes: new Set(),
       windows: new Map(),
       busiestWindow: 0,
     };
@@ -255,9 +259,23 @@ export class Ledger {
     if (found !== undefined) {
       return found;
     }
-    const fresh = { used: 0, persisted: 0, loaded: 0 };
+    const stored = name.startsWith("principal:")
+      ? (this.store.loadCounter(day.day, name) ?? 0)
+      : 0;
+    const fresh = { used: stored, persisted: stored, loaded: stored };
     day.counters.set(name, fresh);
     return fresh;
+  }
+
+  private counted(day: Day, sandbox: string) {
+    if (day.sandboxes.has(sandbox)) {
+      return true;
+    }
+    if (!this.store.hasSandbox(day.day, sandbox)) {
+      return false;
+    }
+    day.sandboxes.add(sandbox);
+    return true;
   }
 
   private reserve(
@@ -411,8 +429,11 @@ export class Ledger {
       return this.refused(day, "anonymous_tool_calls", untilMidnight);
     }
     const sandbox = ticket.who.kind === "subject" ? ticket.who.sandbox : null;
-    const newSandbox = sandbox !== null && !day.sandboxes.has(sandbox);
-    if (newSandbox && day.sandboxes.size >= dailyCaps.sandboxes) {
+    const newSandbox = sandbox !== null && !this.counted(day, sandbox);
+    if (
+      newSandbox &&
+      this.counter(day, "sandboxes").used >= dailyCaps.sandboxes
+    ) {
       return this.refused(day, "sandboxes", untilMidnight);
     }
     const rows =
@@ -450,6 +471,7 @@ export class Ledger {
     if (newSandbox && sandbox !== null) {
       this.store.saveSandbox(day.day, sandbox);
       day.sandboxes.add(sandbox);
+      this.counter(day, "sandboxes").used += 1;
     }
     this.countOutcome(day, ticket.outcome, true);
     return { admitted: true };
@@ -501,7 +523,7 @@ export class Ledger {
         tool_calls: used("tool_calls"),
         anonymous_tool_calls: used("anonymous_tool_calls"),
         anonymous_requests: used("anonymous_requests"),
-        sandboxes: day.sandboxes.size,
+        sandboxes: used("sandboxes"),
         requests: used("requests"),
         rows: used("rows"),
       },
@@ -511,6 +533,7 @@ export class Ledger {
       busiestWindow: day.busiestWindow,
       admissionsReceived: this.admissions,
       rowsWrittenByQuota: this.store.rowsWritten(),
+      rowsReadByQuota: this.store.rowsRead(),
     };
   }
 }

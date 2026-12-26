@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { world } from "@countersign-desk/core";
 import { dailyCaps, persistEvery, principalLimits } from "./caps.ts";
 import { localHostnames, rateLimitedCode, unavailableCode } from "./mcp.ts";
-import type { Admission } from "./quota.ts";
+import type { RestartingQuota } from "./quota.fixture.ts";
+import type { Admission, Ticket } from "./quota.ts";
 import {
   type AuditEntry,
   type AuditRow,
@@ -581,7 +582,7 @@ describe("the quota object, through its own methods", () => {
     const beforeSave = await rowsNow(early);
     await quotaOf(own).spend(early, "requests", persistEvery.requests);
     const save = (await rowsNow(early)) - beforeSave;
-    expect({ first, busy, save }).toEqual({ first: 11, busy: 6, save: 1 });
+    expect({ first, busy, save }).toEqual({ first: 11, busy: 7, save: 1 });
   });
 
   it("counts 100 made-up sandboxes, and opens no more than 300 in a day", async () => {
@@ -1042,4 +1043,105 @@ describe("the limits over HTTP", () => {
     }
     expect((await rpc("tools/list", testTokens.admin.token)).status).toBe(200);
   });
+});
+
+describe("a start of the quota object", () => {
+  it("reads a small, fixed number of rows on a day of 2,000 principals and 300 sandboxes, and so does its first request", async () => {
+    const fixture = createTestHarness({
+      workers: [
+        {
+          config: {
+            name: "restarting",
+            main: "mcp-server/src/quota.fixture.ts",
+            compatibility_date: "2026-12-17",
+            compatibility_flags: ["nodejs_compat"],
+            durable_objects: {
+              bindings: [{ name: "QUOTA", class_name: "RestartingQuota" }],
+            },
+            migrations: [
+              { tag: "v1", new_sqlite_classes: ["RestartingQuota"] },
+            ],
+          },
+        },
+      ],
+    });
+    await fixture.listen();
+    try {
+      const namespace = (await fixture.getWorker<Env>().getEnv()).QUOTA;
+      const quota = namespace.get(
+        namespace.idFromName("site"),
+      ) as unknown as DurableObjectStub<RestartingQuota>;
+      const at = Date.UTC(2031, 1, 1, 12);
+      const admitAll = async (tickets: readonly Ticket[]) => {
+        expect(await quota.admitMany(tickets)).toBe(tickets.length);
+      };
+      await admitAll(
+        Array.from({ length: 2000 }, (_unused, index) => ({
+          at,
+          who: {
+            kind: "address" as const,
+            address: `10.${String(index >> 8)}.${String(index & 255)}.1`,
+          },
+          toolCall: true,
+          sandboxRows: 0,
+          outcome: "admitted" as const,
+        })),
+      );
+      await admitAll(
+        Array.from({ length: 300 }, (_unused, index) => ({
+          at,
+          who: {
+            kind: "subject" as const,
+            subject: `visitor-${String(index)}`,
+            sandbox: `sandbox-${String(index)}`,
+          },
+          toolCall: true,
+          sandboxRows: 2,
+          outcome: "admitted" as const,
+        })),
+      );
+      expect((await plain(quota.report(at))).used).toMatchObject({
+        anonymous_tool_calls: 2000,
+        sandboxes: 300,
+      });
+      const start = await quota.restart();
+      expect(
+        await admission(
+          quota.admit({
+            at,
+            who: {
+              kind: "subject",
+              subject: "visitor-7",
+              sandbox: "sandbox-7",
+            },
+            toolCall: true,
+            sandboxRows: 2,
+            outcome: "admitted",
+          }),
+        ),
+      ).toEqual({ admitted: true });
+      const readSoFar = async () =>
+        (await plain(quota.report(at))).rowsReadByQuota;
+      const firstRequest = (await readSoFar()) - start;
+      expect(
+        await admission(
+          quota.admit({
+            at,
+            who: { kind: "address", address: "10.0.9.1" },
+            toolCall: false,
+            sandboxRows: 0,
+            outcome: "admitted",
+          }),
+        ),
+      ).toEqual({ admitted: true });
+      const laterRequest = (await readSoFar()) - start - firstRequest;
+      expect({ start, firstRequest, laterRequest }).toEqual({
+        start: 0,
+        firstRequest: 9,
+        laterRequest: 1,
+      });
+    } finally {
+      await fixture.close();
+    }
+  }, 180_000);
 });
