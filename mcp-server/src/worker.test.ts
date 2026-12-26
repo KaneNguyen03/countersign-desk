@@ -174,7 +174,7 @@ describe("the local Worker", () => {
     ).toBe(0);
   }, 300_000);
 
-  it("passes the same requirements, against the same baseline, as a signed-in caller reading its own sandbox", async () => {
+  it("passes the same requirements, against the same baseline, as a signed-in caller", async () => {
     const proxy = await withToken(endpoint, testTokens.agent.token);
     try {
       expect(
@@ -195,7 +195,7 @@ describe("the local Worker", () => {
 
   it("gives each signed-in caller its own Durable Object sandbox, and an anonymous caller the seed", async () => {
     const env = await server.getWorker<Env>().getEnv();
-    await env.SANDBOX.get(env.SANDBOX.idFromName("test-agent")).addNote(
+    await env.SANDBOX.get(env.SANDBOX.idFromName("sandbox-agent")).addNote(
       "T-1044",
       "Only the test agent's sandbox holds this note.",
     );
@@ -221,21 +221,27 @@ describe("the Worker with its production configuration", () => {
     return production;
   };
 
-  const askAsAgent = (production: ReturnType<typeof createTestHarness>) =>
-    production.fetch("http://desk.example.com/mcp", {
+  const askAsAdmin = (
+    production: ReturnType<typeof createTestHarness>,
+    host: string,
+  ) =>
+    production.fetch(`http://${host}/mcp`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         "mcp-protocol-version": "2026-07-28",
-        "mcp-method": "tools/list",
-        authorization: `Bearer ${testTokens.agent.token}`,
+        "mcp-method": "tools/call",
+        "mcp-name": "get_ticket",
+        authorization: `Bearer ${testTokens.admin.token}`,
       },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
-        method: "tools/list",
+        method: "tools/call",
         params: {
+          name: "get_ticket",
+          arguments: { ticket_id: "T-1007" },
           _meta: {
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientCapabilities": {},
@@ -244,34 +250,65 @@ describe("the Worker with its production configuration", () => {
       }),
     });
 
-  it("refuses every host as committed, and refuses the test tokens once the site's names are set, even if TEST_TOKENS is set by mistake", async () => {
-    const committed = await productionWith({});
-    try {
-      expect((await askAsAgent(committed)).status).toBe(403);
-    } finally {
-      await committed.close();
-    }
-    for (const vars of [
+  const configurations: readonly (readonly [
+    string,
+    Record<string, string>,
+    number,
+  ])[] = [
+    ["as committed", {}, 403],
+    [
+      "with the two names entry 26 sets",
       {
         SITE_HOSTNAMES: "desk.example.com",
         MCP_RESOURCE: "https://desk.example.com/mcp",
       },
+      401,
+    ],
+    [
+      "with those and TEST_TOKENS enabled by mistake",
       {
         SITE_HOSTNAMES: "desk.example.com",
         MCP_RESOURCE: "https://desk.example.com/mcp",
         TEST_TOKENS: "enabled",
       },
-    ]) {
+      401,
+    ],
+    [
+      "with the local resource by mistake and TEST_TOKENS off",
+      {
+        SITE_HOSTNAMES: "desk.example.com",
+        MCP_RESOURCE: testTokenAudience,
+      },
+      401,
+    ],
+    [
+      "with the local resource and TEST_TOKENS enabled, both by mistake",
+      {
+        SITE_HOSTNAMES: "desk.example.com",
+        MCP_RESOURCE: testTokenAudience,
+        TEST_TOKENS: "enabled",
+      },
+      401,
+    ],
+  ];
+
+  it.each(configurations)(
+    "refuses the public admin test token %s",
+    async (_label, vars, publicStatus) => {
       const production = await productionWith(vars);
       try {
-        const refused = await askAsAgent(production);
-        expect(refused.status).toBe(401);
-        expect(refused.headers.get("www-authenticate")).toContain(
-          'error="invalid_token"',
-        );
+        const onPublicHost = await askAsAdmin(production, "desk.example.com");
+        expect(onPublicHost.status).toBe(publicStatus);
+        if (publicStatus === 401) {
+          expect(onPublicHost.headers.get("www-authenticate")).toContain(
+            'error="invalid_token"',
+          );
+        }
+        expect((await askAsAdmin(production, "localhost")).status).toBe(403);
       } finally {
         await production.close();
       }
-    }
-  }, 120_000);
+    },
+    120_000,
+  );
 });

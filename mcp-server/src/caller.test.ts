@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toolNames } from "@countersign-desk/core";
 import {
   type Caller,
   type Refusal,
@@ -6,6 +7,7 @@ import {
   anonymous,
   callerOf,
   maxTokenLength,
+  mayUse,
   notValidHere,
   permissionFor,
 } from "./caller.ts";
@@ -58,9 +60,31 @@ describe("a valid bearer token", () => {
       role: "admin",
       subject: "test-admin",
       scopes: testTokens.admin.scopes,
-      sandbox: "test-admin",
+      sandbox: "sandbox-admin",
       expiresAt: testTokens.admin.expiresAt,
     });
+  });
+
+  it("may hold the colon that workers-oauth-provider puts in its tokens", async () => {
+    const asked: string[] = [];
+    const caller = await callerFor(
+      bearer("user-1:grant-2:c2VjcmV0X3RoYXRfaXNfbG9uZw"),
+      {
+        verify: async (_resource, token) => {
+          asked.push(token);
+          return {
+            subject: "user-1",
+            role: "agent",
+            scopes: ["desk:read"],
+            sandbox: "sandbox-user-1",
+            audience: testTokenAudience,
+            expiresAt: now / 1000 + 60,
+          };
+        },
+      },
+    );
+    expect(caller).toMatchObject({ kind: "signed-in", subject: "user-1" });
+    expect(asked).toEqual(["user-1:grant-2:c2VjcmV0X3RoYXRfaXNfbG9uZw"]);
   });
 
   it("is accepted with the scheme in any letter case and more than one space, as RFC 7235 and RFC 6750 allow", async () => {
@@ -154,6 +178,39 @@ describe("anything else in the Authorization header is refused, never anonymous"
     }
   });
 
+  it("refuses a malformed token before the verifier is asked", async () => {
+    let asked = 0;
+    const acceptsAnything: TokenVerifier = async () => {
+      asked += 1;
+      return {
+        subject: "someone",
+        role: "admin",
+        scopes: [],
+        sandbox: "somewhere",
+        audience: testTokenAudience,
+        expiresAt: now / 1000 + 60,
+      };
+    };
+    for (const token of [
+      "cd-test agent",
+      "cd-test-agent\u0001-7c1f",
+      "a".repeat(maxTokenLength + 1),
+      "",
+    ]) {
+      expect(
+        await callerFor(
+          { authorization: `Bearer ${token}` },
+          { verify: acceptsAnything },
+        ),
+      ).toBe(notValidHere);
+    }
+    expect(asked).toBe(0);
+  });
+
+  it("names the read scope in the challenge for a token that is not valid here", () => {
+    expect(notValidHere.scope).toBe("desk:read");
+  });
+
   it("refuses every token when no verifier or no resource is configured", async () => {
     expect(
       await callerFor(bearer(testTokens.agent.token), { verify: null }),
@@ -181,14 +238,28 @@ describe("what a verifier returns", () => {
     ["the anonymous role", { role: "anonymous" }],
     ["a role the table does not know", { role: "root" }],
     ["no subject", { subject: "" }],
+    ["a subject that is not a string", { subject: ["someone"] }],
     ["a sandbox that is not a plain name", { sandbox: "../other" }],
+    ["a sandbox that is not a string", { sandbox: ["somewhere"] }],
     ["scopes that are not a list of strings", { scopes: "desk:read" }],
+    ["a scope that is not a string", { scopes: ["desk:read", 7] }],
+    ["a subject of 201 characters", { subject: "s".repeat(201) }],
     ["no expiry", { expiresAt: undefined }],
     ["an expiry that is not a number", { expiresAt: "2100-01-01" }],
+    ["an expiry of Infinity", { expiresAt: Number.POSITIVE_INFINITY }],
+    ["an expiry that is not a number at all", { expiresAt: Number.NaN }],
   ])("is refused when it holds %s", async (_label, claims) => {
     expect(
       await callerFor(bearer("any-token"), { verify: verifierOf(claims) }),
     ).toBe(notValidHere);
+  });
+
+  it("is accepted with a subject of 200 characters", async () => {
+    expect(
+      await callerFor(bearer("any-token"), {
+        verify: verifierOf({ subject: "s".repeat(200) }),
+      }),
+    ).toMatchObject({ kind: "signed-in" });
   });
 
   it("is refused from the expiry on: the clock is read once, when the request arrives", async () => {
@@ -232,7 +303,7 @@ describe("permission to call a tool", () => {
     expect(permissionFor(anonymous, "add_internal_note")).toMatchObject({
       status: 401,
       error: null,
-      scope: "desk:write",
+      scope: "desk:read desk:write",
     });
     expect(permissionFor(agent, "add_internal_note")).toBeNull();
     expect(
@@ -245,6 +316,33 @@ describe("permission to call a tool", () => {
     expect(permissionFor({ ...agent, scopes: [] }, "get_ticket")).toMatchObject(
       { status: 403, error: "insufficient_scope", scope: "desk:read" },
     );
+    expect(
+      permissionFor({ ...agent, role: "root" } as never, "add_internal_note"),
+    ).toEqual({
+      status: 403,
+      error: "insufficient_scope",
+      scope: "desk:write",
+      description:
+        "The role root may not call add_internal_note. It is not available yet.",
+    });
+  });
+
+  it("gives an anonymous caller a challenge whose scopes keep everything it could do before", () => {
+    const anonymousMay = toolNames.filter((tool) => mayUse(anonymous, tool));
+    for (const tool of toolNames) {
+      const refusal = permissionFor(anonymous, tool);
+      if (refusal === null) {
+        continue;
+      }
+      const signedIn = {
+        ...agent,
+        scopes: (refusal.scope ?? "").split(" "),
+      } satisfies Caller;
+      expect(mayUse(signedIn, tool), tool).toBe(true);
+      for (const kept of anonymousMay) {
+        expect(mayUse(signedIn, kept), `${tool} keeps ${kept}`).toBe(true);
+      }
+    }
   });
 
   it("is not the gate's to give for a name outside the table", () => {

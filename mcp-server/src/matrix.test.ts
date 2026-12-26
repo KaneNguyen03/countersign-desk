@@ -4,7 +4,8 @@ import { toolNames } from "@countersign-desk/core";
 import { localHostnames } from "./mcp.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
 
-type Outcome = "answer" | "401" | "403" | "not built" | "unknown";
+type Outcome =
+  "answer" | "tool error" | "401" | "403" | "not built" | "unknown";
 
 const callers = [
   ["anonymous", undefined],
@@ -27,7 +28,14 @@ const expected: readonly (readonly [
   ["get_customer", "answer", "answer", "answer", "answer", "answer"],
   ["list_orders", "answer", "answer", "answer", "answer", "answer"],
   ["search_kb", "answer", "answer", "answer", "answer", "answer"],
-  ["get_proposal", "answer", "answer", "answer", "answer", "answer"],
+  [
+    "get_proposal",
+    "tool error",
+    "tool error",
+    "tool error",
+    "tool error",
+    "tool error",
+  ],
   ["add_internal_note", "401", "not built", "not built", "not built", "403"],
   ["set_ticket_fields", "401", "not built", "not built", "not built", "403"],
   ["propose_reply", "401", "not built", "not built", "not built", "403"],
@@ -123,14 +131,14 @@ const outcomeOf = async (name: string, token: string | undefined) => {
     return String(response.status) as Outcome;
   }
   const body = (await response.json()) as {
-    readonly result?: unknown;
+    readonly result?: { readonly isError?: boolean };
     readonly error?: { readonly code: number; readonly message: string };
   };
   if (body.result !== undefined) {
-    return "answer";
+    return body.result.isError === true ? "tool error" : "answer";
   }
   return body.error?.code === -32602 &&
-    body.error.message.includes("is not built yet")
+    body.error.message.endsWith("is not available yet.")
     ? "not built"
     : body.error?.code === -32602 &&
         body.error.message.startsWith("Unknown tool.")

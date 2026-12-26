@@ -6,6 +6,7 @@ import {
 import { toolScopes } from "@countersign-desk/core";
 import { createMcpHandler } from "agents/mcp/server";
 import {
+  type Caller,
   type Refusal,
   type TokenVerifier,
   callerOf,
@@ -13,7 +14,7 @@ import {
   permissionFor,
 } from "./caller.ts";
 import type { Sandbox } from "./sandbox.ts";
-import { sandboxView, seedView } from "./store.ts";
+import { type ReadView, sandboxView, seedView } from "./store.ts";
 import { staticTestTokens } from "./test-tokens.ts";
 import { createServer } from "./tools.ts";
 
@@ -234,6 +235,23 @@ const payloadTooLarge = () =>
     { status: 413, headers: corsHeaders },
   );
 
+export const viewFor = (
+  caller: Caller,
+  sandboxes: DurableObjectNamespace<Sandbox>,
+): ReadView =>
+  caller.kind === "anonymous"
+    ? seedView
+    : sandboxView(sandboxes, {
+        sandbox: caller.sandbox,
+        principal: caller.subject,
+      });
+
+export const forwardedRequest = (request: Request, body: Uint8Array | null) => {
+  const forwarded = new Request(request, body === null ? {} : { body });
+  forwarded.headers.delete("authorization");
+  return forwarded;
+};
+
 export const mcpHandler = (config: McpConfig) => {
   const now = config.now ?? Date.now;
   const hostnames = [...config.hostnames];
@@ -273,13 +291,7 @@ export const mcpHandler = (config: McpConfig) => {
     if (refusal !== null) {
       return challenge(refusal, config.resource);
     }
-    const view =
-      caller.kind === "anonymous"
-        ? seedView
-        : sandboxView(config.sandboxes, {
-            sandbox: caller.sandbox,
-            principal: caller.subject,
-          });
+    const view = viewFor(caller, config.sandboxes);
     const handler = createMcpHandler(() => createServer(view, caller), {
       allowedHostnames: hostnames,
       allowedOriginHostnames: hostnames,
@@ -288,22 +300,32 @@ export const mcpHandler = (config: McpConfig) => {
       corsOptions,
     });
     return withoutLongEcho(
-      await handler.fetch(
-        body === null ? request : new Request(request, { body }),
-      ),
+      await handler.fetch(forwardedRequest(request, body)),
     );
   };
 };
 
 const textOf = (value: string): string => value;
 
-export const configFrom = (env: Env): McpConfig => ({
-  hostnames: listOf(env.SITE_HOSTNAMES),
-  resource: textOf(env.MCP_RESOURCE) === "" ? null : env.MCP_RESOURCE,
-  authorizationServers: listOf(env.AUTHORIZATION_SERVERS),
-  verify: textOf(env.TEST_TOKENS) === "enabled" ? staticTestTokens : null,
-  sandboxes: env.SANDBOX,
-});
+export const testTokensAllowed = (
+  setting: string,
+  hostnames: readonly string[],
+) =>
+  setting === "enabled" &&
+  hostnames.every((name) => localHostnames.includes(name));
+
+export const configFrom = (env: Env): McpConfig => {
+  const hostnames = listOf(env.SITE_HOSTNAMES);
+  return {
+    hostnames,
+    resource: textOf(env.MCP_RESOURCE) === "" ? null : env.MCP_RESOURCE,
+    authorizationServers: listOf(env.AUTHORIZATION_SERVERS),
+    verify: testTokensAllowed(textOf(env.TEST_TOKENS), hostnames)
+      ? staticTestTokens
+      : null,
+    sandboxes: env.SANDBOX,
+  };
+};
 
 export const worker = {
   fetch(request, env) {

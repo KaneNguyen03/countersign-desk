@@ -622,7 +622,7 @@ export const createServer = (view: ReadView, caller: Caller = anonymous) => {
     },
     guarded(async ({ proposal_id }) =>
       refusal(
-        `No proposal ${proposal_id}. Anonymous clients read the shared seed, which holds no proposals; proposals are made in a signed-in sandbox.`,
+        `No proposal ${proposal_id}. Proposals are made in a signed-in sandbox, and the tools that make them are not available yet.`,
       ),
     ),
   );

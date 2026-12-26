@@ -256,7 +256,7 @@ One real call and answer each, from the local Worker (`structuredContent` shown)
 
 `search_kb` `{"query": "damaged item", "limit": 1}` returns `KB-02`, "Damaged or faulty items", with its whole body, and `"total": 7`.
 
-`get_proposal` `{"proposal_id": "P-1"}` is a tool error: `No proposal P-1. Anonymous clients read the shared seed, which holds no proposals; proposals are made in a signed-in sandbox.`
+`get_proposal` `{"proposal_id": "P-1"}` is a tool error: `No proposal P-1. Proposals are made in a signed-in sandbox, and the tools that make them are not available yet.`
 
 ## Text a customer wrote
 

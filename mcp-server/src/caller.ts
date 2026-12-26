@@ -6,6 +6,7 @@ import {
   mayCall,
   scopeFor,
   toolKinds,
+  toolScopes,
 } from "@countersign-desk/core";
 
 export type SignedInRole = Exclude<AccessRole, "anonymous">;
@@ -50,7 +51,7 @@ export const anonymous: Caller = Object.freeze({
 
 export const maxTokenLength = 4096;
 
-const token68 = /^[A-Za-z0-9\-._~+/]+=*$/;
+const tokenCharacters = /^[A-Za-z0-9\-._~+/:]+=*$/;
 const sandboxName = /^[A-Za-z0-9_-]{1,64}$/;
 
 const refused = (
@@ -59,11 +60,14 @@ const refused = (
   description: string,
 ): Refusal => ({ status, error, scope: null, description });
 
-export const notValidHere = refused(
-  401,
-  "invalid_token",
-  "The access token is not valid for this server. Get a new one.",
-);
+export const notValidHere: Refusal = {
+  ...refused(
+    401,
+    "invalid_token",
+    "The access token is not valid for this server. Get a new one.",
+  ),
+  scope: toolScopes.read,
+};
 
 const isScopeList = (value: unknown): value is readonly string[] =>
   Array.isArray(value) &&
@@ -129,7 +133,7 @@ export const callerOf = async (
   const token = header.slice(scheme.length).replace(/^ +/, "");
   if (
     token.length > maxTokenLength ||
-    !token68.test(token) ||
+    !tokenCharacters.test(token) ||
     verify === null ||
     resource === null
   ) {
@@ -142,13 +146,8 @@ export const callerOf = async (
 export const isRefusal = (value: Caller | Refusal): value is Refusal =>
   "status" in value;
 
-export const plannedEntry = (tool: ToolName) =>
-  toolKinds[tool] === "write" ? 8 : 9;
-
 const notBuilt = (tool: ToolName) =>
-  toolKinds[tool] === "read"
-    ? ""
-    : ` It is not built yet: entry ${String(plannedEntry(tool))} adds it.`;
+  toolKinds[tool] === "read" ? "" : " It is not available yet.";
 
 export const mayUse = (caller: Caller, tool: ToolName) =>
   mayCall(caller.role, tool) &&
@@ -166,7 +165,7 @@ export const permissionFor = (
     return {
       status: 401,
       error: null,
-      scope,
+      scope: `${toolScopes.read} ${scope}`,
       description: `${tool} needs a signed-in caller with the scope ${scope}.${notBuilt(tool)}`,
     };
   }
@@ -180,5 +179,4 @@ export const permissionFor = (
   };
 };
 
-export const notBuiltYet = (tool: ToolName) =>
-  `${tool} is not built yet: entry ${String(plannedEntry(tool))} adds it.`;
+export const notBuiltYet = (tool: ToolName) => `${tool} is not available yet.`;
