@@ -21,12 +21,13 @@ import {
   permissionFor,
 } from "./caller.ts";
 import type { Quota } from "./quota-object.ts";
-import type {
-  Admission,
-  AdmissionOutcome,
-  Limit,
-  Ticket,
-  Who,
+import {
+  type Admission,
+  type AdmissionOutcome,
+  type Limit,
+  type Ticket,
+  type Who,
+  principalAddress,
 } from "./quota.ts";
 import type { Sandbox } from "./sandbox.ts";
 import {
@@ -37,7 +38,6 @@ import {
   sandboxView,
   seedView,
   wellFormedTraceparent,
-  wellFormedTracestate,
 } from "./store.ts";
 import { staticTestTokens } from "./test-tokens.ts";
 import { createServer } from "./tools.ts";
@@ -160,6 +160,7 @@ const limits: readonly Limit[] = [
   "principal_day",
   "tool_calls",
   "anonymous_tool_calls",
+  "anonymous_requests",
   "requests",
   "rows",
   "sandboxes",
@@ -189,7 +190,7 @@ export class RefusalCache {
       ? `subject ${who.subject}`
       : `address ${createHash("sha256")
           .update(this.salt)
-          .update(who.address ?? "none")
+          .update(principalAddress(who.address))
           .digest("hex")}`;
   }
 
@@ -206,7 +207,9 @@ export class RefusalCache {
     return (
       limit === "principal_window" ||
       limit === "requests" ||
+      (limit === "anonymous_requests" && ticket.who.kind === "address") ||
       (ticket.toolCall &&
+        limit !== "anonymous_requests" &&
         (limit !== "anonymous_tool_calls" || ticket.who.kind === "address") &&
         (limit !== "sandboxes" || ticket.who.kind === "subject"))
     );
@@ -376,18 +379,10 @@ const recordOf = (args: Readonly<Record<string, unknown>>) =>
 export const callContextOf = (message: Message | null): CallContext => {
   const name = message?.name;
   const traceparent = message?.meta["traceparent"];
-  const tracestate = message?.meta["tracestate"];
-  const wellFormedParent = wellFormedTraceparent(traceparent)
-    ? traceparent
-    : null;
   return {
     tool: isToolName(name) ? name : "unknown",
     record: message === null ? null : recordOf(message.args),
-    traceparent: wellFormedParent,
-    tracestate:
-      wellFormedParent !== null && wellFormedTracestate(tracestate)
-        ? tracestate
-        : null,
+    traceparent: wellFormedTraceparent(traceparent) ? traceparent : null,
   };
 };
 
@@ -422,6 +417,8 @@ const limitTexts: Readonly<Record<Limit, string>> = {
   tool_calls: "Countersign Desk has used today's share of tool calls.",
   anonymous_tool_calls:
     "Callers without a token have used today's share of tool calls.",
+  anonymous_requests:
+    "Requests without a valid token have used today's share of requests.",
   requests: "Countersign Desk has used today's share of requests.",
   rows: "Countersign Desk has used today's share of storage writes.",
   sandboxes:

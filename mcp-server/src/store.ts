@@ -117,18 +117,8 @@ const recordPattern = /^(?:T-\d{4}|C-\d{4}|KC-\d{5}|P-\d{1,6})$/;
 const traceparentPattern =
   /^(?!ff)[0-9a-f]{2}-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$/;
 
-const tracestateMember =
-  /^[a-z0-9][a-z0-9_*/@-]{0,255}=[\x20-\x2b\x2d-\x3c\x3e-\x7e]{0,255}[\x21-\x2b\x2d-\x3c\x3e-\x7e]$/;
-
 export const wellFormedTraceparent = (value: unknown): value is string =>
   typeof value === "string" && traceparentPattern.test(value);
-
-export const wellFormedTracestate = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= 512 &&
-  value.split(",").every((member) => tracestateMember.test(member.trim())) &&
-  value.split(",").length <= 32;
 
 export const isRecordId = (value: unknown): value is string =>
   typeof value === "string" && recordPattern.test(value);
@@ -137,6 +127,7 @@ export const auditReasons = deepFrozen([
   "done",
   "unchanged",
   "not_found",
+  "order_not_found",
   "invalid_arguments",
   "insufficient_scope",
   "role_refused",
@@ -149,7 +140,7 @@ export type AuditReason = (typeof auditReasons)[number];
 
 export type GateReason = Exclude<
   AuditReason,
-  "done" | "unchanged" | "not_found" | "failed"
+  "done" | "unchanged" | "not_found" | "order_not_found" | "failed"
 >;
 
 export type AuditOutcome = "ok" | "refused" | "failed";
@@ -169,7 +160,6 @@ export interface CallContext {
   readonly tool: ToolName | "unknown";
   readonly record: string | null;
   readonly traceparent: string | null;
-  readonly tracestate: string | null;
 }
 
 export interface AuditEntry extends CallContext {
@@ -233,7 +223,7 @@ export const migrations: readonly (readonly string[])[] = deepFrozen([
   ],
   [
     "ALTER TABLE notes ADD COLUMN author TEXT CHECK (author IS NULL OR length(author) BETWEEN 1 AND 200)",
-    `CREATE TABLE audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, principal TEXT NOT NULL CHECK (length(principal) BETWEEN 1 AND 200), role TEXT NOT NULL CHECK (role IN ('agent', 'supervisor', 'admin')), tool TEXT NOT NULL CHECK (tool IN (${quoted([...toolNames, "unknown"])})), record TEXT CHECK (record IS NULL OR (length(record) BETWEEN 3 AND 8 AND record GLOB '[A-Z]*-[0-9]*')), outcome TEXT NOT NULL CHECK (outcome IN ('ok', 'refused', 'failed')), reason TEXT NOT NULL CHECK (reason IN (${quoted(auditReasons)})), traceparent TEXT CHECK (traceparent IS NULL OR length(traceparent) = 55), tracestate TEXT CHECK (tracestate IS NULL OR length(tracestate) BETWEEN 1 AND 512))`,
+    `CREATE TABLE audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, principal TEXT NOT NULL CHECK (length(principal) BETWEEN 1 AND 200), role TEXT NOT NULL CHECK (role IN ('agent', 'supervisor', 'admin')), tool TEXT NOT NULL CHECK (tool IN (${quoted([...toolNames, "unknown"])})), record TEXT CHECK (record IS NULL OR (length(record) BETWEEN 3 AND 8 AND record GLOB '[A-Z]*-[0-9]*')), outcome TEXT NOT NULL CHECK (outcome IN ('ok', 'refused', 'failed')), reason TEXT NOT NULL CHECK (reason IN (${quoted(auditReasons)})), traceparent TEXT CHECK (traceparent IS NULL OR length(traceparent) = 55))`,
   ],
 ]);
 export const schemaVersion = migrations.length;
@@ -462,7 +452,10 @@ export interface DeskView {
   tickets(): Promise<Done<readonly TicketView[]>>;
   ticket(id: string): Promise<Done<TicketView>>;
   customer(id: string): Promise<Done<CustomerView>>;
-  customerOrders(customerId: string): Promise<Done<CustomerOrders>>;
+  customerOrders(
+    customerId: string,
+    orderId?: string,
+  ): Promise<Done<CustomerOrders>>;
   record(reason: RecordedReason): Promise<Done<null>>;
   refuse(reason: GateReason): Promise<void>;
   addNote(ticketId: string, body: string): Promise<Done<NoteWritten>>;
@@ -499,18 +492,18 @@ export const customerRead = (overlay: Overlay, id: string) => {
 export const customerOrdersRead = (
   overlay: Overlay,
   customerId: string,
+  orderId?: string,
 ): Done<CustomerOrders> => {
   const customer = customerRead(overlay, customerId);
-  return customer.done === undefined
-    ? customer
-    : {
-        done: {
-          customer: customer.done,
-          orders: world.orders
-            .filter((order) => order.customer === customerId)
-            .map((order) => mergeOrder(order, overlay)),
-        },
-      };
+  if (customer.done === undefined) {
+    return customer;
+  }
+  const orders = world.orders
+    .filter((order) => order.customer === customerId)
+    .map((order) => mergeOrder(order, overlay));
+  return orderId !== undefined && !orders.some((order) => order.id === orderId)
+    ? { refused: "order_not_found" }
+    : { done: { customer: customer.done, orders } };
 };
 
 export const ticketsRead = (overlay: Overlay) => {
@@ -523,7 +516,8 @@ export const viewOf = (overlay: Overlay): DeskView => ({
   tickets: async () => ({ done: ticketsRead(overlay) }),
   ticket: async (id) => ticketRead(overlay, id),
   customer: async (id) => customerRead(overlay, id),
-  customerOrders: async (customerId) => customerOrdersRead(overlay, customerId),
+  customerOrders: async (customerId, orderId) =>
+    customerOrdersRead(overlay, customerId, orderId),
   record: async (reason) =>
     reason === "done" ? { done: null } : { refused: "not_found" },
   refuse: async () => undefined,
@@ -560,8 +554,8 @@ export const sandboxView = (
     tickets: () => stub().readTickets(entry),
     ticket: (id) => stub().readTicket(entry, id),
     customer: (id) => stub().readCustomer(entry, id),
-    customerOrders: (customerId) =>
-      stub().readCustomerOrders(entry, customerId),
+    customerOrders: (customerId, orderId) =>
+      stub().readCustomerOrders(entry, customerId, orderId),
     record: (reason) => stub().recordCall(entry, reason),
     refuse: async (reason) => {
       await stub().refuseCall(entry, reason);

@@ -106,9 +106,13 @@ const stubOf = (sandbox: string, view: DeskView, calls: SandboxCall[]) => {
       noted("readCustomer", entry);
       return view.customer(id);
     },
-    readCustomerOrders: (entry: AuditEntry, customerId: string) => {
+    readCustomerOrders: (
+      entry: AuditEntry,
+      customerId: string,
+      orderId?: string,
+    ) => {
       noted("readCustomerOrders", entry);
-      return view.customerOrders(customerId);
+      return view.customerOrders(customerId, orderId);
     },
     recordCall: (entry: AuditEntry, reason: RecordedReason) => {
       noted("recordCall", entry, reason);

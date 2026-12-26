@@ -49,12 +49,14 @@ export const shortestSearchTerm = 3;
 
 const readOnly = { readOnlyHint: true, openWorldHint: false } as const;
 
-const reversibleWrite = {
+const additiveWrite = {
   readOnlyHint: false,
   destructiveHint: false,
   idempotentHint: true,
   openWorldHint: false,
 } as const;
+
+const replacingWrite = { ...additiveWrite, destructiveHint: true } as const;
 
 const id = (pattern: RegExp, example: string, what: string) =>
   z
@@ -617,7 +619,14 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
       annotations: readOnly,
     },
     guarded(async ({ customer_id, order_id }) => {
-      const read = await view.customerOrders(customer_id);
+      const read = await view.customerOrders(customer_id, order_id);
+      if (read.refused === "order_not_found" && order_id !== undefined) {
+        return refusal(
+          seedOrder(order_id) !== undefined
+            ? `Order ${order_id} is not one of ${customer_id}'s orders, so its details are not shown.`
+            : `No order ${order_id}. Call list_orders without order_id to see ${customer_id}'s orders.`,
+        );
+      }
       if (read.done === undefined) {
         return readRefusal(
           read.refused,
@@ -625,21 +634,12 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
         );
       }
       const theirs = [...read.done.orders].sort(newestFirst);
-      if (order_id === undefined) {
-        return answer({
-          customer: customer_id,
-          orders: theirs.map(orderRecord),
-        });
-      }
-      const one = theirs.find((entry) => entry.id === order_id);
-      if (one !== undefined) {
-        return answer({ customer: customer_id, orders: [orderRecord(one)] });
-      }
-      return refusal(
-        seedOrder(order_id) !== undefined
-          ? `Order ${order_id} is not one of ${customer_id}'s orders, so its details are not shown.`
-          : `No order ${order_id}. Call list_orders without order_id to see ${customer_id}'s orders.`,
-      );
+      return answer({
+        customer: customer_id,
+        orders: theirs
+          .filter((entry) => order_id === undefined || entry.id === order_id)
+          .map(orderRecord),
+      });
     }),
   );
 
@@ -739,7 +739,7 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
             "false when the same note by you was already on the ticket, and nothing was added.",
           ),
       }),
-      annotations: reversibleWrite,
+      annotations: additiveWrite,
     },
     guarded(async ({ ticket_id, body }) => {
       const written = await view.addNote(ticket_id, body);
@@ -788,7 +788,7 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
           .boolean()
           .describe("false when the ticket already had these values."),
       }),
-      annotations: reversibleWrite,
+      annotations: replacingWrite,
     },
     guarded(async (args) => {
       const fields = {

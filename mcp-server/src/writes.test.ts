@@ -81,7 +81,6 @@ const entryFor = (overrides: Partial<AuditEntry> = {}): AuditEntry => ({
   tool: "get_ticket",
   record: "T-1007",
   traceparent: null,
-  tracestate: null,
   ...overrides,
 });
 
@@ -207,7 +206,6 @@ describe("the audit log, through the sandbox's own methods", () => {
       "outcome",
       "reason",
       "traceparent",
-      "tracestate",
     ]);
   });
 
@@ -230,36 +228,19 @@ describe("the audit log, through the sandbox's own methods", () => {
     expect([await count("notes"), await count("audit_log")]).toEqual([1, 1]);
   });
 
-  it("keeps the trace context only when it is well formed", async () => {
+  it("keeps a traceparent only when it is well formed", async () => {
     const stub = sandboxOf("audit-trace");
-    await stub.recordCall(
-      entryFor({ traceparent, tracestate: "vendor=abc,other@sys=1" }),
-      "done",
-    );
-    await stub.recordCall(
-      entryFor({ traceparent: `00-${"a".repeat(5000)}`, tracestate: "a=b" }),
-      "done",
-    );
-    await stub.recordCall(
-      entryFor({ traceparent: `${traceparent}\n`, tracestate: "a=b" }),
-      "done",
-    );
-    await stub.recordCall(
-      entryFor({ traceparent, tracestate: "a=b\nc=d" }),
-      "done",
-    );
-    await stub.recordCall(entryFor({ tracestate: "vendor=abc" }), "done");
+    for (const value of [
+      traceparent,
+      `00-${"a".repeat(5000)}`,
+      `${traceparent}\n`,
+      traceparent.toUpperCase(),
+    ]) {
+      await stub.recordCall(entryFor({ traceparent: value }), "done");
+    }
     expect(
-      (await auditOf("audit-trace"))
-        .reverse()
-        .map((row) => [row.traceparent, row.tracestate]),
-    ).toEqual([
-      [traceparent, "vendor=abc,other@sys=1"],
-      [null, null],
-      [null, null],
-      [traceparent, null],
-      [null, null],
-    ]);
+      (await auditOf("audit-trace")).reverse().map((row) => row.traceparent),
+    ).toEqual([traceparent, null, null, null]);
   });
 
   it("adds the same note by the same author once", async () => {
@@ -561,34 +542,46 @@ describe("the quota object, through its own methods", () => {
     const at = dayAt(5);
     await quotaOf(own).spend(at, "tool_calls", dailyCaps.tool_calls);
     await quotaOf(own).admit(ticket(at, signedIn("flood")));
-    const before = (await plain(quotaOf(own).report(at))).rowsWrittenByQuota;
+    const before = await plain(quotaOf(own).report(at));
     for (let index = 0; index < 100; index += 1) {
       await quotaOf(own).admit(ticket(at, signedIn(`flood-${String(index)}`)));
     }
+    const after = await plain(quotaOf(own).report(at));
+    expect(after.persisted["tool_calls"]).toBe(before.persisted["tool_calls"]);
     expect(
-      (await plain(quotaOf(own).report(at))).rowsWrittenByQuota - before,
-    ).toBeLessThanOrEqual(100 / persistEvery.requests + 1);
+      after.rowsWrittenByQuota - before.rowsWrittenByQuota,
+    ).toBeLessThanOrEqual(4 * Math.ceil(Math.log2(100)));
   });
 
-  it("costs two rows for a demo visitor's twelve requests, and one row for a counter's write", async () => {
-    const at = dayAt(7);
-    await quotaOf(own).admit(ticket(at, signedIn("warm", "warm-sandbox")));
-    const rowsNow = async () =>
+  it("costs a measured number of rows for a demo visitor's twelve requests, early in a lifetime and on a busy day", async () => {
+    const rowsNow = async (at: number) =>
       (await plain(quotaOf(own).report(at))).rowsWrittenByQuota;
-    const before = await rowsNow();
-    for (let index = 0; index < 9; index += 1) {
-      await quotaOf(own).admit(ticket(at, signedIn("demo", "demo-sandbox")));
-    }
-    for (let index = 0; index < 3; index += 1) {
-      await quotaOf(own).admit(
-        ticket(at, signedIn("demo", "demo-sandbox"), false),
-      );
-    }
-    const demo = (await rowsNow()) - before;
-    const beforeSave = await rowsNow();
-    await quotaOf(own).spend(at, "requests", persistEvery.requests);
-    const save = (await rowsNow()) - beforeSave;
-    expect({ demo, save }).toEqual({ demo: 2, save: 1 });
+    const demo = async (at: number, name: string) => {
+      const before = await rowsNow(at);
+      for (let index = 0; index < 9; index += 1) {
+        await quotaOf(own).admit(ticket(at, signedIn(name, `${name}-sandbox`)));
+      }
+      for (let index = 0; index < 3; index += 1) {
+        await quotaOf(own).admit(
+          ticket(at, signedIn(name, `${name}-sandbox`), false),
+        );
+      }
+      return (await rowsNow(at)) - before;
+    };
+    const early = dayAt(7);
+    await quotaOf(own).admit(ticket(early, signedIn("warm", "warm-sandbox")));
+    const first = await demo(early, "first");
+    await quotaOf(own).spend(early, "requests", 5000);
+    await quotaOf(own).spend(early, "tool_calls", 1000);
+    await quotaOf(own).spend(early, "rows", 5000);
+    await quotaOf(own).admit(
+      ticket(early, signedIn("warm-again", "warm-sandbox")),
+    );
+    const busy = await demo(early, "busy");
+    const beforeSave = await rowsNow(early);
+    await quotaOf(own).spend(early, "requests", persistEvery.requests);
+    const save = (await rowsNow(early)) - beforeSave;
+    expect({ first, busy, save }).toEqual({ first: 11, busy: 6, save: 1 });
   });
 
   it("counts 100 made-up sandboxes, and opens no more than 300 in a day", async () => {
@@ -745,6 +738,90 @@ describe("the write tools over HTTP", () => {
     const [last] = await auditOf("sandbox-agent");
     expect([last?.tool, last?.reason]).toEqual(["unknown", "unknown_tool"]);
     expect(JSON.stringify(last)).not.toContain("xxxx");
+  });
+
+  it("record a refused list_orders as refused, for another customer's order and for one that does not exist", async () => {
+    const token = testTokens.agent.token;
+    const rowOf = async () => {
+      const [last] = await auditOf("sandbox-agent");
+      return [last?.tool, last?.record, last?.outcome, last?.reason];
+    };
+    const other = await toolCall(
+      "list_orders",
+      { customer_id: "C-0001", order_id: "KC-10482" },
+      { token },
+    );
+    expect(toolText(other)).toContain(
+      "Order KC-10482 is not one of C-0001's orders",
+    );
+    expect(await rowOf()).toEqual([
+      "list_orders",
+      "KC-10482",
+      "refused",
+      "order_not_found",
+    ]);
+    const missing = await toolCall(
+      "list_orders",
+      { customer_id: "C-0001", order_id: "KC-99999" },
+      { token },
+    );
+    expect(toolText(missing)).toContain("No order KC-99999");
+    expect(await rowOf()).toEqual([
+      "list_orders",
+      "KC-99999",
+      "refused",
+      "order_not_found",
+    ]);
+    const own = await toolCall(
+      "list_orders",
+      { customer_id: "C-0061", order_id: "KC-10482" },
+      { token },
+    );
+    expect(own.body.result?.isError).not.toBe(true);
+    expect(await rowOf()).toEqual(["list_orders", "KC-10482", "ok", "done"]);
+  });
+
+  it("store no tracestate, which holds the caller's own words, and keep the traceparent", async () => {
+    await toolCall(
+      "search_kb",
+      { query: "refund" },
+      {
+        token: testTokens.agent.token,
+        meta: {
+          traceparent,
+          tracestate: "note=Ivy Qureshi ivy.qureshi94@example.com",
+        },
+      },
+    );
+    const [last] = await auditOf("sandbox-agent");
+    expect(last?.traceparent).toBe(traceparent);
+    expect(JSON.stringify(last)).not.toContain("Ivy");
+    expect(
+      (await sql("sandbox-agent", "PRAGMA table_info(audit_log)")).map(
+        ({ name }) => name,
+      ),
+    ).not.toContain("tracestate");
+  });
+
+  it("leave no row for a call the SDK refuses as malformed before the tool list", async () => {
+    const newest = async () => (await auditOf("sandbox-agent"))[0]?.id;
+    const before = await newest();
+    const wrongName = await toolCall(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { token: testTokens.agent.token, headers: { "mcp-name": "search_kb" } },
+    );
+    expect(wrongName.status).toBe(400);
+    const wrongType = await toolCall(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      {
+        token: testTokens.agent.token,
+        headers: { "content-type": "text/plain" },
+      },
+    );
+    expect(wrongType.status).toBe(415);
+    expect(await newest()).toBe(before);
   });
 
   it("leave exactly one row for a refused call", async () => {
@@ -913,5 +990,46 @@ describe("the limits over HTTP", () => {
       });
       expect(Number(answer.headers.get("retry-after"))).toBeGreaterThan(0);
     }
+  });
+
+  it("stop requests without a valid token at their share, tools/list and bad tokens alike, and still serve a signed-in caller", async () => {
+    await quotaOf(capped).spend(Date.now(), "anonymous_requests", 20_000);
+    const rpc = async (method: string, token?: string) => {
+      const response = await fetch(capped.endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-method": method,
+          ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method,
+          params: {
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+            },
+          },
+        }),
+      });
+      return {
+        status: response.status,
+        body: (await response.json()) as Answer["body"],
+      };
+    };
+    for (const answer of [
+      await rpc("tools/list"),
+      await rpc("tools/list", "cd-test-nobody"),
+    ]) {
+      expect(answer.status).toBe(503);
+      expect(answer.body.error).toMatchObject({
+        data: { limit: "anonymous_requests" },
+      });
+    }
+    expect((await rpc("tools/list", testTokens.admin.token)).status).toBe(200);
   });
 });

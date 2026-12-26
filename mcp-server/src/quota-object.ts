@@ -15,7 +15,7 @@ export const quotaTables = [
 ] as const;
 
 const schema = [
-  "CREATE TABLE IF NOT EXISTS quota_days (day TEXT PRIMARY KEY, salt BLOB NOT NULL) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS quota_days (day TEXT PRIMARY KEY, salt BLOB NOT NULL, site TEXT NOT NULL DEFAULT '{}') WITHOUT ROWID",
   "CREATE TABLE IF NOT EXISTS quota_counters (day TEXT NOT NULL, name TEXT NOT NULL, value INTEGER NOT NULL CHECK (value >= 0), PRIMARY KEY (day, name)) WITHOUT ROWID",
   "CREATE TABLE IF NOT EXISTS quota_sandboxes (day TEXT NOT NULL, sandbox TEXT NOT NULL, PRIMARY KEY (day, sandbox)) WITHOUT ROWID",
 ];
@@ -33,12 +33,16 @@ export const sqlLedgerStore = (sql: SqlStorage): LedgerStore => {
   }
   return {
     load: (day) => {
-      const [stored] = run<{ salt: ArrayBuffer }>(
-        "SELECT salt FROM quota_days WHERE day = ?",
+      const [stored] = run<{ salt: ArrayBuffer; site: string }>(
+        "SELECT salt, site FROM quota_days WHERE day = ?",
         day,
       );
       return {
         salt: stored === undefined ? null : new Uint8Array(stored.salt),
+        site:
+          stored === undefined
+            ? {}
+            : (JSON.parse(stored.site) as Record<string, number>),
         counters: new Map(
           run<{ name: string; value: number }>(
             "SELECT name, value FROM quota_counters WHERE day = ?",
@@ -56,6 +60,13 @@ export const sqlLedgerStore = (sql: SqlStorage): LedgerStore => {
         "INSERT INTO quota_days (day, salt) VALUES (?, ?) ON CONFLICT (day) DO NOTHING",
         day,
         salt.slice().buffer,
+      );
+    },
+    saveSite: (day, site) => {
+      run(
+        "UPDATE quota_days SET site = ? WHERE day = ?",
+        JSON.stringify(site),
+        day,
       );
     },
     saveCounter: (day, name, value) => {

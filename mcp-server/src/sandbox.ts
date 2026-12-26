@@ -27,7 +27,6 @@ import {
   isRecordId,
   noteProblem,
   wellFormedTraceparent,
-  wellFormedTracestate,
   mergeCustomer,
   mergeOrder,
   mergeTicket,
@@ -57,9 +56,6 @@ export const maxAuditPage = 100;
 const maxLifetimeSeconds = 24 * 60 * 60;
 
 const sanitized = (entry: AuditEntry): AuditEntry => {
-  const traceparent = wellFormedTraceparent(entry.traceparent)
-    ? entry.traceparent
-    : null;
   return {
     principal: entry.principal,
     role: entry.role,
@@ -67,11 +63,9 @@ const sanitized = (entry: AuditEntry): AuditEntry => {
       ? entry.tool
       : "unknown",
     record: isRecordId(entry.record) ? entry.record : null,
-    traceparent,
-    tracestate:
-      traceparent !== null && wellFormedTracestate(entry.tracestate)
-        ? entry.tracestate
-        : null,
+    traceparent: wellFormedTraceparent(entry.traceparent)
+      ? entry.traceparent
+      : null,
   };
 };
 
@@ -471,7 +465,7 @@ export class Sandbox extends DurableObject<Env> {
 
   private insertAudit(entry: AuditEntry, reason: AuditReason, now: string) {
     this.exec(
-      "INSERT INTO audit_log (at, principal, role, tool, record, outcome, reason, traceparent, tracestate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO audit_log (at, principal, role, tool, record, outcome, reason, traceparent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       now,
       entry.principal,
       entry.role,
@@ -480,7 +474,6 @@ export class Sandbox extends DurableObject<Env> {
       outcomeOf(reason),
       reason,
       entry.traceparent,
-      entry.tracestate,
     );
   }
 
@@ -539,9 +532,10 @@ export class Sandbox extends DurableObject<Env> {
   readCustomerOrders(
     entry: AuditEntry,
     customerId: string,
+    orderId?: string,
   ): Promise<Done<CustomerOrders>> {
     return this.audited(entry, (overlay) =>
-      fromRead(customerOrdersRead(overlay, customerId)),
+      fromRead(customerOrdersRead(overlay, customerId, orderId)),
     );
   }
 
@@ -697,7 +691,7 @@ export class Sandbox extends DurableObject<Env> {
           ? (page.before ?? Number.MAX_SAFE_INTEGER)
           : Number.MAX_SAFE_INTEGER;
       const rows = this.exec<AuditRow>(
-        "SELECT id, at, principal, role, tool, record, outcome, reason, traceparent, tracestate FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?",
+        "SELECT id, at, principal, role, tool, record, outcome, reason, traceparent FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?",
         before,
         limit + 1,
       );

@@ -101,7 +101,7 @@ describe("the read tools", () => {
     }
   });
 
-  it("are followed, for a signed-in agent, by the plan's two write tools, closed, bounded, described and annotated as reversible", async () => {
+  it("are followed, for a signed-in agent, by the plan's two write tools, closed, bounded, described, and annotated as the specification defines: a note is additive, a field change replaces values", async () => {
     const tools = (await listTools(asAgent(seedView))).filter(
       (tool) => !planReadTools.includes(tool.name),
     );
@@ -114,7 +114,7 @@ describe("the read tools", () => {
       expect(tool.description?.length ?? 0).toBeGreaterThan(150);
       expect(tool.annotations).toEqual({
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: tool.name === "set_ticket_fields",
         idempotentHint: true,
         openWorldHint: false,
       });

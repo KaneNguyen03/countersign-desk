@@ -906,6 +906,26 @@ describe("the quota gate", () => {
     expect(tickets).toHaveLength(2);
   });
 
+  it("remembers a refusal for the whole /64 of an IPv6 address", async () => {
+    const tickets: Ticket[] = [];
+    const handler = handlerFor({
+      quota: recordingQuota(tickets, () => ({
+        admitted: false,
+        limit: "principal_window",
+        retryAfterSeconds: 30,
+      })),
+    });
+    for (const address of ["2001:db8:5:6::1", "2001:DB8:5:6:ffff:0:0:2"]) {
+      const exchange = await call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, headers: { "cf-connecting-ip": address } },
+      );
+      expect(exchange.status).toBe(429);
+    }
+    expect(tickets).toHaveLength(1);
+  });
+
   it("sends the object one ticket per request, with the subject or the address and nothing the client may forge", async () => {
     const tickets: Ticket[] = [];
     const handler = handlerFor({ quota: recordingQuota(tickets) });

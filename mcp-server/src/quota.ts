@@ -41,6 +41,7 @@ export type Limit =
   | "principal_day"
   | "tool_calls"
   | "anonymous_tool_calls"
+  | "anonymous_requests"
   | "requests"
   | "rows"
   | "sandboxes";
@@ -55,6 +56,7 @@ export type Admission =
 
 export interface StoredDay {
   readonly salt: Uint8Array | null;
+  readonly site: Readonly<Record<string, number>>;
   readonly counters: ReadonlyMap<string, number>;
   readonly sandboxes: readonly string[];
 }
@@ -62,6 +64,7 @@ export interface StoredDay {
 export interface LedgerStore {
   load(day: string): StoredDay;
   saveSalt(day: string, salt: Uint8Array): void;
+  saveSite(day: string, site: Readonly<Record<string, number>>): void;
   saveCounter(day: string, name: string, value: number): void;
   saveSandbox(day: string, sandbox: string): void;
   dropBefore(day: string): void;
@@ -86,7 +89,62 @@ export const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 const secondsUntilMidnight = (at: number) =>
   Math.max(1, Math.ceil((dayMs - (at % dayMs)) / 1000));
 
-const addressPattern = /^[0-9A-Fa-f:.]{2,45}$/;
+const ipv4 = (text: string) => {
+  const parts = text.split(".");
+  return parts.length === 4 &&
+    parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+    ? parts.map(Number)
+    : null;
+};
+
+const ipv6Groups = (text: string) => {
+  const lastColon = text.lastIndexOf(":");
+  const embedded = ipv4(text.slice(lastColon + 1));
+  const plain = embedded
+    ? `${text.slice(0, lastColon + 1)}${(((embedded[0] ?? 0) << 8) | (embedded[1] ?? 0)).toString(16)}:${(((embedded[2] ?? 0) << 8) | (embedded[3] ?? 0)).toString(16)}`
+    : text;
+  const halves = plain.split("::");
+  if (halves.length > 2) {
+    return null;
+  }
+  const head = halves[0] === "" ? [] : (halves[0]?.split(":") ?? []);
+  const tail =
+    halves.length === 2 && halves[1] !== ""
+      ? (halves[1]?.split(":") ?? [])
+      : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) {
+    return null;
+  }
+  const groups = [...head, ...Array<string>(missing).fill("0"), ...tail];
+  return groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))
+    ? groups.map((group) => parseInt(group, 16))
+    : null;
+};
+
+export const principalAddress = (address: string | null) => {
+  const text = (address ?? "").trim().toLowerCase();
+  const four = ipv4(text);
+  if (four !== null) {
+    return four.join(".");
+  }
+  const groups = text.length <= 45 ? ipv6Groups(text) : null;
+  if (groups === null) {
+    return "none";
+  }
+  if (
+    groups.slice(0, 5).every((group) => group === 0) &&
+    groups[5] === 0xffff
+  ) {
+    const high = groups[6] ?? 0;
+    const low = groups[7] ?? 0;
+    return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(":")}::/64`;
+};
 
 const principalCap = (who: Who) =>
   who.kind === "subject"
@@ -99,6 +157,7 @@ const mostWindows = 20000;
 interface Counter {
   used: number;
   persisted: number;
+  readonly loaded: number;
 }
 
 interface Day {
@@ -109,6 +168,33 @@ interface Day {
   readonly windows: Map<string, { start: number; count: number }>;
   busiestWindow: number;
 }
+
+const siteBlocks = {
+  requests: persistEvery.requests,
+  anonymous_requests: persistEvery.requests,
+  tool_calls: persistEvery.tool_calls,
+  anonymous_tool_calls: persistEvery.anonymous_tool_calls,
+  rows: persistEvery.rows,
+} as const;
+
+type SiteCounter = keyof typeof siteBlocks;
+
+const siteCounters = Object.keys(siteBlocks) as SiteCounter[];
+
+const isSiteCounter = (name: string): name is SiteCounter =>
+  Object.hasOwn(siteBlocks, name);
+
+const nextCeiling = (counter: Counter, cap: number, block: number) =>
+  counter.used > counter.persisted && counter.persisted < cap
+    ? Math.min(
+        cap,
+        Math.max(
+          counter.used,
+          counter.persisted +
+            Math.min(block, Math.ceil((counter.used - counter.loaded) / 2)),
+        ),
+      )
+    : counter.persisted;
 
 const outcomeName = (outcome: string) => `outcome:${outcome}`;
 const principalName = (key: string) => `principal:${key}`;
@@ -140,8 +226,11 @@ export class Ledger {
       this.store.saveSalt(day, salt);
     }
     const counters = new Map<string, Counter>();
-    for (const [name, value] of stored.counters) {
-      counters.set(name, { used: value, persisted: value });
+    for (const [name, value] of [
+      ...Object.entries(stored.site),
+      ...stored.counters,
+    ]) {
+      counters.set(name, { used: value, persisted: value, loaded: value });
     }
     this.today = {
       day,
@@ -158,11 +247,7 @@ export class Ledger {
     if (who.kind === "subject") {
       return `s:${who.subject}`;
     }
-    const address =
-      who.address !== null && addressPattern.test(who.address)
-        ? who.address.toLowerCase()
-        : "none";
-    return `a:${createHash("sha256").update(day.salt).update(address).digest("hex")}`;
+    return `a:${createHash("sha256").update(day.salt).update(principalAddress(who.address)).digest("hex")}`;
   }
 
   private counter(day: Day, name: string): Counter {
@@ -170,7 +255,7 @@ export class Ledger {
     if (found !== undefined) {
       return found;
     }
-    const fresh = { used: 0, persisted: 0 };
+    const fresh = { used: 0, persisted: 0, loaded: 0 };
     day.counters.set(name, fresh);
     return fresh;
   }
@@ -184,21 +269,49 @@ export class Ledger {
   ) {
     const counter = this.counter(day, name);
     counter.used += units;
-    if (counter.used > counter.persisted && counter.persisted < cap) {
-      counter.persisted = Math.min(
-        cap,
-        Math.max(counter.used, counter.persisted + block),
-      );
-      this.store.saveCounter(day.day, name, counter.persisted);
+    if (isSiteCounter(name)) {
+      return;
     }
+    const ceiling = nextCeiling(counter, cap, block);
+    if (ceiling !== counter.persisted) {
+      this.store.saveCounter(day.day, name, ceiling);
+      counter.persisted = ceiling;
+    }
+  }
+
+  private saveSite(day: Day) {
+    const rows = this.counter(day, "rows");
+    rows.used += this.store.rowsWritten() - this.rowsCounted;
+    this.rowsCounted = this.store.rowsWritten();
+    const behind = (name: SiteCounter) =>
+      nextCeiling(
+        this.counter(day, name),
+        dailyCaps[name],
+        siteBlocks[name],
+      ) !== this.counter(day, name).persisted;
+    if (!siteCounters.some(behind)) {
+      return;
+    }
+    rows.used += 1;
+    const ceilings = Object.fromEntries(
+      siteCounters.map((name) => [
+        name,
+        nextCeiling(this.counter(day, name), dailyCaps[name], siteBlocks[name]),
+      ]),
+    );
+    this.store.saveSite(day.day, ceilings);
+    for (const name of siteCounters) {
+      this.counter(day, name).persisted = ceilings[name] ?? 0;
+    }
+    this.rowsCounted = this.store.rowsWritten();
   }
 
   private countOutcome(day: Day, outcome: string, kept: boolean) {
     const counter = this.counter(day, outcomeName(outcome));
     counter.used += 1;
     if (kept && counter.used - counter.persisted >= persistEvery.outcome) {
+      this.store.saveCounter(day.day, outcomeName(outcome), counter.used);
       counter.persisted = counter.used;
-      this.store.saveCounter(day.day, outcomeName(outcome), counter.persisted);
     }
   }
 
@@ -206,7 +319,7 @@ export class Ledger {
     return this.counter(day, name).used + units <= cap;
   }
 
-  private inWindow(day: Day, key: string, at: number) {
+  private inWindow(day: Day, key: string, at: number, subject: boolean) {
     if (day.windows.size >= mostWindows) {
       for (const [name, window] of day.windows) {
         if (window.start + windowMs <= at) {
@@ -216,7 +329,7 @@ export class Ledger {
     }
     const window = day.windows.get(key);
     if (window === undefined || window.start + windowMs <= at) {
-      if (day.windows.size >= mostWindows) {
+      if (day.windows.size >= mostWindows && !subject) {
         return {
           allowed: false,
           retryAfterSeconds: principalLimits.windowSeconds,
@@ -248,12 +361,7 @@ export class Ledger {
 
   admit(ticket: Ticket): Admission {
     const admission = this.decide(ticket);
-    const day = this.dayOf(ticket.at);
-    const ownRows = this.store.rowsWritten() - this.rowsCounted;
-    this.rowsCounted += ownRows;
-    if (ownRows > 0) {
-      this.reserve(day, "rows", ownRows, dailyCaps.rows, persistEvery.rows);
-    }
+    this.saveSite(this.dayOf(ticket.at));
     return admission;
   }
 
@@ -261,14 +369,30 @@ export class Ledger {
     this.admissions += 1;
     const day = this.dayOf(ticket.at);
     const key = this.keyOf(day, ticket.who);
-    this.reserve(day, "requests", 1, dailyCaps.requests, persistEvery.requests);
-    const window = this.inWindow(day, key, ticket.at);
+    const anonymous = ticket.who.kind === "address";
+    const window = this.inWindow(day, key, ticket.at, !anonymous);
     if (!window.allowed) {
       return this.refused(day, "principal_window", window.retryAfterSeconds);
     }
     const untilMidnight = secondsUntilMidnight(ticket.at);
+    if (
+      anonymous &&
+      !this.room(day, "anonymous_requests", 1, dailyCaps.anonymous_requests)
+    ) {
+      return this.refused(day, "anonymous_requests", untilMidnight);
+    }
+    this.reserve(day, "requests", 1, dailyCaps.requests, persistEvery.requests);
     if (this.counter(day, "requests").used > dailyCaps.requests) {
       return this.refused(day, "requests", untilMidnight);
+    }
+    if (anonymous) {
+      this.reserve(
+        day,
+        "anonymous_requests",
+        1,
+        dailyCaps.anonymous_requests,
+        persistEvery.requests,
+      );
     }
     if (!ticket.toolCall) {
       this.countOutcome(day, ticket.outcome, true);
@@ -280,7 +404,6 @@ export class Ledger {
     if (!this.room(day, "tool_calls", 1, dailyCaps.tool_calls)) {
       return this.refused(day, "tool_calls", untilMidnight);
     }
-    const anonymous = ticket.who.kind === "address";
     if (
       anonymous &&
       !this.room(day, "anonymous_tool_calls", 1, dailyCaps.anonymous_tool_calls)
@@ -325,8 +448,8 @@ export class Ledger {
       this.reserve(day, "rows", rows, dailyCaps.rows, persistEvery.rows);
     }
     if (newSandbox && sandbox !== null) {
-      day.sandboxes.add(sandbox);
       this.store.saveSandbox(day.day, sandbox);
+      day.sandboxes.add(sandbox);
     }
     this.countOutcome(day, ticket.outcome, true);
     return { admitted: true };
@@ -353,7 +476,8 @@ export class Ledger {
         "spend takes a principal or a daily cap other than sandboxes",
       );
     }
-    this.reserve(day, target, units, dailyCaps[target], units);
+    this.counter(day, target).used += units;
+    this.saveSite(day);
   }
 
   report(at: number): LedgerReport {
@@ -376,6 +500,7 @@ export class Ledger {
       used: {
         tool_calls: used("tool_calls"),
         anonymous_tool_calls: used("anonymous_tool_calls"),
+        anonymous_requests: used("anonymous_requests"),
         sandboxes: day.sandboxes.size,
         requests: used("requests"),
         rows: used("rows"),
