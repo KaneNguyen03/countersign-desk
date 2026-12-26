@@ -322,8 +322,7 @@ describe("permission to call a tool", () => {
       status: 403,
       error: "insufficient_scope",
       scope: "desk:write",
-      description:
-        "The role root may not call add_internal_note. It is not available yet.",
+      description: "The role root may not call add_internal_note.",
     });
   });
 

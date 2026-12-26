@@ -6,9 +6,15 @@
   "compatibility_flags": ["nodejs_compat"],
   "send_metrics": false,
   "durable_objects": {
-    "bindings": [{ "name": "SANDBOX", "class_name": "Sandbox" }],
+    "bindings": [
+      { "name": "SANDBOX", "class_name": "Sandbox" },
+      { "name": "QUOTA", "class_name": "Quota" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sandbox"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Sandbox"] },
+    { "tag": "v2", "new_sqlite_classes": ["Quota"] },
+  ],
   "vars": {
     "SANDBOX_LIFETIME_SECONDS": 86400,
     "SITE_HOSTNAMES": "",

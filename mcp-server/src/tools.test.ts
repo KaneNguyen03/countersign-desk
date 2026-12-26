@@ -20,7 +20,7 @@ import {
 } from "./mcp.ts";
 import {
   type Overlay,
-  type ReadView,
+  type DeskView,
   type TicketView,
   emptyOverlay,
   seedView,
@@ -35,7 +35,7 @@ import {
 } from "./tools.ts";
 import { testTokens } from "./test-tokens.ts";
 
-const asAgent = (view: ReadView) => ({
+const asAgent = (view: DeskView) => ({
   handler: handlerFor({ sandboxes: fakeSandboxes(() => view) }),
   token: testTokens.agent.token,
 });
@@ -99,6 +99,34 @@ describe("the read tools", () => {
       }
       expect(tool.outputSchema?.type).toBe("object");
     }
+  });
+
+  it("are followed, for a signed-in agent, by the plan's two write tools, closed, bounded, described and annotated as reversible", async () => {
+    const tools = (await listTools(asAgent(seedView))).filter(
+      (tool) => !planReadTools.includes(tool.name),
+    );
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "add_internal_note",
+      "set_ticket_fields",
+    ]);
+    for (const tool of tools) {
+      expect(tool.title).toBeTruthy();
+      expect(tool.description?.length ?? 0).toBeGreaterThan(150);
+      expect(tool.annotations).toEqual({
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      });
+      expect(tool.inputSchema.additionalProperties).toBe(false);
+      expect(tool.outputSchema?.type).toBe("object");
+    }
+    expect(tools[0]?.inputSchema.properties?.["body"]?.maxLength).toBe(2000);
+    expect(Object.keys(tools[1]?.inputSchema.properties ?? {})).toEqual([
+      "ticket_id",
+      "priority",
+      "team",
+    ]);
   });
 
   it("answer one real call each", async () => {
@@ -281,16 +309,18 @@ describe("what a customer wrote", () => {
   }, 120_000);
 
   it("is checked at run time: a plain string where the schema wants untrusted text is refused", async () => {
-    const plainSubject: ReadView = {
+    const plainSubject: DeskView = {
       ...seedView,
-      ticket: async (id) => {
-        const ticket = await seedView.ticket(id);
-        return ticket === null
-          ? null
-          : ({
-              ...ticket,
-              subject: ticket.subject.untrusted,
-            } as unknown as TicketView);
+      ticket: async (id: string) => {
+        const read = await seedView.ticket(id);
+        return read.done === undefined
+          ? read
+          : {
+              done: {
+                ...read.done,
+                subject: read.done.subject.untrusted,
+              } as unknown as TicketView,
+            };
       },
     };
     const text = errorText(
@@ -605,7 +635,7 @@ describe("errors", () => {
   });
 
   it("a failure inside a tool never reaches the client as a raw exception", async () => {
-    const broken: ReadView = {
+    const broken: DeskView = {
       ...seedView,
       ticket: () =>
         Promise.reject(new Error("SQLITE_CORRUPT at /internal/path")),

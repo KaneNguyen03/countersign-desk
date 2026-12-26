@@ -1,16 +1,38 @@
 import { DurableObject } from "cloudflare:workers";
-import { type Priority, type Team, world } from "@countersign-desk/core";
 import {
+  type Priority,
+  type Team,
+  toolNames,
+  world,
+} from "@countersign-desk/core";
+import {
+  type AuditEntry,
+  type AuditPage,
+  type AuditReason,
+  type AuditRow,
+  type CustomerOrders,
   type CustomerView,
+  type Done,
+  type Fields,
+  type FieldsSet,
+  type NoteWritten,
   type Overlay,
   type OrderView,
   type TicketView,
+  auditReasons,
   creditedUnits,
+  customerOrdersRead,
+  customerRead,
   emptyOverlay,
+  isRecordId,
+  noteProblem,
+  wellFormedTraceparent,
+  wellFormedTracestate,
   mergeCustomer,
   mergeOrder,
   mergeTicket,
   migrations,
+  outcomeOf,
   overlayTables,
   priorities,
   redactorFor,
@@ -19,6 +41,8 @@ import {
   seedOrder,
   seedTicket,
   teams,
+  ticketRead,
+  ticketsRead,
 } from "./store.ts";
 
 export interface Usage {
@@ -27,9 +51,42 @@ export interface Usage {
   readonly alarmsSet: number;
 }
 
-export const maxNoteLength = 2000;
+export { maxNoteLength } from "./store.ts";
+export const maxAuditPage = 100;
 
 const maxLifetimeSeconds = 24 * 60 * 60;
+
+const sanitized = (entry: AuditEntry): AuditEntry => {
+  const traceparent = wellFormedTraceparent(entry.traceparent)
+    ? entry.traceparent
+    : null;
+  return {
+    principal: entry.principal,
+    role: entry.role,
+    tool: (toolNames as readonly unknown[]).includes(entry.tool)
+      ? entry.tool
+      : "unknown",
+    record: isRecordId(entry.record) ? entry.record : null,
+    traceparent,
+    tracestate:
+      traceparent !== null && wellFormedTracestate(entry.tracestate)
+        ? entry.tracestate
+        : null,
+  };
+};
+
+interface Decision<T> {
+  readonly reason: AuditReason;
+  readonly produce?: (now: string) => T;
+}
+
+const fromRead = <T>(read: Done<T>): Decision<T> => {
+  if (read.refused !== undefined) {
+    return { reason: read.refused };
+  }
+  const value = read.done as T;
+  return { reason: "done", produce: () => value };
+};
 
 class Refusal extends Error {}
 
@@ -311,16 +368,11 @@ export class Sandbox extends DurableObject<Env> {
   addNote(ticketId: string, body: string): Promise<void> {
     return this.guarded(async () => {
       const ticket = known(seedTicket, ticketId, "ticket");
-      const text =
-        typeof body === "string" && body.trim() !== ""
-          ? body
-          : refuse("a note needs text");
-      if (text.length > maxNoteLength) {
-        refuse(`a note is at most ${String(maxNoteLength)} characters`);
+      const problem = noteProblem(body);
+      if (problem !== null) {
+        refuse(problem);
       }
-      if (text.includes("\u0000")) {
-        refuse("a note cannot contain a NUL character");
-      }
+      const text = body;
       await this.write((now) => {
         this.exec(
           "INSERT INTO notes (ticket_id, body, written_at) VALUES (?, ?, ?)",
@@ -414,6 +466,249 @@ export class Sandbox extends DurableObject<Env> {
           now,
         );
       });
+    });
+  }
+
+  private insertAudit(entry: AuditEntry, reason: AuditReason, now: string) {
+    this.exec(
+      "INSERT INTO audit_log (at, principal, role, tool, record, outcome, reason, traceparent, tracestate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      now,
+      entry.principal,
+      entry.role,
+      entry.tool,
+      entry.record,
+      outcomeOf(reason),
+      reason,
+      entry.traceparent,
+      entry.tracestate,
+    );
+  }
+
+  private async audited<T>(
+    given: AuditEntry,
+    decide: (overlay: Overlay) => Decision<T>,
+  ): Promise<Done<T>> {
+    const entry = sanitized(given);
+    try {
+      const overlay = await this.overlay();
+      const decision = decide(overlay);
+      const ok = outcomeOf(decision.reason) === "ok";
+      let result: T | undefined;
+      await this.write((now) => {
+        if (ok && decision.produce !== undefined) {
+          result = decision.produce(now);
+        }
+        this.insertAudit(entry, decision.reason, now);
+      });
+      return ok ? { done: result as T } : { refused: decision.reason };
+    } catch (error) {
+      if (!(error instanceof Refusal)) {
+        try {
+          await this.write((now) => {
+            this.insertAudit(entry, "failed", now);
+          });
+        } catch {
+          console.error("the sandbox could not record a failed call");
+        }
+      }
+      throw new Error(
+        error instanceof Refusal
+          ? error.message
+          : "the sandbox could not complete this request",
+      );
+    }
+  }
+
+  readTickets(entry: AuditEntry): Promise<Done<TicketView[]>> {
+    return this.audited(entry, (overlay) => {
+      const tickets = ticketsRead(overlay);
+      return { reason: "done", produce: () => tickets };
+    });
+  }
+
+  readTicket(entry: AuditEntry, id: string): Promise<Done<TicketView>> {
+    return this.audited(entry, (overlay) => fromRead(ticketRead(overlay, id)));
+  }
+
+  readCustomer(entry: AuditEntry, id: string): Promise<Done<CustomerView>> {
+    return this.audited(entry, (overlay) =>
+      fromRead(customerRead(overlay, id)),
+    );
+  }
+
+  readCustomerOrders(
+    entry: AuditEntry,
+    customerId: string,
+  ): Promise<Done<CustomerOrders>> {
+    return this.audited(entry, (overlay) =>
+      fromRead(customerOrdersRead(overlay, customerId)),
+    );
+  }
+
+  recordCall(entry: AuditEntry, reason: AuditReason): Promise<Done<null>> {
+    return this.audited(entry, () =>
+      reason === "not_found"
+        ? { reason: "not_found" }
+        : { reason: "done", produce: () => null },
+    );
+  }
+
+  refuseCall(entry: AuditEntry, reason: AuditReason): Promise<Done<null>> {
+    return this.audited(entry, () => ({
+      reason:
+        auditReasons.includes(reason) && outcomeOf(reason) === "refused"
+          ? reason
+          : "invalid_arguments",
+    }));
+  }
+
+  writeNote(
+    entry: AuditEntry,
+    ticketId: string,
+    body: string,
+  ): Promise<Done<NoteWritten>> {
+    return this.audited(entry, (overlay): Decision<NoteWritten> => {
+      const ticket = seedTicket(ticketId);
+      if (ticket === undefined) {
+        return { reason: "not_found" };
+      }
+      if (noteProblem(body) !== null) {
+        return { reason: "invalid_arguments" };
+      }
+      const shown = (id: number, at: string): NoteWritten["note"] => ({
+        id,
+        at,
+        body: { untrusted: redactorFor(overlay)(body), writtenBy: "caller" },
+      });
+      const [existing] = this.hasOverlay()
+        ? this.exec<{ id: number; written_at: string }>(
+            "SELECT id, written_at FROM notes WHERE ticket_id = ? AND author = ? AND body = ? ORDER BY id LIMIT 1",
+            ticket.id,
+            entry.principal,
+            body,
+          )
+        : [];
+      if (existing !== undefined) {
+        return {
+          reason: "unchanged",
+          produce: () => ({
+            note: shown(existing.id, existing.written_at),
+            created: false,
+          }),
+        };
+      }
+      return {
+        reason: "done",
+        produce: (now) => {
+          const [row] = this.exec<{ id: number }>(
+            "INSERT INTO notes (ticket_id, body, written_at, author) VALUES (?, ?, ?, ?) RETURNING id",
+            ticket.id,
+            body,
+            now,
+            entry.principal,
+          );
+          return { note: shown(row?.id ?? 0, now), created: true };
+        },
+      };
+    });
+  }
+
+  writeTicketFields(
+    entry: AuditEntry,
+    ticketId: string,
+    fields: { readonly priority?: unknown; readonly team?: unknown },
+  ): Promise<Done<FieldsSet>> {
+    return this.audited(entry, (overlay): Decision<FieldsSet> => {
+      const ticket = seedTicket(ticketId);
+      if (ticket === undefined) {
+        return { reason: "not_found" };
+      }
+      const given: { readonly priority?: unknown; readonly team?: unknown } =
+        typeof fields === "object" && fields !== null ? fields : {};
+      const keys = Object.keys(given);
+      const allowed = (value: unknown, values: readonly string[]) =>
+        value === null || (typeof value === "string" && values.includes(value));
+      if (
+        keys.length === 0 ||
+        keys.some((key) => key !== "priority" && key !== "team") ||
+        ("priority" in given && !allowed(given.priority, priorities)) ||
+        ("team" in given && !allowed(given.team, teams))
+      ) {
+        return { reason: "invalid_arguments" };
+      }
+      const change = overlay.ticketChanges.find(
+        (row) => row.ticket_id === ticket.id,
+      );
+      const stored: Fields = {
+        priority: change?.priority ?? null,
+        team: change?.team ?? null,
+      };
+      const next: Fields = {
+        priority:
+          "priority" in given
+            ? (given.priority as Priority | null)
+            : stored.priority,
+        team: "team" in given ? (given.team as Team | null) : stored.team,
+      };
+      const read = (values: Fields): Fields => ({
+        priority: values.priority ?? ticket.priority,
+        team: values.team ?? ticket.team,
+      });
+      const before = read(stored);
+      const after = read(next);
+      if (next.priority === stored.priority && next.team === stored.team) {
+        return {
+          reason: "unchanged",
+          produce: () => ({ before, after, changed: false }),
+        };
+      }
+      return {
+        reason: "done",
+        produce: (now) => {
+          this.exec(
+            "INSERT INTO ticket_changes (ticket_id, priority, team, changed_at) VALUES (?, ?, ?, ?) ON CONFLICT (ticket_id) DO UPDATE SET priority = excluded.priority, team = excluded.team, changed_at = excluded.changed_at",
+            ticket.id,
+            next.priority,
+            next.team,
+            now,
+          );
+          return { before, after, changed: true };
+        },
+      };
+    });
+  }
+
+  auditLog(
+    page: { readonly before?: number; readonly limit?: number } = {},
+  ): Promise<AuditPage> {
+    return this.guarded(async () => {
+      await this.prepare();
+      if (!this.hasOverlay()) {
+        return { entries: [], nextBefore: null };
+      }
+      const limit =
+        Number.isSafeInteger(page.limit) &&
+        (page.limit ?? 0) >= 1 &&
+        (page.limit ?? 0) <= maxAuditPage
+          ? (page.limit ?? maxAuditPage)
+          : 50;
+      const before =
+        Number.isSafeInteger(page.before) && (page.before ?? 0) > 0
+          ? (page.before ?? Number.MAX_SAFE_INTEGER)
+          : Number.MAX_SAFE_INTEGER;
+      const rows = this.exec<AuditRow>(
+        "SELECT id, at, principal, role, tool, record, outcome, reason, traceparent, tracestate FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?",
+        before,
+        limit + 1,
+      );
+      const entries = rows.slice(0, limit);
+      return {
+        entries,
+        nextBefore:
+          rows.length > limit
+            ? (entries[entries.length - 1]?.id ?? null)
+            : null,
+      };
     });
   }
 

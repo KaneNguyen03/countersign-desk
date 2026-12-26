@@ -146,8 +146,11 @@ export const callerOf = async (
 export const isRefusal = (value: Caller | Refusal): value is Refusal =>
   "status" in value;
 
+export const isBuilt = (tool: ToolName) =>
+  toolKinds[tool] === "read" || toolKinds[tool] === "write";
+
 const notBuilt = (tool: ToolName) =>
-  toolKinds[tool] === "read" ? "" : " It is not available yet.";
+  isBuilt(tool) ? "" : " It is not available yet.";
 
 export const mayUse = (caller: Caller, tool: ToolName) =>
   mayCall(caller.role, tool) &&
