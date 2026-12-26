@@ -9,4 +9,5 @@ Test logs, one per plan entry, and one per fix outside the entries. Each entry a
 - [entry-05-security.md](entry-05-security.md): plan entry 5, the threat model and the role by tool table.
 - [entry-06-read-tools.md](entry-06-read-tools.md): plan entry 6, the read tools over MCP and the conformance suite.
 - [entry-07-caller.md](entry-07-caller.md): plan entry 7, who is calling and what they may do.
+- [entry-08-writes.md](entry-08-writes.md): plan entry 8, the write tools, the audit log and the `quota` object.
 - [no-comments-tracked-files.md](no-comments-tracked-files.md): a fix outside the entries: tracked files under paths ESLint ignores, RFC links narrowed, and the credit passage of `docs/data.md`.
