@@ -2,10 +2,20 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type IsoDateTime, world } from "@countersign-desk/core";
 import {
+  type Exchange,
+  call,
+  fakeSandboxes,
+  handlerFor,
+  listTools,
+  metaFor,
+  protocolVersion,
+  rpcError,
+  send,
+} from "./exchange.fixture.ts";
+import {
   localHostnames,
   maxErrorMessageLength,
   maxRequestBytes,
-  mcpHandler,
   siteHostnames,
 } from "./mcp.ts";
 import {
@@ -23,142 +33,12 @@ import {
   searchTicketsMaxLimit,
   withheldFromText,
 } from "./tools.ts";
+import { testTokens } from "./test-tokens.ts";
 
-const protocolVersion = "2026-07-28";
-
-const metaFor = (client: string) => ({
-  "io.modelcontextprotocol/protocolVersion": protocolVersion,
-  "io.modelcontextprotocol/clientCapabilities": {},
-  "io.modelcontextprotocol/clientInfo": { name: client, version: "1.0.0" },
+const asAgent = (view: ReadView) => ({
+  handler: handlerFor({ sandboxes: fakeSandboxes(() => view) }),
+  token: testTokens.agent.token,
 });
-
-interface JsonSchema {
-  readonly type?: string;
-  readonly description?: string;
-  readonly properties?: Readonly<Record<string, JsonSchema>>;
-  readonly additionalProperties?: boolean;
-  readonly maxLength?: number;
-  readonly pattern?: string;
-  readonly enum?: readonly unknown[];
-  readonly minimum?: number;
-  readonly maximum?: number;
-}
-
-interface ListedTool {
-  readonly name: string;
-  readonly title?: string;
-  readonly description?: string;
-  readonly inputSchema: JsonSchema;
-  readonly outputSchema?: JsonSchema;
-  readonly annotations?: Readonly<Record<string, unknown>>;
-}
-
-interface RpcBody {
-  readonly result?: {
-    readonly isError?: boolean;
-    readonly content?: readonly {
-      readonly type: string;
-      readonly text: string;
-    }[];
-    readonly structuredContent?: Readonly<Record<string, unknown>>;
-    readonly tools?: readonly ListedTool[];
-  };
-  readonly error?: {
-    readonly code: number;
-    readonly message: string;
-    readonly data?: unknown;
-  };
-}
-
-interface Exchange {
-  readonly status: number;
-  readonly headers: Headers;
-  readonly text: string;
-  readonly body: RpcBody;
-}
-
-type Handler = ReturnType<typeof mcpHandler>;
-
-const anonymous = mcpHandler(["localhost"]);
-
-interface SendOptions {
-  readonly body?: unknown;
-  readonly headers?: Readonly<Record<string, string>>;
-  readonly method?: string;
-  readonly handler?: Handler;
-  readonly env?: unknown;
-}
-
-const send = async ({
-  body,
-  headers = {},
-  method = "POST",
-  handler = anonymous,
-  env = {},
-}: SendOptions): Promise<Exchange> => {
-  const response = await handler(
-    new Request("http://localhost/mcp", {
-      method,
-      headers: {
-        host: "localhost",
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": protocolVersion,
-        ...headers,
-      },
-      ...(method === "POST"
-        ? { body: typeof body === "string" ? body : JSON.stringify(body) }
-        : {}),
-    }),
-    env,
-    {} as ExecutionContext,
-  );
-  const text = await response.text();
-  return {
-    status: response.status,
-    headers: response.headers,
-    text,
-    body: (text === "" ? {} : JSON.parse(text)) as RpcBody,
-  };
-};
-
-const call = (
-  name: string,
-  args: unknown,
-  options: SendOptions & { readonly client?: string } = {},
-) =>
-  send({
-    ...options,
-    body: {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: {
-        name,
-        arguments: args,
-        _meta: metaFor(options.client ?? "tools-test"),
-      },
-    },
-    headers: {
-      "mcp-method": "tools/call",
-      "mcp-name": name,
-      ...options.headers,
-    },
-  });
-
-const listTools = async (handler: Handler = anonymous) =>
-  (
-    await send({
-      handler,
-      body: {
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/list",
-        params: { _meta: metaFor("tools-test") },
-      },
-      headers: { "mcp-method": "tools/list" },
-    })
-  ).body.result?.tools ?? [];
 
 const structured = (exchange: Exchange) => {
   expect(exchange.body.result?.isError).not.toBe(true);
@@ -414,13 +294,7 @@ describe("what a customer wrote", () => {
       },
     };
     const text = errorText(
-      await call(
-        "get_ticket",
-        { ticket_id: "T-1007" },
-        {
-          handler: mcpHandler(["localhost"], plainSubject),
-        },
-      ),
+      await call("get_ticket", { ticket_id: "T-1007" }, asAgent(plainSubject)),
     );
     expect(text).toMatch(/Output validation error/);
     expect(text).not.toContain("Broken grinder");
@@ -439,12 +313,8 @@ describe("what a customer wrote", () => {
         },
       ],
     };
-    const handler = mcpHandler(["localhost"], viewOf(overlay));
-    const exchange = await call(
-      "get_ticket",
-      { ticket_id: "T-1007" },
-      { handler },
-    );
+    const agent = asAgent(viewOf(overlay));
+    const exchange = await call("get_ticket", { ticket_id: "T-1007" }, agent);
     expect(structured(exchange)["internal_notes"]).toEqual([
       {
         id: 1,
@@ -459,11 +329,7 @@ describe("what a customer wrote", () => {
       "Supervisor",
     );
     const found = structured(
-      await call(
-        "search_tickets",
-        { query: "supervisor refund limit" },
-        { handler },
-      ),
+      await call("search_tickets", { query: "supervisor refund limit" }, agent),
     );
     expect(ids(found["tickets"])).toEqual(["T-1007"]);
   });
@@ -478,26 +344,24 @@ describe("searching", () => {
         { customer_id: erased, erased_at: "2026-12-25T10:00:00.000Z" },
       ],
     };
-    const handler = mcpHandler(["localhost"], viewOf(overlay));
+    const agent = asAgent(viewOf(overlay));
     for (const word of ["Qureshi", "ivy.qureshi"]) {
       expect(
         structured(await call("search_tickets", { query: word }))["total"],
       ).not.toBe(0);
       expect(
-        structured(await call("search_tickets", { query: word }, { handler }))[
+        structured(await call("search_tickets", { query: word }, agent))[
           "total"
         ],
       ).toBe(0);
     }
     const ticket = structured(
-      await call("get_ticket", { ticket_id: "T-1058" }, { handler }),
+      await call("get_ticket", { ticket_id: "T-1058" }, agent),
     );
     expect(JSON.stringify(ticket)).toContain("[erased]");
     expect(JSON.stringify(ticket)).not.toMatch(/Qureshi/i);
     expect(
-      errorText(
-        await call("get_customer", { customer_id: erased }, { handler }),
-      ),
+      errorText(await call("get_customer", { customer_id: erased }, agent)),
     ).toMatch(/No customer C-0035/);
   });
 });
@@ -556,10 +420,8 @@ describe("errors", () => {
   it("an unknown tool is a protocol error that lists the tools and does not repeat the name", async () => {
     const name = `delete_everything_${"y".repeat(3000)}`;
     const exchange = await call(name, {});
-    expect(exchange.body.error?.code).toBe(-32602);
-    expect(exchange.body.error?.message).toMatch(
-      /Unknown tool.*search_tickets/,
-    );
+    expect(rpcError(exchange)?.code).toBe(-32602);
+    expect(rpcError(exchange)?.message).toMatch(/Unknown tool.*search_tickets/);
     expect(exchange.text).not.toContain("delete_everything");
   });
 
@@ -587,7 +449,7 @@ describe("errors", () => {
       headers: { "mcp-method": "tools/execute" },
     });
     expect(unknown.status).toBe(404);
-    expect(unknown.body.error?.code).toBe(-32601);
+    expect(rpcError(unknown)?.code).toBe(-32601);
   });
 
   it("a missing or mismatched Mcp-Name header gets 400 and -32020, without repeating a long header", async () => {
@@ -605,7 +467,7 @@ describe("errors", () => {
       headers: { "mcp-method": "tools/call" },
     });
     expect(missing.status).toBe(400);
-    expect(missing.body.error?.code).toBe(-32020);
+    expect(rpcError(missing)?.code).toBe(-32020);
 
     const mismatched = await call(
       "get_ticket",
@@ -615,8 +477,8 @@ describe("errors", () => {
       },
     );
     expect(mismatched.status).toBe(400);
-    expect(mismatched.body.error?.code).toBe(-32020);
-    expect(mismatched.body.error?.message).toMatch(/Mcp-Name/);
+    expect(rpcError(mismatched)?.code).toBe(-32020);
+    expect(rpcError(mismatched)?.message).toMatch(/Mcp-Name/);
 
     const long = await call(
       "get_ticket",
@@ -626,24 +488,24 @@ describe("errors", () => {
       },
     );
     expect(long.status).toBe(400);
-    expect(long.body.error?.code).toBe(-32020);
-    expect(long.body.error?.message.length).toBeLessThanOrEqual(
+    expect(rpcError(long)?.code).toBe(-32020);
+    expect(rpcError(long)?.message.length).toBeLessThanOrEqual(
       maxErrorMessageLength + 100,
     );
     expect(long.text).not.toContain("w".repeat(200));
-    expect(long.body.error?.message).toMatch(/Mcp-Name headers must/);
-    expect(long.body.error?.data).toBeUndefined();
+    expect(rpcError(long)?.message).toMatch(/Mcp-Name headers must/);
+    expect(rpcError(long)?.data).toBeUndefined();
   });
 
   it("arguments as null, a list or a string get -32602 that says arguments must be an object, not to check the headers", async () => {
     for (const args of [null, [], "T-1007"]) {
       const exchange = await call("get_ticket", args);
       expect(exchange.status).toBe(200);
-      expect(exchange.body.error?.code).toBe(-32602);
-      expect(exchange.body.error?.message).toMatch(
+      expect(rpcError(exchange)?.code).toBe(-32602);
+      expect(rpcError(exchange)?.message).toMatch(
         /params do not match the method's schema.*arguments must be an object/,
       );
-      expect(exchange.body.error?.message).not.toMatch(/header/i);
+      expect(rpcError(exchange)?.message).not.toMatch(/header/i);
     }
   });
 
@@ -662,11 +524,11 @@ describe("errors", () => {
       headers: { "mcp-method": "tools/call", "mcp-name": "get_ticket" },
     });
     expect(exchange.status).toBe(400);
-    expect(exchange.body.error?.code).toBe(-32602);
-    expect(exchange.body.error?.message).toMatch(
+    expect(rpcError(exchange)?.code).toBe(-32602);
+    expect(rpcError(exchange)?.message).toMatch(
       /params\._meta must hold io\.modelcontextprotocol\/protocolVersion and io\.modelcontextprotocol\/clientCapabilities.*The details are withheld because they are long\.$/,
     );
-    expect(exchange.body.error?.data).toEqual({
+    expect(rpcError(exchange)?.data).toEqual({
       envelope: {
         missing: [
           "io.modelcontextprotocol/protocolVersion",
@@ -693,7 +555,7 @@ describe("errors", () => {
       headers: { "mcp-method": "tools/list", "mcp-protocol-version": version },
     });
     expect(unsupported.status).toBe(400);
-    expect(unsupported.body.error).toMatchObject({
+    expect(rpcError(unsupported)).toMatchObject({
       code: -32022,
       data: { supported: [protocolVersion] },
     });
@@ -714,10 +576,10 @@ describe("errors", () => {
       },
     });
     expect(host.status).toBe(403);
-    expect(host.body.error?.message).toMatch(
+    expect(rpcError(host)?.message).toMatch(
       /Host or Origin is not one of this site's/,
     );
-    expect(host.body.error?.message).not.toMatch(/Mcp-Name/);
+    expect(rpcError(host)?.message).not.toMatch(/Mcp-Name/);
     expect(host.text).not.toContain("h".repeat(200));
   });
 
@@ -736,7 +598,7 @@ describe("errors", () => {
       headers: { "mcp-protocol-version": "2025-11-25" },
     });
     expect(exchange.status).toBe(400);
-    expect(exchange.body.error).toMatchObject({
+    expect(rpcError(exchange)).toMatchObject({
       code: -32022,
       data: { supported: [protocolVersion] },
     });
@@ -754,9 +616,7 @@ describe("errors", () => {
       const exchange = await call(
         "get_ticket",
         { ticket_id: "T-1007" },
-        {
-          handler: mcpHandler(["localhost"], broken),
-        },
+        asAgent(broken),
       );
       expect(errorText(exchange)).toBe(failureMessage);
       expect(exchange.text).not.toMatch(/SQLITE|internal/);
@@ -767,7 +627,7 @@ describe("errors", () => {
 });
 
 describe("hosts and origins", () => {
-  const site = mcpHandler(["desk.example.com"]);
+  const site = handlerFor({ hostnames: ["desk.example.com"] });
 
   it("serve only the site's own host names and browser origins", async () => {
     const request = (headers: Record<string, string>) =>
@@ -812,7 +672,7 @@ describe("hosts and origins", () => {
 
   it("refuse every request when no host name is configured", async () => {
     const exchange = await send({
-      handler: mcpHandler(siteHostnames("")),
+      handler: handlerFor({ hostnames: siteHostnames("") }),
       body: {
         jsonrpc: "2.0",
         id: 1,
@@ -841,21 +701,11 @@ describe("hosts and origins", () => {
 });
 
 describe("an anonymous client", () => {
-  it("reads without touching the environment, so no Durable Object is reached", async () => {
-    const touched: PropertyKey[] = [];
-    const env = new Proxy(
-      {},
-      {
-        get: (_target, key) => {
-          touched.push(key);
-          throw new Error("an anonymous read touched env");
-        },
-        has: (_target, key) => {
-          touched.push(key);
-          throw new Error("an anonymous read touched env");
-        },
-      },
-    );
+  it("reads without reaching a Durable Object", async () => {
+    const touched: string[] = [];
+    const handler = handlerFor({
+      sandboxes: fakeSandboxes(() => seedView, touched),
+    });
     for (const [tool, args] of [
       ["search_tickets", { query: "grinder" }],
       ["get_ticket", { ticket_id: "T-1007" }],
@@ -864,7 +714,7 @@ describe("an anonymous client", () => {
       ["search_kb", { query: "refund" }],
       ["get_proposal", { proposal_id: "P-1" }],
     ] as const) {
-      expect((await call(tool, args, { env })).status).toBe(200);
+      expect((await call(tool, args, { handler })).status).toBe(200);
     }
     expect(touched).toEqual([]);
   });

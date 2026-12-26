@@ -1,0 +1,181 @@
+import { type McpConfig, mcpHandler } from "./mcp.ts";
+import type { Sandbox } from "./sandbox.ts";
+import { type ReadView, seedView } from "./store.ts";
+import { staticTestTokens, testTokenAudience } from "./test-tokens.ts";
+
+export const protocolVersion = "2026-07-28";
+
+export const metaFor = (client: string) => ({
+  "io.modelcontextprotocol/protocolVersion": protocolVersion,
+  "io.modelcontextprotocol/clientCapabilities": {},
+  "io.modelcontextprotocol/clientInfo": { name: client, version: "1.0.0" },
+});
+
+export interface JsonSchema {
+  readonly type?: string;
+  readonly description?: string;
+  readonly properties?: Readonly<Record<string, JsonSchema>>;
+  readonly additionalProperties?: boolean;
+  readonly maxLength?: number;
+  readonly pattern?: string;
+  readonly enum?: readonly unknown[];
+  readonly minimum?: number;
+  readonly maximum?: number;
+}
+
+export interface ListedTool {
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly inputSchema: JsonSchema;
+  readonly outputSchema?: JsonSchema;
+  readonly annotations?: Readonly<Record<string, unknown>>;
+}
+
+export interface RpcBody {
+  readonly result?: {
+    readonly isError?: boolean;
+    readonly content?: readonly {
+      readonly type: string;
+      readonly text: string;
+    }[];
+    readonly structuredContent?: Readonly<Record<string, unknown>>;
+    readonly tools?: readonly ListedTool[];
+    readonly cacheScope?: string;
+    readonly ttlMs?: number;
+  };
+  readonly error?:
+    | string
+    | {
+        readonly code: number;
+        readonly message: string;
+        readonly data?: unknown;
+      };
+  readonly error_description?: string;
+}
+
+export interface Exchange {
+  readonly status: number;
+  readonly headers: Headers;
+  readonly text: string;
+  readonly body: RpcBody;
+}
+
+export type Handler = ReturnType<typeof mcpHandler>;
+
+export const fakeSandboxes = (
+  viewFor: (sandbox: string) => ReadView,
+  touched: string[] = [],
+) =>
+  ({
+    idFromName: (name: string) => {
+      touched.push(`idFromName ${name}`);
+      return name;
+    },
+    get: (id: string) => {
+      touched.push(`get ${id}`);
+      return viewFor(id);
+    },
+  }) as unknown as DurableObjectNamespace<Sandbox>;
+
+export const configFor = (overrides: Partial<McpConfig> = {}): McpConfig => ({
+  hostnames: ["localhost"],
+  resource: testTokenAudience,
+  authorizationServers: [],
+  verify: staticTestTokens,
+  sandboxes: fakeSandboxes(() => seedView),
+  ...overrides,
+});
+
+export const handlerFor = (overrides: Partial<McpConfig> = {}) =>
+  mcpHandler(configFor(overrides));
+
+export const anonymousHandler = handlerFor();
+
+export interface SendOptions {
+  readonly body?: unknown;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly method?: string;
+  readonly handler?: Handler;
+  readonly token?: string;
+  readonly url?: string;
+}
+
+export const send = async ({
+  body,
+  headers = {},
+  method = "POST",
+  handler = anonymousHandler,
+  token,
+  url = "http://localhost/mcp",
+}: SendOptions): Promise<Exchange> => {
+  const response = await handler(
+    new Request(url, {
+      method,
+      headers: {
+        host: "localhost",
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": protocolVersion,
+        ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+        ...headers,
+      },
+      ...(method === "POST"
+        ? { body: typeof body === "string" ? body : JSON.stringify(body) }
+        : {}),
+    }),
+  );
+  const text = await response.text();
+  return {
+    status: response.status,
+    headers: response.headers,
+    text,
+    body: (response.headers.get("content-type")?.includes("json") === true
+      ? JSON.parse(text)
+      : {}) as RpcBody,
+  };
+};
+
+export const call = (
+  name: string,
+  args: unknown,
+  options: SendOptions & {
+    readonly client?: string;
+    readonly meta?: Readonly<Record<string, unknown>>;
+  } = {},
+) =>
+  send({
+    ...options,
+    body: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name,
+        arguments: args,
+        _meta: { ...metaFor(options.client ?? "tools-test"), ...options.meta },
+      },
+    },
+    headers: {
+      "mcp-method": "tools/call",
+      "mcp-name": name,
+      ...options.headers,
+    },
+  });
+
+export const listTools = async (options: SendOptions = {}) =>
+  (
+    await send({
+      ...options,
+      body: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: { _meta: metaFor("tools-test") },
+      },
+      headers: { "mcp-method": "tools/list", ...options.headers },
+    })
+  ).body.result?.tools ?? [];
+
+export const rpcError = (exchange: Exchange) =>
+  typeof exchange.body.error === "object" ? exchange.body.error : undefined;

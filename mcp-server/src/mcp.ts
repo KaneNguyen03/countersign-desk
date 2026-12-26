@@ -1,5 +1,20 @@
+import {
+  getOAuthProtectedResourceMetadataUrl,
+  hostHeaderValidationResponse,
+  originValidationResponse,
+} from "@modelcontextprotocol/server";
+import { toolScopes } from "@countersign-desk/core";
 import { createMcpHandler } from "agents/mcp/server";
-import { type ReadView, seedView } from "./store.ts";
+import {
+  type Refusal,
+  type TokenVerifier,
+  callerOf,
+  isRefusal,
+  permissionFor,
+} from "./caller.ts";
+import type { Sandbox } from "./sandbox.ts";
+import { sandboxView, seedView } from "./store.ts";
+import { staticTestTokens } from "./test-tokens.ts";
 import { createServer } from "./tools.ts";
 
 export const maxRequestBytes = 16 * 1024;
@@ -7,11 +22,13 @@ export const maxErrorMessageLength = 200;
 
 export const localHostnames = ["localhost", "127.0.0.1", "[::1]"];
 
-export const siteHostnames = (configured: string) =>
+export const listOf = (configured: string) =>
   configured
     .split(",")
     .map((name) => name.trim())
     .filter((name) => name !== "");
+
+export const siteHostnames = listOf;
 
 const tooLong = (
   body: unknown,
@@ -85,16 +102,211 @@ const withoutLongEcho = async (response: Response) => {
   });
 };
 
-export const mcpHandler = (
-  hostnames: readonly string[],
-  view: ReadView = seedView,
-) => {
-  const handler = createMcpHandler(() => createServer(view), {
-    allowedHostnames: [...hostnames],
-    allowedOriginHostnames: [...hostnames],
-    legacy: "reject",
-    maxRequestBodySize: maxRequestBytes,
-  });
-  return async (request: Request, env: unknown, ctx: ExecutionContext) =>
-    withoutLongEcho(await handler(request, env, ctx));
+const corsOptions = {
+  origin: "*",
+  methods: "POST, OPTIONS",
+  headers:
+    "Content-Type, Accept, Authorization, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
+  exposeHeaders: "WWW-Authenticate",
+  maxAge: 86400,
 };
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": corsOptions.origin,
+  "Access-Control-Allow-Methods": corsOptions.methods,
+  "Access-Control-Allow-Headers": corsOptions.headers,
+  "Access-Control-Expose-Headers": corsOptions.exposeHeaders,
+  "Access-Control-Max-Age": String(corsOptions.maxAge),
+};
+
+export interface McpConfig {
+  readonly hostnames: readonly string[];
+  readonly resource: string | null;
+  readonly authorizationServers: readonly string[];
+  readonly verify: TokenVerifier | null;
+  readonly sandboxes: DurableObjectNamespace<Sandbox>;
+  readonly now?: () => number;
+}
+
+const metadataUrl = (resource: string) =>
+  getOAuthProtectedResourceMetadataUrl(new URL(resource));
+
+export const challenge = (refusal: Refusal, resource: string | null) =>
+  Response.json(
+    {
+      ...(refusal.error === null ? {} : { error: refusal.error }),
+      error_description: refusal.description,
+    },
+    {
+      status: refusal.status,
+      headers: {
+        ...corsHeaders,
+        "WWW-Authenticate": [
+          'Bearer realm="countersign-desk"',
+          ...(resource === null
+            ? []
+            : [`resource_metadata="${metadataUrl(resource)}"`]),
+          ...(refusal.scope === null ? [] : [`scope="${refusal.scope}"`]),
+          ...(refusal.error === null
+            ? []
+            : [
+                `error="${refusal.error}"`,
+                `error_description="${refusal.description}"`,
+              ]),
+        ].join(", "),
+      },
+    },
+  );
+
+const metadata = (request: Request, config: McpConfig, resource: string) =>
+  request.method === "GET" || request.method === "HEAD"
+    ? Response.json(
+        {
+          resource,
+          ...(config.authorizationServers.length === 0
+            ? {}
+            : { authorization_servers: config.authorizationServers }),
+          scopes_supported: [toolScopes.read],
+          bearer_methods_supported: ["header"],
+          resource_name: "Countersign Desk",
+        },
+        { headers: corsHeaders },
+      )
+    : new Response(null, {
+        status: 405,
+        headers: { ...corsHeaders, Allow: "GET, HEAD" },
+      });
+
+const tooLarge = Symbol("too large");
+
+const bodyBytes = async (request: Request) => {
+  const reader = request.body?.getReader();
+  if (reader === undefined) {
+    return new Uint8Array();
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    size += value.byteLength;
+    if (size > maxRequestBytes) {
+      await reader.cancel();
+      return tooLarge;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+};
+
+const calledTool = (bytes: Uint8Array): unknown => {
+  const message = parsed(new TextDecoder().decode(bytes));
+  return typeof message === "object" &&
+    message !== null &&
+    "method" in message &&
+    message.method === "tools/call" &&
+    "params" in message &&
+    typeof message.params === "object" &&
+    message.params !== null &&
+    "name" in message.params
+    ? message.params.name
+    : undefined;
+};
+
+const payloadTooLarge = () =>
+  Response.json(
+    {
+      jsonrpc: "2.0",
+      error: {
+        code: -32000,
+        message: `Payload Too Large: Request body must not exceed ${String(maxRequestBytes)} bytes`,
+      },
+      id: null,
+    },
+    { status: 413, headers: corsHeaders },
+  );
+
+export const mcpHandler = (config: McpConfig) => {
+  const now = config.now ?? Date.now;
+  const hostnames = [...config.hostnames];
+  const metadataPath =
+    config.resource === null
+      ? null
+      : new URL(metadataUrl(config.resource)).pathname;
+  return async (request: Request): Promise<Response> => {
+    const rejected =
+      hostHeaderValidationResponse(request, hostnames) ??
+      originValidationResponse(request, hostnames);
+    if (rejected !== undefined) {
+      return withoutLongEcho(rejected);
+    }
+    const { pathname } = new URL(request.url);
+    if (config.resource !== null && pathname === metadataPath) {
+      return metadata(request, config, config.resource);
+    }
+    if (pathname !== "/mcp") {
+      return new Response("Not Found", { status: 404, headers: corsHeaders });
+    }
+    const caller = await callerOf(
+      request,
+      config.verify,
+      config.resource,
+      now(),
+    );
+    if (isRefusal(caller)) {
+      return challenge(caller, config.resource);
+    }
+    const body = request.method === "POST" ? await bodyBytes(request) : null;
+    if (body === tooLarge) {
+      return payloadTooLarge();
+    }
+    const refusal =
+      body === null ? null : permissionFor(caller, calledTool(body));
+    if (refusal !== null) {
+      return challenge(refusal, config.resource);
+    }
+    const view =
+      caller.kind === "anonymous"
+        ? seedView
+        : sandboxView(config.sandboxes, {
+            sandbox: caller.sandbox,
+            principal: caller.subject,
+          });
+    const handler = createMcpHandler(() => createServer(view, caller), {
+      allowedHostnames: hostnames,
+      allowedOriginHostnames: hostnames,
+      legacy: "reject",
+      maxRequestBodySize: maxRequestBytes,
+      corsOptions,
+    });
+    return withoutLongEcho(
+      await handler.fetch(
+        body === null ? request : new Request(request, { body }),
+      ),
+    );
+  };
+};
+
+const textOf = (value: string): string => value;
+
+export const configFrom = (env: Env): McpConfig => ({
+  hostnames: listOf(env.SITE_HOSTNAMES),
+  resource: textOf(env.MCP_RESOURCE) === "" ? null : env.MCP_RESOURCE,
+  authorizationServers: listOf(env.AUTHORIZATION_SERVERS),
+  verify: textOf(env.TEST_TOKENS) === "enabled" ? staticTestTokens : null,
+  sandboxes: env.SANDBOX,
+});
+
+export const worker = {
+  fetch(request, env) {
+    return mcpHandler(configFrom(env))(request);
+  },
+} satisfies ExportedHandler<Env>;
