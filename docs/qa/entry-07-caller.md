@@ -105,9 +105,97 @@ The metadata answered `{"resource":"http://localhost:8787/mcp","scopes_supported
 
 Cloudflare's limits page, read again on 26 December 2026: 64 MiB uncompressed, no compressed limit, 1 second to start. The machine had a load average of 11 to 13 on two cores while the runs were taken, so the two medians, both near 490 ms, cannot be told apart; one run over 1 second shows the margin on this machine, not on Cloudflare's. Five runs of the before bundle an hour earlier, at a lower load, gave 166 to 389 ms.
 
+## The review round of #8
+
+Two reviews read #8: one ran the Worker, one read the code with checkers. The coordinator then moved five of their notes out of this round. The commit `fix(mcp-server): close the gaps the review of #8 found in the caller checks` holds the code and tests, and the commit after it holds the documents. Run on 26 December 2026 with the same versions as above; `main` had not moved, so nothing was merged.
+
+### Point by point
+
+| Point                                                             | Change                                                                                                                                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| spec-1                                                            | The token may hold `:`, as `workers-oauth-provider`'s `userId:grantId:secret` does                                                                                              |
+| spec-2                                                            | An anonymous caller's challenge names `desk:read` with the tool's scope                                                                                                         |
+| spec-5                                                            | `invalid_token` names the constant scope `desk:read`                                                                                                                            |
+| claims-1                                                          | The request handed to `agents` carries no `Authorization` header                                                                                                                |
+| paths-1, W-S1                                                     | The test tokens work only when `TEST_TOKENS` is exactly `enabled` and every configured host name is local (`testTokensAllowed`); the five configurations run on local `workerd` |
+| claims-9                                                          | `get_proposal` speaks to both kinds of caller                                                                                                                                   |
+| claims-2                                                          | The two test sandboxes differ by a note, a credit and an erasure; every read tool is called as both callers; the matrix tells a tool error from an answer                       |
+| claims-3, claims-7                                                | One assertion for each check that could be deleted without a red test; then each defence deleted once more, below                                                               |
+| W-S2                                                              | Every test token's sandbox differs from its subject; a test asserts the Durable Object name reached and the principal carried                                                   |
+| W-N1                                                              | Tests of their own for the check inside the server, the gate's body cap and the gate's Origin check                                                                             |
+| W-N4                                                              | Refusals say "It is not available yet." and name no plan entry                                                                                                                  |
+| spec-3, spec-8, claims-4, claims-5, claims-6, claims-8, claims-10 | Documents only: `docs/mcp.md`, `docs/security.md`, `docs/plan.md`                                                                                                               |
+
+### Built, then taken out
+
+Five changes were built and each shown failing once, then taken out with their tests before anything was pushed, on the coordinator's word. Each is written down as a limit with the entry that owns it, in [mcp.md](../mcp.md#what-entry-12-must-supply) and plan section 7. No test that stays depends on them.
+
+| Note             | What was built                                                                         | Owner, and where it is written                                                      |
+| ---------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| W-N3             | An expiry more than a day ahead refused; test tokens expiring an hour after each check | Entry 12, "What entry 12 must supply": the units of `expiresAt`                     |
+| spec-6           | A verifier that throws answered with 503 and no challenge                              | Entry 12, the same list                                                             |
+| spec-7           | `OPTIONS` on the metadata address answered with 204                                    | Entry 12, the same list                                                             |
+| W-N2             | A cut request body answered with 400 instead of an uncaught error                      | Entry 20, "What later entries will trip over"                                       |
+| claims-4, spec-4 | A role refusal without `insufficient_scope` and without a scope                        | The sentence in "Roles and scopes" corrected; the line for entry 12 covers the case |
+
+The test tokens keep their fixed expiries. `Number.isFinite` on the expiry, dropped while the day bound made it redundant, is back. The preflight test went too: it covered the metadata address and `/mcp`, and `/mcp`'s preflight is answered by `agents`, unchanged by this entry.
+
+### Each new test failing once
+
+One fault at a time, `vitest run` on the test files named, then `git checkout` of `mcp-server`.
+
+| Planted fault                                                           | Failing tests                                                                                                                                                        |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The colon refused again                                                 | 1: `may hold the colon that workers-oauth-provider puts in its tokens`                                                                                               |
+| The anonymous challenge names only the tool's scope                     | 3: the 401 challenge test, `is asked of the table…`, `gives an anonymous caller a challenge whose scopes keep everything it could do before`                         |
+| `invalid_token` names no scope                                          | 1: `names the read scope in the challenge for a token that is not valid here`                                                                                        |
+| The forwarded request keeps `Authorization`                             | 1: `carries no Authorization header, for a body and without one`                                                                                                     |
+| The test tokens ignore the host names                                   | 2: `the test tokens work only while every configured host name is a local one`, and on `workerd` the configuration with the local resource and `TEST_TOKENS` enabled |
+| `get_proposal`'s old sentence                                           | 1: `shows each caller its own sandbox through every read tool`                                                                                                       |
+| Orders read from the seed; customers read from one fixed sandbox        | 1 each: `shows each caller its own sandbox through every read tool`                                                                                                  |
+| `get_proposal` answering a proposal instead of refusing                 | `matrix.test.ts`: 5 of 6, every column; also 3 in `auth.test.ts` and `tools.test.ts`                                                                                 |
+| The Durable Object picked by the subject                                | 6, among them `reaches the Durable Object the token's sandbox names, and carries the token's subject as the principal` and the `workerd` tenancy test                |
+| The principal taken from the sandbox                                    | 1: the same test                                                                                                                                                     |
+| The check inside the server lets every read tool through                | 1: `refuses a read tool to a caller whose scopes do not cover it, and lists nothing for it`                                                                          |
+| The gate's body cap removed                                             | 1: `refuses a body over 16 KiB with 413 before it reads the tool's name…`                                                                                            |
+| The gate's Origin check removed                                         | 1: `refuses another site's Origin before any challenge or metadata`                                                                                                  |
+| Refusals name a plan entry again                                        | 5: two in `auth.test.ts`, three columns of the matrix                                                                                                                |
+| The subject cap; scopes not checked to be strings; the token characters | 1 each: `a subject of 201 characters`, `a scope that is not a string`, `refuses a malformed token before the verifier is asked`                                      |
+| `Number.isFinite` on the expiry removed                                 | 1: `is refused when it holds an expiry of Infinity`                                                                                                                  |
+| `typeof subject`; `typeof sandbox` removed                              | 1 each: `a subject that is not a string`, `a sandbox that is not a string`                                                                                           |
+
+### Each defence deleted once more
+
+39 deletions, one at a time, of a check in `caller.ts` or `mcp.ts`. Each ran the `caller`, `auth`, `tools` and `evaluation-boundary` tests first, and all 220 tests of `mcp-server/src` when none of those failed. Nine ran before the five removals, on lines the removals did not change; the other 30 ran on the final code. 32 are noticed. Seven are not:
+
+| Deleted                                 | Why no test fails                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------- |
+| `typeof subject === "string"`           | A list passed the length checks. Now caught: the row `a subject that is not a string` |
+| `typeof sandbox === "string"`           | A list passed the name pattern. Now caught: the row `a sandbox that is not a string`  |
+| `verify === null`                       | Same answer: with no verifier every token is refused as not valid                     |
+| `resource === null`                     | Same answer: the audience check refuses every token                                   |
+| `typeof expiresAt === "number"`         | Same answer: `Number.isFinite` refuses every value that is not a number               |
+| The gate's `pathname !== "/mcp"`        | Defence in depth: `agents` serves only `/mcp` and answers 404 for any other path      |
+| `maxRequestBodySize` handed to `agents` | Defence in depth: the gate reads the body first and refuses over 16 KiB               |
+
+So five checks can still be deleted without a red test, none with a change a caller can see.
+
+### The gates of the round
+
+| Command             | Exit | Result                                                                                                      |
+| ------------------- | ---- | ----------------------------------------------------------------------------------------------------------- |
+| `npm ci`            | 0    | `added 357 packages`                                                                                        |
+| `npm run lint`      | 0    | `All matched files use Prettier code style!`                                                                |
+| `npm run typecheck` | 0    | `Types at worker-configuration.d.ts are up to date.` twice; `tsc -b` clean                                  |
+| `npm test`          | 0    | `Test Files 18 passed (18)`, `Tests 488 passed (488)`; the conformance suite twice, `Baseline check passed` |
+| `npm run build`     | 0    | `dist/index.html  0.41 kB`                                                                                  |
+
+`npm test` then ran three times in a row on the pushed head; the results are in the pull request's "logs" comment.
+
 ## Not verified
 
 - Start-up, CPU and the edge's handling of `Authorization` on Cloudflare: nothing was deployed.
 - A real authorization server: entry 12. The mapping from `workers-oauth-provider`'s `validateToken` is checked against its documentation only.
 - Timing: no test measures that the digest comparison takes the same time for every token.
 - Third-party clients' handling of the 401 and 403 challenges.
+- The limits handed to entries 12 and 20 (the expiry's units, a verifier that throws, the metadata address's preflight, one host for sign-in, a cut request body): written down, not tested here.
