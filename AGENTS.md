@@ -11,7 +11,7 @@ All documents are indexed in [docs/README.md](docs/README.md).
 The repository is a set of npm workspaces, one per part of the architecture in plan section 2. Each is a placeholder until its plan entry builds it.
 
 - `web/`: the front end, built with Vite. Today it is one static page.
-- `mcp-server/`: the MCP server Worker. It serves the six read tools at `/mcp` to anonymous clients; [docs/mcp.md](docs/mcp.md) describes it.
+- `mcp-server/`: the MCP server Worker. It serves the six read tools at `/mcp`, to anonymous callers from the seed and to callers with a verified token from their own sandbox; [docs/mcp.md](docs/mcp.md) describes it.
 - `auth/`: the demo authorization server Worker. Today it answers every request with 404.
 - `agent/`: the agent's core loop and its drivers.
 - `core/`: code shared by the other workspaces, and the seeded world: `core/seed/` holds the builder, its authored input and the name-check lists; `core/src/seed/` holds the types and the two generated data files. [docs/data.md](docs/data.md) describes them.

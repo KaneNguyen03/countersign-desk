@@ -1,0 +1,113 @@
+# Entry 7: who is calling, and what they may do
+
+Plan entry 7 (`docs/plan.md`, section 7): resource-server checks with static test tokens, the audience, `tools/list` filtering, the per-call policy, the role by tool matrix and tenancy. Run on 26 December 2026 with Node 26.13.1, npm 11.20.0 and Wrangler 4.177.0 (workerd 1.20261217.1) on Linux, every Wrangler command with `WRANGLER_SEND_METRICS=false` and `CLOUDFLARE_CF_FETCH_ENABLED=false`. [docs/mcp.md](../mcp.md#who-is-calling) describes the result. The CI run and the full test output are in the pull request's "logs" comment.
+
+No package was added. The token checks use WebCrypto's SHA-256 and the SDK's `getOAuthProtectedResourceMetadataUrl`, `hostHeaderValidationResponse` and `originValidationResponse`.
+
+## Read first
+
+The MCP 2026-07-28 authorization pages (overview, authorization server discovery, security considerations) from the specification's repository; RFC 6750 section 3, RFC 9728 sections 3 and 5.1 and RFC 8707 from the RFC Editor; Cloudflare's `createMcpHandler` page and the `workers-oauth-provider` 1.5.0 README and `docs/resource-servers.md`; the SDK 2.6.0 type definitions of its bearer-auth helpers. All read on 26 December 2026.
+
+## The commit from the closing review of #7
+
+`56a966c`: the `-32602` sentence names `params._meta` and its two keys, `data.envelope` is kept, and the clause after every sentence reads "The details are withheld because they are long." Its test, `an empty "_meta" gets -32602 that names params._meta and its two keys, and keeps data.envelope`, run first on the code of `d87d762`: `AssertionError: expected 'The params do not match the method's…' to match …`, 1 failed. With the fix, 25 of 25 in `tools.test.ts`.
+
+## The gates, green
+
+| Command             | Exit | Result                                                                                                      |
+| ------------------- | ---- | ----------------------------------------------------------------------------------------------------------- |
+| `npm ci`            | 0    | `added 357 packages`, `found 0 vulnerabilities`                                                             |
+| `npm run lint`      | 0    | Both ESLint passes clean; `All matched files use Prettier code style!`                                      |
+| `npm run typecheck` | 0    | `Types at worker-configuration.d.ts are up to date.` twice; `tsc -b` clean                                  |
+| `npm test`          | 0    | `Test Files 18 passed (18)`, `Tests 467 passed (467)`; the conformance suite twice, `Baseline check passed` |
+| `npm run build`     | 0    | `dist/index.html  0.41 kB`                                                                                  |
+
+New tests: `mcp-server/src/caller.test.ts` (28, the header, the token checks, what a verifier returns, the static tokens, the permission), `auth.test.ts` (20, over the real handler in plain Node: refusals, metadata, `tools/list`, tenancy, what a request cannot set, the clock), `matrix.test.ts` (6, over HTTP on local `workerd`), and in `worker.test.ts` the signed-in conformance run, real Durable Object tenancy and the production configuration. The helpers the old and new tests share moved to `mcp-server/src/exchange.fixture.ts`. Changed tests: the views that `tools.test.ts` injected now reach the tools through a fake sandbox namespace and a test token, since an anonymous caller always reads the seed; the anonymous no-Durable-Object test now counts every use of the namespace; the placeholder test in `sandbox.test.ts` expects 403 on every path, because the Host is now checked before the path.
+
+## The conformance suite, as both callers
+
+`conformance server --requirements 2026-07-28 --expected-failures mcp-server/conformance-baseline.yml`, once against the local Worker, once through a proxy in the test that adds `Authorization: Bearer cd-test-agent-7c1f` to every request. Both: `Total: 99 passed, 70 failed`, `Baseline check passed: all failures are expected.` The baseline did not change.
+
+## Each new test failing once
+
+One fault at a time on the committed files, `vitest run` on the test files named, then `git checkout` of `mcp-server` and `core`. The script lived outside the repository; `git status` was clean after each run.
+
+| Planted fault                                             | Failing tests                                                                                                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Another scheme taken as anonymous                         | 3: `another scheme`, `a tab after the scheme`, `never reaches a Durable Object for a refused request`                                             |
+| Two `Authorization` headers not told apart                | 2: the comma case in `caller.test.ts`, the 400 test in `auth.test.ts`                                                                             |
+| The scheme matched in one letter case only                | 1: `is accepted with the scheme in any letter case and more than one space…`                                                                      |
+| The audience not checked                                  | 3: `a token for another audience`, `gives the same answer…`, the refused-request test                                                             |
+| The expiry not checked                                    | 6, the clock tests among them                                                                                                                     |
+| An expired token given its own message                    | 2: `gives the same answer for an unknown, an expired and another audience's token…`, the expiry test                                              |
+| A verifier allowed to return the anonymous role           | 1: `is refused when it holds the anonymous role`                                                                                                  |
+| Any string taken as a sandbox                             | 1: `is refused when it holds a sandbox that is not a plain name`                                                                                  |
+| A token in the address ignored                            | 1: `refuses a token in the query, alone or with a header`                                                                                         |
+| A token taken as anonymous when no verifier is configured | 1: `refuses every token when no verifier or no resource is configured`                                                                            |
+| The role not asked                                        | 6, the matrix's `anonymous` among them                                                                                                            |
+| The scope not asked                                       | 5, the matrix's `agent, read scope only` and `tools/list` among them                                                                              |
+| An anonymous caller given 403 instead of 401              | 6                                                                                                                                                 |
+| The gate does not ask the table before the arguments      | 7                                                                                                                                                 |
+| A refused token served as anonymous                       | 5                                                                                                                                                 |
+| A header that names the sandbox                           | 1: `reads the sandbox the verified token names, whatever an argument, _meta, a header or the address names`                                       |
+| A signed-in caller reading the seed                       | 4, the real Durable Object test in `worker.test.ts` among them                                                                                    |
+| An anonymous caller reaching a Durable Object             | 3                                                                                                                                                 |
+| `ctx.props` trusted as the caller                         | 1: `ctx.props and ctx.auth set by nobody change nothing…`                                                                                         |
+| `authorization_servers` listed when empty                 | 1                                                                                                                                                 |
+| Challenges that do not name the metadata                  | 3                                                                                                                                                 |
+| `tools/list` showing every tool to everyone               | 1: `shows exactly the tools the caller may call, and is private to the caller`                                                                    |
+| The committed configuration enabling the test tokens      | 1: `the committed configuration enables no test token…`. The production test still passed: the audience refuses them.                             |
+| Any value of `TEST_TOKENS` enabling them                  | 1: `the test tokens work only where TEST_TOKENS is exactly enabled`                                                                               |
+| Tools of entries 8 and 9 not refused by name              | 3: the matrix's agent, supervisor and admin                                                                                                       |
+| Tool names matched in any letter case                     | 5: every column of the matrix                                                                                                                     |
+| A token accepted at its expiry                            | 1: `is refused from the expiry on…`                                                                                                               |
+| The expiry checked again after the call                   | 1: `lets the call finish as the caller it started as, and refuses the next one`                                                                   |
+| `tools/list` public to shared caches                      | 1                                                                                                                                                 |
+| A signed-in caller refused `server/discover`              | 1: the signed-in conformance run, `Unexpected failures (not in baseline)`                                                                         |
+| Every signed-in caller sharing one sandbox                | 3                                                                                                                                                 |
+| The caller kept in module state across one `await`        | first 0: no test failed. The tests were then given one whose first request sends its body slowly while a second caller comes in; with it, 1 fails |
+| The first signed-in caller's view cached for everyone     | 4                                                                                                                                                 |
+| The committed configuration accepting the harness host    | 1: `refuses every host, on every path, while its configuration names none`                                                                        |
+
+No fault was planted for the 4,096-character cap on a token, because a longer token is refused with the same answer without it; the cap only spares the digest of a long header. The constant-time comparison has no planted fault either: an early exit gives the same answers, and no test measures time.
+
+## What an attacker will try, over HTTP
+
+Against `wrangler dev` on the local machine with `--var SITE_HOSTNAMES:localhost,127.0.0.1 --var MCP_RESOURCE:http://localhost:8787/mcp --var TEST_TOKENS:enabled`, with `curl`, stopped by its process id afterwards.
+
+| Attempt                                                                        | Answer                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two `Authorization` headers                                                    | 400, `error="invalid_request"`, "Send one Authorization header with one bearer token."                                                                                                                                          |
+| A token in the query                                                           | 400, `error="invalid_request"`, "Send the access token only in the Authorization header, never in the address."                                                                                                                 |
+| A token in the body (`params.access_token`) and in `_meta`, asking for a write | 401 with `scope="desk:write"` and no error code: the caller stayed anonymous                                                                                                                                                    |
+| `bearer`, `BEARER` and `Bearer` followed by five spaces                        | 200, signed in: RFC 7235 makes the scheme case-insensitive and RFC 6750 allows one or more spaces                                                                                                                               |
+| A token of 20,000 characters                                                   | 401 `invalid_token`; no run of the token in the body or the headers                                                                                                                                                             |
+| A token with a control character (0x01)                                        | 401 `invalid_token`                                                                                                                                                                                                             |
+| A token for another audience; an expired one                                   | 401 `invalid_token`, the same description for both                                                                                                                                                                              |
+| `Basic` credentials                                                            | 401, challenge with no error code                                                                                                                                                                                               |
+| A clock across the expiry during a call                                        | Not reachable over HTTP; `auth.test.ts` moves the clock past the expiry inside the tool: the call finishes, the next request gets 401                                                                                           |
+| A role and a sandbox in the arguments                                          | 200 with a tool error, "get_ticket takes only these fields: ticket_id"                                                                                                                                                          |
+| A role and a sandbox in `_meta`, in headers and in the query                   | 200, the caller's own sandbox                                                                                                                                                                                                   |
+| `Get_Ticket`                                                                   | 200, `-32602`, "Unknown tool. Your tools are: …"                                                                                                                                                                                |
+| `ctx.props` set by nobody                                                      | Not reachable over HTTP; `auth.test.ts` sets `props` and `auth` on the context handed to the Worker: the caller stays anonymous                                                                                                 |
+| Two callers at once                                                            | The agent got T-1007 from its sandbox while the no-scope caller's `tools/list` was empty; the tests add three at once and the slow-body case                                                                                    |
+| A refused call that still reached a Durable Object                             | The only object file under `.wrangler/state` was the agent's, made by its accepted reads; the refusals for the expired, other-audience, read-only, no-scope and admin tokens made none, and naming `test-other-agent` made none |
+| An answer kept by a cache for another caller                                   | `tools/list` answers `cacheScope: "private"`, `ttlMs: 0`; the POST answers carry no `Cache-Control` and so no freshness a shared cache may use                                                                                  |
+
+The metadata answered `{"resource":"http://localhost:8787/mcp","scopes_supported":["desk:read"],"bearer_methods_supported":["header"],"resource_name":"Countersign Desk"}`, and the CORS headers now allow `POST, OPTIONS` and expose `WWW-Authenticate`.
+
+## Size and start-up
+
+| Measure                                                              | Before (`56a966c`)                          | After                                         |
+| -------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------- |
+| `wrangler deploy --dry-run`, Total Upload                            | 1,571.92 KiB, gzip 271.14                   | 1,584.93 KiB, gzip 275.09                     |
+| `wrangler check startup`, 6 runs taken in turn with the other bundle | 645.6, 584.3, 419.7, 549.5, 372.9, 391.1 ms | 590.2, 1,057.8, 400.8, 647.6, 149.9, 373.2 ms |
+
+Cloudflare's limits page, read again on 26 December 2026: 64 MiB uncompressed, no compressed limit, 1 second to start. The machine had a load average of 11 to 13 on two cores while the runs were taken, so the two medians, both near 490 ms, cannot be told apart; one run over 1 second shows the margin on this machine, not on Cloudflare's. Five runs of the before bundle an hour earlier, at a lower load, gave 166 to 389 ms.
+
+## Not verified
+
+- Start-up, CPU and the edge's handling of `Authorization` on Cloudflare: nothing was deployed.
+- A real authorization server: entry 12. The mapping from `workers-oauth-provider`'s `validateToken` is checked against its documentation only.
+- Timing: no test measures that the digest comparison takes the same time for every token.
+- Third-party clients' handling of the 401 and 403 challenges.
