@@ -3,10 +3,11 @@
   "name": "countersign-desk-mcp-server",
   "main": "./src/index.ts",
   "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
   "send_metrics": false,
   "durable_objects": {
     "bindings": [{ "name": "SANDBOX", "class_name": "Sandbox" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sandbox"] }],
-  "vars": { "SANDBOX_LIFETIME_SECONDS": 86400 },
+  "vars": { "SANDBOX_LIFETIME_SECONDS": 86400, "SITE_HOSTNAMES": "" },
 }

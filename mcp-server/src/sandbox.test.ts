@@ -131,12 +131,16 @@ const changeEverything = async (name: string) => {
   await stub.closeTicket("T-1044");
 };
 
-describe("the mcp-server placeholder Worker", () => {
-  it("answers every request with 404 until the Worker is built", async () => {
-    const response = await worker.fetch("http://example.com/mcp");
+describe("the mcp-server Worker", () => {
+  it("serves only /mcp, and refuses every host while its configuration names none", async () => {
+    expect((await worker.fetch("http://example.com/")).status).toBe(404);
+    const response = await worker.fetch("http://example.com/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
 
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ error: "not built yet" });
+    expect(response.status).toBe(403);
   });
 });
 

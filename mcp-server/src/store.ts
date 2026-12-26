@@ -329,6 +329,34 @@ export const mergeOrder = (order: Order, overlay: Overlay): OrderView => {
   };
 };
 
+export interface ReadView {
+  tickets(): Promise<readonly TicketView[]>;
+  ticket(id: string): Promise<TicketView | null>;
+  customer(id: string): Promise<CustomerView | null>;
+  orders(): Promise<readonly OrderView[]>;
+}
+
+export const viewOf = (overlay: Overlay): ReadView => {
+  const redact = redactorFor(overlay);
+  return {
+    tickets: async () =>
+      world.tickets.map((ticket) => mergeTicket(ticket, overlay, redact)),
+    ticket: async (id) => {
+      const ticket = seedTicket(id);
+      return ticket === undefined ? null : mergeTicket(ticket, overlay, redact);
+    },
+    customer: async (id) => {
+      const customer = seedCustomer(id);
+      return customer === undefined
+        ? null
+        : mergeCustomer(customer, overlay, redact);
+    },
+    orders: async () => world.orders.map((order) => mergeOrder(order, overlay)),
+  };
+};
+
+export const seedView: ReadView = deepFrozen(viewOf(emptyOverlay));
+
 export const creditedUnits = (order: OrderView) => {
   const units = new Map<string, number>();
   for (const credit of order.credits) {
