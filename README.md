@@ -4,7 +4,7 @@ A helpdesk ticket-triage agent for a fictional online tea shop. It will work thr
 
 ## Status
 
-Early. This repository holds the scaffold (six npm workspaces, strict TypeScript, linting with a no-comments rule, formatting, tests and CI) and the seeded world of the fictional shop, described in [docs/data.md](docs/data.md). The MCP server serves six read tools, to anonymous callers and to callers with a verified token, and checks the role by tool table on every call; [docs/mcp.md](docs/mcp.md) describes it. There is no agent, no write tool, no authorization server and no deployment yet. The build plan is [docs/plan.md](docs/plan.md); its section 7 lists the entries in order.
+Early. This repository holds the scaffold (six npm workspaces, strict TypeScript, linting with a no-comments rule, formatting, tests and CI) and the seeded world of the fictional shop, described in [docs/data.md](docs/data.md). The MCP server serves six read tools, to anonymous callers and to callers with a verified token, and two write tools to signed-in callers in their own sandbox; it checks the role by tool table on every call, records every signed-in call in the sandbox's audit log, and counts every request against daily caps; [docs/mcp.md](docs/mcp.md) describes it. There is no agent, no authorization server and no deployment yet. The build plan is [docs/plan.md](docs/plan.md); its section 7 lists the entries in order.
 
 ## Run the checks
 

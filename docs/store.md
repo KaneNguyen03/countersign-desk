@@ -11,7 +11,7 @@ A read merges the overlay's rows over the seed (`mcp-server/src/store.ts`). A sa
 
 ## Schema
 
-The schema is created on the first change, inside the same transaction as that change, so opening and reading a sandbox writes nothing. `overlay_meta` keeps `schema_version` and `first_change_at`.
+The schema is created on the first change, inside the same transaction as that change. Since entry 8 every signed-in tool call writes its audit row, so the schema comes with a sandbox's first call of any kind, a read included; only entry 4's plain reads, which the Worker no longer calls, write nothing. `overlay_meta` keeps `schema_version` and `first_change_at`.
 
 | Migration | Tables                                                | Why here                                                                                                             |
 | --------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -59,7 +59,7 @@ What erasure cannot reach:
 - **Orders**, which keep the customer ID and amounts; the shop keeps them for its accounts.
 - **The seed, the recordings and the evaluation labels.** Erasure is a change in one sandbox. The bundled seed, the recorded runs (entry 21), the evaluation labels and this repository's history keep the name; other sandboxes still show it.
 - **Text already sent to Workers AI** in a live run before the erasure.
-- **Tables of later entries** until they apply `redactorFor`: proposals, the outbox and the audit log (entries 8 and 9).
+- **Tables of later entries** until they apply `redactorFor`: proposals and the outbox (entry 9). The audit log holds no free text, so it has nothing to redact.
 - **A reset or the 24-hour deletion** removes the erasure with everything else, so in that sandbox the customer comes back from the seed. KB-09 says erasure cannot be undone; in this demo it lasts as long as the sandbox.
 - **Who `[erased]` was.** The seed is public, so `[erased]` in a ticket such as `T-1058` shows that someone named there was erased, and the seed says who.
 
@@ -73,21 +73,22 @@ Cloudflare's Durable Objects pricing page, read on 25 December 2026, gives Worke
 
 **Measured** with `cursor.rowsWritten`, the figure Cloudflare bills, summed over every query the object runs (`usage()` in a sandbox, `rowsWrittenByQuota` in the `quota` object), on the local runtime Wrangler 4.177.0 brings. Entry 8's figures come from `mcp-server/src/writes.test.ts`, which pins them:
 
-| Operation                                                                                                           | Rows written                                                      |
-| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Open a sandbox and read everything through entry 4's plain methods                                                  | 0 (and 13 rows read: `sqlite_master`, looked at before each read) |
-| The first change (schema 3, metadata and the change), and since entry 8 the first call of any kind, a read included | 20, plus the alarm, billed as 1                                   |
-| A later call that only reads, or that is refused: its audit row                                                     | 1                                                                 |
-| A new note, or a change of ticket fields, with its audit row                                                        | 2                                                                 |
-| The same note again, or fields set to what they are: the audit row only                                             | 1                                                                 |
-| A later close, charge day or erasure through entry 4's methods                                                      | 1 each                                                            |
-| A credit with one item                                                                                              | 2                                                                 |
-| Reset of a sandbox holding 10 rows                                                                                  | 10 by the deletes; `deleteAll()` reports no count of its own      |
-| The `quota` object: a demo visitor's 12 requests (9 tool calls) on a day already begun                              | 2: the visitor's counter and the sandbox's line                   |
-| The `quota` object: one counter's write, new or not                                                                 | 1                                                                 |
-| The `quota` object: both conformance runs, 218 requests on a new object                                             | 29, its tables and the day's salt included                        |
+| Operation                                                                                                           | Rows written                                                         |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Open a sandbox and read everything through entry 4's plain methods                                                  | 0 (and 13 rows read: `sqlite_master`, looked at before each read)    |
+| The first change (schema 3, metadata and the change), and since entry 8 the first call of any kind, a read included | 20, plus the alarm, billed as 1                                      |
+| A later call that only reads, or that is refused: its audit row                                                     | 1                                                                    |
+| A new note, or a change of ticket fields, with its audit row                                                        | 2                                                                    |
+| The same note again, or fields set to what they are: the audit row only                                             | 1                                                                    |
+| A later close, charge day or erasure through entry 4's methods                                                      | 1 each                                                               |
+| A credit with one item                                                                                              | 2                                                                    |
+| Reset of a sandbox holding 10 rows                                                                                  | 10 by the deletes; `deleteAll()` reports no count of its own         |
+| The `quota` object: a demo visitor's 12 requests (9 tool calls), early in the object's time in memory               | 11: the day's site row, the visitor's counter and the sandbox's line |
+| The same 12 requests on a busy day, the site counters' blocks already full                                          | 6                                                                    |
+| The `quota` object: one counter's write, new or not                                                                 | 1                                                                    |
+| The `quota` object: a lone request, or a lone tool call, after it came back into memory                             | 1, or 2 (3 with a new sandbox), from the ledger's tests              |
 
-**For a visitor who reads only:** an anonymous visitor reads the bundled seed and reaches no sandbox; since entry 8 each of its requests is one request to the `quota` object, and it writes rows there only when a counter passes its ceiling, about one row per 50 tool calls for the whole site. A visitor with a sandbox who only reads now starts the sandbox with the first read: 21 rows, then 1 per read, and the same again in deletes after 24 hours; each read is one request to the sandbox and one to the `quota` object. At 10 reads a visit, the 100,000 requests a day are 5,000 such visits.
+**For a visitor who reads only** (10 reads): an anonymous visitor reaches no sandbox; each request is one request to the `quota` object, which writes 5 to 10 rows for the visit, the day's site row and the address's counter, fewer on a busy day. A visitor with a sandbox starts it with the first read: 21 rows, 1 per later read, and 12 deletes after 24 hours, 42 in all, plus 6 to 11 rows in the `quota` object and as many deletes the next day. Each read is one request to the sandbox and one to the `quota` object, so the 100,000 requests a day are 5,000 such visits.
 
 **For a visitor who completes the demo path** (plan section 1: set the demo ticket's fields, propose a reply and a credit, approve both, the reply lands in the outbox and the credit runs). Entry 8's parts are measured; entry 9's are still estimates:
 
@@ -101,31 +102,27 @@ Cloudflare's Durable Objects pricing page, read on 25 December 2026, gives Worke
 | 2 approvals recorded and 1 outbox row                                                                          | about 3      | estimate; entries 9 and 10 measure                             |
 | Schema of entry 9's tables                                                                                     | about 6      | estimate: about 2 per table                                    |
 | Deletion after 24 hours of about 21 rows present (2 metadata, 1 change, 2 credit, 9 audit, about 7 of entry 9) | about 21     | one row per row deleted, measured; the count of rows estimated |
-| The `quota` object: the visitor's counter and the sandbox's line, then their deletion the next day             | 4            | measured, 2 and 2                                              |
-| **Total**                                                                                                      | **about 70** |                                                                |
+| The `quota` object: 6 rows on a busy day or 11 early in a lifetime, and their deletion the next day            | 12 to 22     | measured                                                       |
+| **Total**                                                                                                      | **78 to 88** |                                                                |
 
-At the 20,000-row share of plan section 3 that is about 285 completed demos a day, fewer than the cap of 300 sandboxes a day, so the row share binds first; the whole account's 100,000 rows would be about 1,430. The demo also costs about 20 Durable Object requests in the sandbox (its 9 tool calls, the approval page's reads, the alarm) and 12 in the `quota` object, one for each request to `/mcp`, so about 3,100 demos a day before the 100,000 requests run out.
+What the server admits is set by its own `rows` count, not by the rows written: it reserves 32 rows for a sandbox's first call of the day, 2 for each later signed-in call and 2 more for a change, and adds every row the `quota` object writes. For visits of 12 requests, 9 of them tool calls and one a change, at random times of one day (the ledger's test): while the object stays in memory all 285 visits are admitted, and when it leaves memory after 10 idle seconds 244 are, then the `rows` count reaches 20,000 and closes tool calls until 00:00 UTC. Entry 9 adds four changes to a demo and must set `estimatedRows` to a demo's real cost, about 70 rows, or the server admits up to 300 demos, the cap of sandboxes, and passes the share. The whole account's 100,000 rows would be about 1,200 demos. The demo also costs about 20 Durable Object requests in the sandbox (its 9 tool calls, the approval page's reads, the alarm) and 12 in the `quota` object, one for each request to `/mcp`, so about 3,100 demos a day before the 100,000 requests run out.
 
-**A full day at the caps.** The 3,000 tool calls cost the most when 2,000 come without a token from 2,000 addresses and 1,000 come from 300 sandboxes, 700 of them changes:
+**The dearest day** is one of signed-in calls only, from 300 sandboxes, every call after a sandbox's first a change: the `rows` count binds first, before the 3,000 tool calls. With calls 20 seconds apart, from the ledger with the measured sandbox rows:
 
-| Part                                                                                                                                          | Rows written     |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 300 first calls of a sandbox, 21 each                                                                                                         | 6,300            |
-| 700 changes at 2, the audit row and the change                                                                                                | 1,400            |
-| Deletion after 24 hours: 600 metadata rows, 1,000 audit rows, up to 700 changes                                                               | about 2,300      |
-| The `quota` object: counters for requests (30,000 / 500), tool calls (3,000 / 50), calls without a token (2,000 / 50) and rows (20,000 / 500) | 200              |
-| The `quota` object: a counter for each of 2,000 addresses and 300 subjects, plus 1 per 10 of their calls                                      | about 2,600      |
-| The `quota` object: 300 sandbox lines, counts by outcome (30,000 / 100), the salt                                                             | about 600        |
-| The `quota` object's rows deleted the next day                                                                                                | about 3,400      |
-| **Total**                                                                                                                                     | **about 16,800** |
+|                                                    | The object stays in memory | It leaves memory between calls |
+| -------------------------------------------------- | -------------------------- | ------------------------------ |
+| Calls admitted before `rows` refuses               | 2,417                      | 1,883                          |
+| Rows the `quota` object writes                     | 1,932                      | 5,184                          |
+| Rows the sandboxes write, their deletions included | about 15,670               | about 13,530                   |
+| The `quota` object's rows deleted the next day     | 1,932                      | 5,184                          |
 
-That stays under the 20,000-row share. The `rows` cap does not bind before the others at these caps: it reserves 2 rows for each signed-in call, 2 more for a change and 30 for a sandbox's first call of the day, about 12,400 here, plus the object's own rows as it writes them, and refuses only when that sum would pass 20,000, so it binds only if the estimates fall short of what is written. With a few addresses instead of 2,000, the object's part falls from about 6,800 rows, its deletions included, to about 2,800. Requests: at most 30,000 to the `quota` object, one per request to `/mcp` until the request share closes, and after that about one per isolate and refusal period; to the sandboxes, at most 1,000 calls and 300 alarms.
+Either way the rows written stay under the 20,000-row share on the day itself, which is what the share protects. A day of calls without a token costs less: no sandbox rows, and about one row in the `quota` object per request only while the object keeps leaving memory; a request every 11 seconds all day, one per lifetime, costs about 7,860 rows and is refused nothing. Requests: at most 30,000 to the `quota` object, at most 20,000 of them without a valid token, and after a cap about one per isolate and refusal period; to the sandboxes, at most 3,000 calls and 300 alarms.
 
 Not measured: duration, which the local runtime does not report; whether the platform writes rows of its own when an object starts (the local runtime writes a `__miniflare_do_name` table that production does not have); and how many rows `deleteAll()` itself is billed.
 
 ## What entries 6 to 9 will trip over
 
-- **Entry 6** (done; [mcp.md](mcp.md)). The tools read a `ReadView`: `seedView`, the seed merged with no overlay, for anonymous clients, and from entry 7 a sandbox, whose read methods have the same names. Searches run over the merged, redacted view. `Untrusted` fields stay in `structuredContent` under an output schema the SDK checks at run time, and are withheld from `content[].text`. Anonymous reads touch no Durable Object.
+- **Entry 6** (done; [mcp.md](mcp.md)). The tools read a `DeskView` (`ReadView` until entry 8): `seedView`, the seed merged with no overlay, for anonymous clients, and from entry 7 a sandbox, whose methods have the same names. Searches run over the merged, redacted view. `Untrusted` fields stay in `structuredContent` under an output schema the SDK checks at run time, and are withheld from `content[].text`. Anonymous reads touch no sandbox; since entry 8 each request reaches the `quota` object.
 - **Entry 7** (done; [mcp.md](mcp.md#tenancy)). `sandboxView` calls `idFromName` with the sandbox of the verified token and nothing else, and carries the caller's subject as the view's `principal` for entry 8's writes. The store itself still checks nothing about who opens a sandbox: that check is the token's.
 - **Entry 8** (done; [mcp.md](mcp.md#the-audit-log)). Schema 3 is the first real upgrade, tested on a sandbox written by schema 2 with its rows. The quota is a Durable Object of its own, not `usage()`. Audit rows go with a reset, and the `quota` object's rows are measured and counted in the row share.
 - **Entry 9.** Row ids start again at 1 after a reset, so bind each approval to the sandbox's `first_change_at` as well as to the proposal id and hash; since entry 8 the first call of any kind, a read included, sets it. Check a credit's amount against its items: the store checks only the units and what the order has left. Run `redactorFor` over proposals and the outbox.
