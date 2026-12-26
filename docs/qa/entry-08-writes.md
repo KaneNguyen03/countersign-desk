@@ -157,3 +157,11 @@ The documents (points 6 to 11 of the round) were corrected where the review name
 The planted faults of the first round still hold for the code they cover. The new tests were each shown failing on `ed2aeec`, which serves as their planted fault, since `ed2aeec` holds every defect they were written for.
 
 The gates on the new head, the three runs of `npm test` and the CI run are in the "logs" comment.
+
+## Rows read at each start of the `quota` object
+
+A start loaded every principal counter and sandbox line of the day. On a day of 2,000 principals and 300 sandboxes, the first request after a start read 2,606 rows (`cursor.rowsRead`), so about 1,900 starts, one request every 11 seconds for six hours, would read the account's 5 million rows a day. Now a start reads the day's salt and site row and the counts by outcome; a principal's counter is read when that principal asks, a sandbox is looked up by its key, and the count of sandboxes stands in the site row.
+
+The test `reads a small, fixed number of rows on a day of 2,000 principals and 300 sandboxes, and so does its first request` runs a fixture Worker whose `Quota` can start again over the same storage (`mcp-server/src/quota.fixture.ts`, test only). Run against the ledger of `80b11d1`, with only the counting of rows read added: `expected { start: +0, firstRequest: 2606, …(1) } to deeply equal { start: +0, firstRequest: 9, …(1) }`. Now: a start 0 rows, its first request 9, a later request 1.
+
+Rows written change in one place: a new sandbox's count lives in the site row, so a demo on a busy day writes 7 rows in the object instead of 6. The 285 visits of the ledger's test give the same 244 and 285.
