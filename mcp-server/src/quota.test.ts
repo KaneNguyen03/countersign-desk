@@ -167,6 +167,40 @@ describe("the daily caps", () => {
       admitted: true,
     });
     expect(ledger.report(noon).used.sandboxes).toBe(dailyCaps.sandboxes);
+    const restarted = new Ledger(lifetime(store));
+    expect(
+      restarted.admit(ticket(subject("four", "made-up-newer"))),
+    ).toMatchObject({ admitted: false, limit: "sandboxes" });
+    expect(restarted.admit(ticket(subject("five", "made-up-7")))).toEqual({
+      admitted: true,
+    });
+  });
+
+  it("admit an anonymous tool call after the row share is spent, and refuse a signed-in one", () => {
+    const ledger = new Ledger(lifetime(memoryStore().store));
+    ledger.admit(ticket(subject("open", "open-sandbox"), noon, true, 2));
+    ledger.spend(
+      noon,
+      "rows",
+      dailyCaps.rows - 3 - ledger.report(noon).used.rows,
+    );
+    let refusal: string | null = null;
+    for (let index = 0; index < 10 && refusal === null; index += 1) {
+      const answer = ledger.admit(
+        ticket(subject("open", "open-sandbox"), noon, true, 2),
+      );
+      refusal = answer.admitted ? null : answer.limit;
+    }
+    expect(refusal).toBe("rows");
+    expect(ledger.admit(ticket(address("203.0.113.40")))).toEqual({
+      admitted: true,
+    });
+    expect(ledger.admit(ticket(address("203.0.113.41")))).toEqual({
+      admitted: true,
+    });
+    expect(
+      ledger.admit(ticket(subject("open", "open-sandbox"), noon, true, 2)),
+    ).toMatchObject({ admitted: false, limit: "rows" });
   });
 
   it("refuse a call whose rows would pass the row share", () => {
@@ -195,9 +229,12 @@ describe("the daily caps", () => {
     expect(ledger.admit(ticket(subject("later"), midnight))).toEqual({
       admitted: true,
     });
+    expect(ledger.admit(ticket(subject("yesterday"), lastMoment))).toEqual({
+      admitted: true,
+    });
     expect(ledger.report(midnight)).toMatchObject({
       day: "2026-12-27",
-      used: { tool_calls: 1 },
+      used: { tool_calls: 2 },
     });
     expect([...salts.keys()]).toEqual(["2026-12-27"]);
     expect(
@@ -376,14 +413,36 @@ describe("the ledger leaving memory often, as an idle object does", () => {
     expect(report.used.requests).toBe(100);
     expect(report.used.tool_calls).toBe(100);
     expect(report.used.anonymous_tool_calls).toBe(100);
-    expect(report.used.rows).toBeGreaterThanOrEqual(store.rowsWritten());
+    expect(
+      report.used.rows + report.used.anonymous_rows,
+    ).toBeGreaterThanOrEqual(store.rowsWritten());
   });
 
-  const visits = (idleSeconds: number) => {
+  const visits = (
+    idleSeconds: number,
+    count = 285,
+    drip: { readonly everyMs: number; readonly burst: number } | null = null,
+  ) => {
     const { store } = memoryStore();
     const random = seeded(8);
     const dayStart = Date.UTC(2026, 11, 26);
-    const requests = Array.from({ length: 285 }, (_unused, visit) => {
+    const dripping = drip
+      ? Array.from(
+          { length: Math.floor((24 * 60 * 60 * 1000) / drip.everyMs) },
+          (_unused, index) =>
+            Array.from({ length: drip.burst }, () => ({
+              visit: -1,
+              ticket: {
+                at: dayStart + index * drip.everyMs,
+                who: address("203.0.113.200"),
+                toolCall: false,
+                sandboxRows: 0,
+                outcome: "admitted" as const,
+              },
+            })),
+        ).flat()
+      : [];
+    const requests = Array.from({ length: count }, (_unused, visit) => {
       const start =
         dayStart + Math.floor(random() * (24 * 60 * 60 - 20)) * 1000;
       return Array.from({ length: 12 }, (_none, step) => ({
@@ -398,6 +457,7 @@ describe("the ledger leaving memory often, as an idle object does", () => {
       }));
     })
       .flat()
+      .concat(dripping)
       .sort((a, b) => a.ticket.at - b.ticket.at);
     let ledger = new Ledger(lifetime(store));
     let last = Number.NEGATIVE_INFINITY;
@@ -411,19 +471,34 @@ describe("the ledger leaving memory often, as an idle object does", () => {
       }
       last = request.at;
       const answer = ledger.admit(request);
-      if (!answer.admitted) {
+      if (!answer.admitted && visit >= 0) {
         refusedVisits.add(visit);
         limits.add(answer.limit);
       }
     }
     return {
-      admittedVisits: 285 - refusedVisits.size,
+      admittedVisits: count - refusedVisits.size,
       limits: [...limits],
       restarts,
       rowsWritten: store.rowsWritten(),
       report: new Ledger(lifetime(store)).report(last),
     };
   };
+
+  it.each([
+    ["three tools/list every 11 seconds", { everyMs: 11_000, burst: 3 }],
+    ["one tools/list every 11 seconds", { everyMs: 11_000, burst: 1 }],
+    ["three tools/list every 15 seconds", { everyMs: 15_000, burst: 3 }],
+  ])(
+    "admits all 200 signed-in visits beside one address without a token sending %s, with an object that leaves memory after 10 idle seconds",
+    (_label, drip) => {
+      const day = visits(10, 200, drip);
+      expect({ admitted: day.admittedVisits, limits: day.limits }).toEqual({
+        admitted: 200,
+        limits: [],
+      });
+    },
+  );
 
   it("admits all 285 visits of 12 requests at random times while it stays in memory", () => {
     const day = visits(24 * 60 * 60);
@@ -441,7 +516,7 @@ describe("the ledger leaving memory often, as an idle object does", () => {
     expect(day.report.used.rows).toBeGreaterThanOrEqual(day.rowsWritten);
   });
 
-  it("saves the day's counters or a sandbox again when its save failed once", () => {
+  it("saves the day's counters or a sandbox again when its save failed once, and never counts fewer sandboxes than it saved", () => {
     const { store, sites, sandboxes } = memoryStore();
     let failSite = true;
     let failSandbox = false;
@@ -463,9 +538,12 @@ describe("the ledger leaving memory often, as an idle object does", () => {
       },
     };
     const ledger = new Ledger(flaky);
+    const countedAfterRestart = () =>
+      new Ledger(lifetime(store)).report(noon).used.sandboxes;
     expect(() =>
       ledger.admit(ticket(subject("flaky", "first-sandbox"))),
     ).toThrow("storage error");
+    expect(countedAfterRestart()).toBeGreaterThanOrEqual(sandboxes.size);
     expect(ledger.admit(ticket(subject("flaky", "first-sandbox")))).toEqual({
       admitted: true,
     });
@@ -476,6 +554,7 @@ describe("the ledger leaving memory often, as an idle object does", () => {
     expect(() =>
       ledger.admit(ticket(subject("flaky", "second-sandbox"))),
     ).toThrow("storage error");
+    expect(countedAfterRestart()).toBeGreaterThanOrEqual(sandboxes.size);
     expect(ledger.admit(ticket(subject("flaky", "second-sandbox")))).toEqual({
       admitted: true,
     });
@@ -483,7 +562,65 @@ describe("the ledger leaving memory often, as an idle object does", () => {
       "2026-12-26 first-sandbox",
       "2026-12-26 second-sandbox",
     ]);
+    expect(ledger.report(noon).used.sandboxes).toBe(3);
+    expect(countedAfterRestart()).toBe(3);
   });
+});
+
+describe("a save that fails late in a lifetime", () => {
+  it.each(["saveSite", "saveCounter"] as const)(
+    "is tried again after a failed %s, so the stored count never falls below what was admitted",
+    (method) => {
+      const { store, counters } = memoryStore();
+      let failNext = false;
+      const flaky: LedgerStore = {
+        ...store,
+        saveSite: (day, site) => {
+          if (failNext && method === "saveSite") {
+            failNext = false;
+            throw new Error("storage error");
+          }
+          store.saveSite(day, site);
+        },
+        saveCounter: (day, name, value) => {
+          if (
+            failNext &&
+            method === "saveCounter" &&
+            name.startsWith("principal:")
+          ) {
+            failNext = false;
+            throw new Error("storage error");
+          }
+          store.saveCounter(day, name, value);
+        },
+      };
+      const ledger = new Ledger(lifetime(flaky));
+      const who = subject("late-saver", "late-sandbox");
+      let admitted = 0;
+      const call = (index: number) => {
+        try {
+          if (ledger.admit(ticket(who, noon + index)).admitted) {
+            admitted += 1;
+          }
+        } catch {
+          return;
+        }
+      };
+      const stored = () =>
+        method === "saveSite"
+          ? new Ledger(lifetime(store)).report(noon).used.tool_calls
+          : (counters.get("2026-12-26 principal:s:late-saver") ?? 0);
+      for (let index = 0; index < 40; index += 1) {
+        call(index);
+      }
+      failNext = true;
+      for (let index = 40; index < 60; index += 1) {
+        call(index);
+        expect(stored()).toBeGreaterThanOrEqual(admitted);
+      }
+      expect(failNext).toBe(false);
+    },
+  );
 });
 
 describe("the request share of callers without a valid token", () => {

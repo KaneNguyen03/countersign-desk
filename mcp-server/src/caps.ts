@@ -4,6 +4,7 @@ export const dailyCaps = deepFrozen({
   tool_calls: 3000,
   anonymous_tool_calls: 2000,
   anonymous_requests: 20000,
+  anonymous_rows: 12000,
   sandboxes: 300,
   requests: 30000,
   rows: 20000,

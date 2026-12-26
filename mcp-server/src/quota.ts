@@ -178,6 +178,7 @@ const siteBlocks = {
   tool_calls: persistEvery.tool_calls,
   anonymous_tool_calls: persistEvery.anonymous_tool_calls,
   rows: persistEvery.rows,
+  anonymous_rows: persistEvery.rows,
   sandboxes: 1,
 } as const;
 
@@ -201,6 +202,9 @@ const nextCeiling = (counter: Counter, cap: number, block: number) =>
     : counter.persisted;
 
 const outcomeName = (outcome: string) => `outcome:${outcome}`;
+
+const chargedRows = (who: Who) =>
+  who.kind === "address" ? ("anonymous_rows" as const) : ("rows" as const);
 const principalName = (key: string) => `principal:${key}`;
 
 export class Ledger {
@@ -297,8 +301,8 @@ export class Ledger {
     }
   }
 
-  private saveSite(day: Day) {
-    const rows = this.counter(day, "rows");
+  private saveSite(day: Day, charged: "rows" | "anonymous_rows") {
+    const rows = this.counter(day, charged);
     rows.used += this.store.rowsWritten() - this.rowsCounted;
     this.rowsCounted = this.store.rowsWritten();
     const behind = (name: SiteCounter) =>
@@ -379,7 +383,7 @@ export class Ledger {
 
   admit(ticket: Ticket): Admission {
     const admission = this.decide(ticket);
-    this.saveSite(this.dayOf(ticket.at));
+    this.saveSite(this.dayOf(ticket.at), chargedRows(ticket.who));
     return admission;
   }
 
@@ -395,7 +399,8 @@ export class Ledger {
     const untilMidnight = secondsUntilMidnight(ticket.at);
     if (
       anonymous &&
-      !this.room(day, "anonymous_requests", 1, dailyCaps.anonymous_requests)
+      (!this.room(day, "anonymous_requests", 1, dailyCaps.anonymous_requests) ||
+        this.counter(day, "anonymous_rows").used >= dailyCaps.anonymous_rows)
     ) {
       return this.refused(day, "anonymous_requests", untilMidnight);
     }
@@ -439,7 +444,7 @@ export class Ledger {
     const rows =
       Math.max(0, ticket.sandboxRows) +
       (newSandbox ? estimatedRows.firstCallOfSandbox : 0);
-    if (!this.room(day, "rows", rows, dailyCaps.rows)) {
+    if (rows > 0 && !this.room(day, "rows", rows, dailyCaps.rows)) {
       return this.refused(day, "rows", untilMidnight);
     }
     this.reserve(
@@ -469,9 +474,20 @@ export class Ledger {
       this.reserve(day, "rows", rows, dailyCaps.rows, persistEvery.rows);
     }
     if (newSandbox && sandbox !== null) {
+      const count = this.counter(day, "sandboxes");
+      const line = this.counter(day, "rows");
+      count.used += 1;
+      line.used += 1;
+      try {
+        this.saveSite(day, "rows");
+      } catch (error) {
+        count.used -= 1;
+        line.used -= 1;
+        throw error;
+      }
       this.store.saveSandbox(day.day, sandbox);
+      this.rowsCounted += 1;
       day.sandboxes.add(sandbox);
-      this.counter(day, "sandboxes").used += 1;
     }
     this.countOutcome(day, ticket.outcome, true);
     return { admitted: true };
@@ -499,7 +515,7 @@ export class Ledger {
       );
     }
     this.counter(day, target).used += units;
-    this.saveSite(day);
+    this.saveSite(day, "rows");
   }
 
   report(at: number): LedgerReport {
@@ -523,6 +539,7 @@ export class Ledger {
         tool_calls: used("tool_calls"),
         anonymous_tool_calls: used("anonymous_tool_calls"),
         anonymous_requests: used("anonymous_requests"),
+        anonymous_rows: used("anonymous_rows"),
         sandboxes: used("sandboxes"),
         requests: used("requests"),
         rows: used("rows"),

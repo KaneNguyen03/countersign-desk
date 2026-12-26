@@ -539,7 +539,7 @@ describe("the quota object, through its own methods", () => {
     ).toEqual(new Set(["tool_calls"]));
   });
 
-  it("writes no row for a flood past a cap", async () => {
+  it("writes no row of tool calls for a flood past that cap", async () => {
     const at = dayAt(5);
     await quotaOf(own).spend(at, "tool_calls", dailyCaps.tool_calls);
     await quotaOf(own).admit(ticket(at, signedIn("flood")));
@@ -569,6 +569,9 @@ describe("the quota object, through its own methods", () => {
       }
       return (await rowsNow(at)) - before;
     };
+    await quotaOf(own).admit(
+      ticket(dayAt(6), signedIn("day-before", "day-before-sandbox")),
+    );
     const early = dayAt(7);
     await quotaOf(own).admit(ticket(early, signedIn("warm", "warm-sandbox")));
     const first = await demo(early, "first");
