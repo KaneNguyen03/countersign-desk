@@ -647,6 +647,35 @@ describe("errors", () => {
     }
   });
 
+  it('an empty "_meta" gets -32602 that names params._meta and its two keys, and keeps data.envelope', async () => {
+    const exchange = await send({
+      body: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "get_ticket",
+          arguments: { ticket_id: "T-1007" },
+          _meta: {},
+        },
+      },
+      headers: { "mcp-method": "tools/call", "mcp-name": "get_ticket" },
+    });
+    expect(exchange.status).toBe(400);
+    expect(exchange.body.error?.code).toBe(-32602);
+    expect(exchange.body.error?.message).toMatch(
+      /params\._meta must hold io\.modelcontextprotocol\/protocolVersion and io\.modelcontextprotocol\/clientCapabilities.*The details are withheld because they are long\.$/,
+    );
+    expect(exchange.body.error?.data).toEqual({
+      envelope: {
+        missing: [
+          "io.modelcontextprotocol/protocolVersion",
+          "io.modelcontextprotocol/clientCapabilities",
+        ],
+      },
+    });
+  });
+
   it("a long protocol version still gets data.supported", async () => {
     const version = `2027-${"9".repeat(300)}`;
     const unsupported = await send({

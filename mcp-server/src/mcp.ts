@@ -33,13 +33,12 @@ const parsed = (text: string): unknown => {
   }
 };
 
-const withheld =
-  "The details are withheld because they would repeat a long part of the request.";
+const withheld = "The details are withheld because they are long.";
 
 const adviceByCode = new Map<unknown, string>([
   [
     -32602,
-    "The params do not match the method's schema; in tools/call, arguments must be an object.",
+    "The params do not match the method's schema: params._meta must hold io.modelcontextprotocol/protocolVersion and io.modelcontextprotocol/clientCapabilities, and in tools/call arguments must be an object.",
   ],
   [
     -32020,
@@ -54,13 +53,14 @@ const advice = (status: number, code: unknown) =>
     : (adviceByCode.get(code) ??
       `Refused with JSON-RPC error ${String(code)}.`);
 
-const supportedOnly = (code: unknown, data: unknown) =>
-  code === -32022 &&
-  typeof data === "object" &&
-  data !== null &&
-  "supported" in data
-    ? { data: { supported: data.supported } }
-    : {};
+const keptData = (code: unknown, data: unknown) =>
+  typeof data !== "object" || data === null
+    ? {}
+    : code === -32022 && "supported" in data
+      ? { data: { supported: data.supported } }
+      : code === -32602 && "envelope" in data
+        ? { data: { envelope: data.envelope } }
+        : {};
 
 const withoutLongEcho = async (response: Response) => {
   if (!response.headers.get("content-type")?.startsWith("application/json")) {
@@ -74,7 +74,7 @@ const withoutLongEcho = async (response: Response) => {
         error: {
           code: body.error.code,
           message: `${advice(response.status, body.error.code)} ${withheld}`,
-          ...supportedOnly(body.error.code, body.error.data),
+          ...keptData(body.error.code, body.error.data),
         },
       })
     : text;
