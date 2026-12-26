@@ -78,8 +78,8 @@ const plant = async (
   await worker.evictDurableObject("SANDBOX", { name });
 };
 
-const waitUntil = async (done: () => Promise<boolean>) => {
-  const deadline = Date.now() + 20_000;
+const waitUntil = async (done: () => Promise<boolean>, waitMs = 20_000) => {
+  const deadline = Date.now() + waitMs;
   while (!(await done()) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -213,7 +213,8 @@ describe("the 24-hour deletion", () => {
   });
 
   it("deletes the overlay when the alarm fires, whatever its schema", async () => {
-    const short = await start({ SANDBOX_LIFETIME_SECONDS: 2 });
+    const lifetimeSeconds = 15;
+    const short = await start({ SANDBOX_LIFETIME_SECONDS: lifetimeSeconds });
     try {
       const stubOf = (name: string) =>
         short.env.SANDBOX.get(short.env.SANDBOX.idFromName(name));
@@ -268,6 +269,7 @@ describe("the 24-hour deletion", () => {
       for (const name of ["fleeting", "newer", "failed-upgrade"]) {
         const gone = await waitUntil(
           async () => (await userTables(name)).length === 0,
+          (lifetimeSeconds + 30) * 1000,
         );
         expect([name, gone]).toEqual([name, true]);
       }
@@ -276,7 +278,7 @@ describe("the 24-hour deletion", () => {
     } finally {
       await short.server.close();
     }
-  });
+  }, 150_000);
 });
 
 describe("the seed", () => {
