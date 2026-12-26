@@ -165,3 +165,39 @@ A start loaded every principal counter and sandbox line of the day. On a day of 
 The test `reads a small, fixed number of rows on a day of 2,000 principals and 300 sandboxes, and so does its first request` runs a fixture Worker whose `Quota` can start again over the same storage (`mcp-server/src/quota.fixture.ts`, test only). Run against the ledger of `80b11d1`, with only the counting of rows read added: `expected { start: +0, firstRequest: 2606, …(1) } to deeply equal { start: +0, firstRequest: 9, …(1) }`. Now: a start 0 rows, its first request 9, a later request 1.
 
 Rows written change in one place: a new sandbox's count lives in the site row, so a demo on a busy day writes 7 rows in the object instead of 6. The 285 visits of the ledger's test give the same 244 and 285.
+
+## The closing reading of #9
+
+Two readers, each with a checker, read `b8fb2d0`. Each point was reproduced first: the new tests were run against the ledger of `b8fb2d0`, and the rules without a test were switched off one at a time.
+
+**counters-1, a drip without a token.** The `quota` object's rows for a request without a valid token now count in `anonymous_rows`, 12,000 a day, instead of in `rows`, and such a request is refused as `anonymous_requests` once it is full (plan section 3, the planner's figure). Signed-in visits of 12 requests at random times, one address without a token beside them, a new ledger after 10 idle seconds:
+
+| Beside the visits     | 200 visits, on `b8fb2d0` | 200 visits, now | 48 visits, on `b8fb2d0` | 48 visits, now |
+| --------------------- | ------------------------ | --------------- | ----------------------- | -------------- |
+| 3 `tools/list` / 11 s | 108 refused, `rows`      | 0 refused       | 17 refused              | 0 refused      |
+| 1 `tools/list` / 11 s | 31 refused               | 0 refused       | 0 refused               | 0 refused      |
+| 3 `tools/list` / 15 s | 93 refused               | 0 refused       | 8 refused               | 0 refused      |
+
+The 200-visit rows are the test `admits all 200 signed-in visits beside one address without a token sending %s, with an object that leaves memory after 10 idle seconds`; on `b8fb2d0` it fails with `expected { admitted: 92, limits: [ 'rows' ] } to deeply equal { admitted: 200, limits: [] }`. The 48-visit rows come from a probe that was not kept. Now a drip of 3 every 11 seconds fills `anonymous_rows` after 9.2 to 9.5 hours, and requests without a token are refused from then until 00:00 UTC; 1 every 11 seconds fills nothing.
+
+**counters-2, an anonymous read after the row share.** The row share is asked only for a call that reserves rows. On `b8fb2d0` the test `admit an anonymous tool call after the row share is spent, and refuse a signed-in one` fails: `expected { admitted: false, limit: 'rows', retryAfterSeconds: 43200 } to deeply equal { admitted: true }`.
+
+**counters-3, record-1 and record-2, rules no test held.** The code of `b8fb2d0` was right; the tests were missing. Each rule switched off on the new head:
+
+| Rule switched off                                            | Test that fails                                                                                                                                           |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The site ceilings moved before `saveSite`                    | `is tried again after a failed saveSite, so the stored count never falls below what was admitted`: `expected 40 to be greater than or equal to 41`        |
+| A principal's ceiling moved before `saveCounter`             | `is tried again after a failed saveCounter, …`: `expected 46 to be greater than or equal to 47`                                                           |
+| The count of sandboxes not read back at a start              | `open at most 300 sandboxes a day, and keep the ones already open`: `expected { admitted: true } to match object { admitted: false, limit: 'sandboxes' }` |
+| `sandboxes` taken out of the site row                        | the same test, and the failed-save test: `expected 0 to be greater than or equal to 1`                                                                    |
+| A ticket stamped yesterday opens yesterday (`<=` made `===`) | `count a call on the day it was admitted, …`: `expected { day: '2026-12-27', …(8) } to match object { day: '2026-12-27', …(1) }`                          |
+
+The first form of the late-save test checked the stored count only after the last call, and stayed green with both ceiling faults: a later save rewrote the row. It now checks after every call that follows the failure.
+
+**counters-4, the order of a sandbox's count and its line.** The count is saved in the site row before the sandbox's line, so a failure between them counts one too many and never one too few. With the old order planted, `saves the day's counters or a sandbox again when its save failed once, and never counts fewer sandboxes than it saved` fails: `expected 0 to be greater than or equal to 1`. A first form of the fix wrote the site row twice in one lifetime, and the second write grew the ceiling by half of what that lifetime had counted: the dearest day with an object leaving memory between calls admitted 1,033 calls instead of 1,883. The sandbox's line is now counted before the first write, so the second is not needed; with that count taken out again, `admits 244 of the 285 visits …` fails with 253.
+
+The demo's figure in `writes.test.ts` depended on the days the test file had used before: 11 in the file, 12 alone. The test now opens a day of its own before its day, and gives 11 both ways.
+
+**record-3, the dearest day again.** 300 sandboxes, 3,000 calls tried 20 seconds apart, every later call a change, with a probe that was not kept: in memory 2,362 calls admitted, 2,152 rows in the object and 15,448 sandbox rows with their deletions; leaving memory between calls 1,883, 5,184 and 13,532, as on `b8fb2d0`. 602 and 601 of the object's rows remain for the next day to delete.
+
+**record-4 to record-7 and counters-5** are words: security.md's flood sentence, the test's title `writes no row of tool calls for a flood past that cap`, the four summaries of the audit log, a `tools/call` without an `id` under **No row**, the 15-second lifetime, and the bound of a ticket stamped yesterday.
