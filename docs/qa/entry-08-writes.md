@@ -101,12 +101,12 @@ Pinned in `writes.test.ts`: a sandbox's first call of any kind 20 rows plus the 
 
 ## Size and start-up
 
-| Measure                                         | Before (`aca23ba`)               | After                            |
-| ----------------------------------------------- | -------------------------------- | -------------------------------- |
-| `wrangler deploy --dry-run`, Total Upload       | 1,598.68 KiB, gzip 275.90        | 1,624.69 KiB, gzip 284.39        |
-| `wrangler check startup`, 10 runs taken in turn | 147.0 to 290.5 ms, median 198 ms | 172.2 to 373.9 ms, median 266 ms |
+| Measure                                         | Before (`aca23ba`)        | After                     |
+| ----------------------------------------------- | ------------------------- | ------------------------- |
+| `wrangler deploy --dry-run`, Total Upload       | 1,598.68 KiB, gzip 275.90 | 1,624.69 KiB, gzip 284.39 |
+| `wrangler check startup`, 10 runs taken in turn | 147.0 to 290.5 ms         | 172.2 to 373.9 ms         |
 
-The load average was 8 to 12 on two cores. One probe without `node:crypto` gave 243 to 720 ms, too noisy to tell.
+The load average was 8 to 12 on two cores. The difference cannot be told from noise; the second reviewer's alternating runs went the other way. The one new cost in the CPU profiles is `node:crypto`, 5 to 10 ms of each start.
 
 ## Departures from the brief and the plan
 
@@ -140,6 +140,17 @@ Three readers, each with a checker, read `ed2aeec`. Each finding below was repro
 | audit-1, claims-3: `list_orders` logged as `ok`    | `['list_orders','KC-10482','ok','done']` for another customer's order                                                                                   | Decided in the audited read: `refused`, `order_not_found`, for another customer's order and for one that does not exist; the tool keeps its sentences                                                                                                                                  |
 | audit-2, audit-3: `tracestate` stored              | The row held "note=Ivy Qureshi …"                                                                                                                       | Not stored; migration 3 has no such column                                                                                                                                                                                                                                             |
 | claims-8: `destructiveHint` on `set_ticket_fields` | `false`                                                                                                                                                 | `true`, as the planner decided                                                                                                                                                                                                                                                         |
+
+Points 12 to 16 came from the reviewer who ran the Worker:
+
+| Point                           | On the head before                                                                                                     | Fix                                                                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S1: the test of 300 sandboxes   | 45, 63 (timed out) and 44 seconds against 60                                                                           | It opens them in three concurrent rounds, reads the count from the object, and has a limit of 120 seconds                                                    |
+| S2: a remembered `rows` refusal | An anonymous read after the row share: 503, the object never asked                                                     | The remembered refusal holds only for a call that reserves sandbox rows: the read reaches the object and gets 200; a signed-in read is still refused locally |
+| N3: a failed write              | "The server could not read the shop's records for this call…"                                                          | `writeFailureMessage`, for both write tools                                                                                                                  |
+| N6: the alarm test              | Failed once in each of two reviews: a 2-second lifetime passed before the test asserted that a newer schema is refused | A lifetime of 15 seconds and a wait of 45; with the alarm switched off it fails after its wait (`['fleeting', false]`), in a commit of its own               |
+
+N1 and S3 are quota-7 and audit-2 above. N2 and N4 are lines for entries 9 and 20 in [mcp.md](../mcp.md#what-later-entries-will-trip-over); N5 corrected the start-up figure.
 
 The documents (points 6 to 11 of the round) were corrected where the review names them, with the arithmetic redone once after the counters changed. A test on the local runtime shows that a signed-in call the SDK refuses as malformed, a wrong `Mcp-Name` (400) or a wrong content type (415), leaves no row.
 
