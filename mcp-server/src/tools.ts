@@ -307,13 +307,16 @@ const fieldChoice = <Values extends readonly [string, ...string[]]>(
 const fieldsShape = z.object({ priority, team });
 
 const guarded =
-  <Args>(work: (args: Args) => Promise<CallToolResult>) =>
+  <Args>(
+    work: (args: Args) => Promise<CallToolResult>,
+    failure: string = failureMessage,
+  ) =>
   async (args: Args): Promise<CallToolResult> => {
     try {
       return await work(args);
     } catch (error) {
       console.error(error);
-      return refusal(failureMessage);
+      return refusal(failure);
     }
   };
 
@@ -758,7 +761,7 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
         note: { id: note.id, at: note.at, body: marked(note.body) },
         created,
       });
-    }),
+    }, writeFailureMessage),
   );
 
   registered.set_ticket_fields = server.registerTool(
@@ -806,7 +809,7 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
         );
       }
       return answer({ ticket_id: args.ticket_id, ...set.done });
-    }),
+    }, writeFailureMessage),
   );
 
   for (const [name, tool] of Object.entries(registered)) {

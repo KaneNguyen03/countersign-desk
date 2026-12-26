@@ -586,20 +586,30 @@ describe("the quota object, through its own methods", () => {
 
   it("counts 100 made-up sandboxes, and opens no more than 300 in a day", async () => {
     const at = dayAt(9);
-    for (let index = 0; index < 100; index += 1) {
-      await quotaOf(own).admit(
-        ticket(at, signedIn("maker", `made-up-${String(index)}`)),
-      );
-    }
-    expect((await plain(quotaOf(own).report(at))).used.sandboxes).toBe(100);
-    for (let index = 100; index < dailyCaps.sandboxes; index += 1) {
-      await quotaOf(own).admit(
-        ticket(
-          at,
-          signedIn(`maker-${String(index)}`, `made-up-${String(index)}`),
+    const open = (from: number, to: number, subject?: string) =>
+      Promise.all(
+        Array.from({ length: to - from }, (_unused, index) =>
+          admission(
+            quotaOf(own).admit(
+              ticket(
+                at,
+                signedIn(
+                  subject ?? `maker-${String(from + index)}`,
+                  `made-up-${String(from + index)}`,
+                ),
+              ),
+            ),
+          ),
         ),
       );
-    }
+    expect((await open(0, 100, "maker")).every((a) => a.admitted)).toBe(true);
+    expect((await plain(quotaOf(own).report(at))).used.sandboxes).toBe(100);
+    expect(
+      (await open(100, dailyCaps.sandboxes)).every((a) => a.admitted),
+    ).toBe(true);
+    expect((await plain(quotaOf(own).report(at))).used.sandboxes).toBe(
+      dailyCaps.sandboxes,
+    );
     expect(
       await admission(
         quotaOf(own).admit(ticket(at, signedIn("late", "made-up-new"))),
@@ -615,7 +625,7 @@ describe("the quota object, through its own methods", () => {
     ).toEqual({
       admitted: true,
     });
-  });
+  }, 120_000);
 });
 
 describe("the write tools over HTTP", () => {

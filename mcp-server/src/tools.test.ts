@@ -28,6 +28,7 @@ import {
 } from "./store.ts";
 import {
   failureMessage,
+  writeFailureMessage,
   readToolNames,
   searchKbMaxLimit,
   searchTicketsMaxLimit,
@@ -632,6 +633,28 @@ describe("errors", () => {
       code: -32022,
       data: { supported: [protocolVersion] },
     });
+  });
+
+  it("a failed write is told that the change may not have been made, not the sentence about reading", async () => {
+    const broken: DeskView = {
+      ...seedView,
+      addNote: () => Promise.reject(new Error("SQLITE_CONSTRAINT")),
+      setTicketFields: () => Promise.reject(new Error("SQLITE_CONSTRAINT")),
+    };
+    const silenced = console.error;
+    console.error = () => undefined;
+    try {
+      for (const [name, args] of [
+        ["add_internal_note", { ticket_id: "T-1007", body: "x" }],
+        ["set_ticket_fields", { ticket_id: "T-1007", team: "orders" }],
+      ] as const) {
+        expect(errorText(await call(name, args, asAgent(broken)))).toBe(
+          writeFailureMessage,
+        );
+      }
+    } finally {
+      console.error = silenced;
+    }
   });
 
   it("a failure inside a tool never reaches the client as a raw exception", async () => {

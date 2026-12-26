@@ -210,6 +210,7 @@ export class RefusalCache {
       (limit === "anonymous_requests" && ticket.who.kind === "address") ||
       (ticket.toolCall &&
         limit !== "anonymous_requests" &&
+        (limit !== "rows" || ticket.sandboxRows > 0) &&
         (limit !== "anonymous_tool_calls" || ticket.who.kind === "address") &&
         (limit !== "sandboxes" || ticket.who.kind === "subject"))
     );

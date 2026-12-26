@@ -906,6 +906,40 @@ describe("the quota gate", () => {
     expect(tickets).toHaveLength(2);
   });
 
+  it("asks the object again for an anonymous read after a signed-in call was refused at the row share", async () => {
+    const tickets: Ticket[] = [];
+    const handler = handlerFor({
+      quota: recordingQuota(tickets, (ticket) =>
+        ticket.sandboxRows > 0
+          ? { admitted: false, limit: "rows", retryAfterSeconds: 43_200 }
+          : { admitted: true },
+      ),
+    });
+    const signedIn = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler, token: testTokens.agent.token },
+    );
+    expect(signedIn.status).toBe(503);
+    const anonymousRead = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler },
+    );
+    expect(anonymousRead.status).toBe(200);
+    expect(tickets).toHaveLength(2);
+    expect(
+      (
+        await call(
+          "get_ticket",
+          { ticket_id: "T-1007" },
+          { handler, token: testTokens.otherAgent.token },
+        )
+      ).status,
+    ).toBe(503);
+    expect(tickets).toHaveLength(2);
+  });
+
   it("remembers a refusal for the whole /64 of an IPv6 address", async () => {
     const tickets: Ticket[] = [];
     const handler = handlerFor({
