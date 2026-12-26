@@ -15,7 +15,7 @@ export const siteHostnames = (configured: string) =>
 
 const tooLong = (
   body: unknown,
-): body is { error: { code: unknown; message: string } } =>
+): body is { error: { code: unknown; message: string; data?: unknown } } =>
   typeof body === "object" &&
   body !== null &&
   "error" in body &&
@@ -33,6 +33,35 @@ const parsed = (text: string): unknown => {
   }
 };
 
+const withheld =
+  "The details are withheld because they would repeat a long part of the request.";
+
+const adviceByCode = new Map<unknown, string>([
+  [
+    -32602,
+    "The params do not match the method's schema; in tools/call, arguments must be an object.",
+  ],
+  [
+    -32020,
+    "The MCP-Protocol-Version, Mcp-Method and Mcp-Name headers must be present and equal the body's protocol version, method and params.name.",
+  ],
+  [-32022, "This server speaks only the protocol versions in data.supported."],
+]);
+
+const advice = (status: number, code: unknown) =>
+  status === 403
+    ? "This request's Host or Origin is not one of this site's host names."
+    : (adviceByCode.get(code) ??
+      `Refused with JSON-RPC error ${String(code)}.`);
+
+const supportedOnly = (code: unknown, data: unknown) =>
+  code === -32022 &&
+  typeof data === "object" &&
+  data !== null &&
+  "supported" in data
+    ? { data: { supported: data.supported } }
+    : {};
+
 const withoutLongEcho = async (response: Response) => {
   if (!response.headers.get("content-type")?.startsWith("application/json")) {
     return response;
@@ -44,7 +73,8 @@ const withoutLongEcho = async (response: Response) => {
         ...body,
         error: {
           code: body.error.code,
-          message: `Refused with JSON-RPC error ${String(body.error.code)}. The details are withheld because they would repeat a long part of the request. Check the MCP-Protocol-Version, Mcp-Method and Mcp-Name headers against the body.`,
+          message: `${advice(response.status, body.error.code)} ${withheld}`,
+          ...supportedOnly(body.error.code, body.error.data),
         },
       })
     : text;

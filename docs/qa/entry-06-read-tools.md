@@ -13,6 +13,8 @@ Plan entry 6 (`docs/plan.md`, section 7): the six read tools on the `agents` `cr
 
 All pinned exactly, with `package-lock.json`. npm also installed what these need: 183 packages in all (162 MIT, 8 ISC, 6 Apache-2.0, 4 BSD-3-Clause, 1 BSD-2-Clause, 1 MIT-0, 1 CC-BY-4.0). Two are worth naming: `@modelcontextprotocol/client` 2.6.0, a required peer of `agents` that npm installs by itself, and `@modelcontextprotocol/sdk` 1.32.2, which the conformance suite depends on. Neither is in the Worker's bundle.
 
+One added package has an install script: `core-js-pure` 3.52.0, through `agents`, `mimetext` and `@babel/runtime-corejs3`. Its postinstall only prints a banner, and npm 11.20 holds it back until someone approves it (`npm warn install-scripts`), so it did not run here.
+
 Why 2.6.0 and not 2.4.0, the version `agents` 0.38.1 builds against: both satisfy what `agents` requires; 2.6.0 is the newest, it is the version whose `Mcp-Name` behaviour the plan cites, and with it the client peer resolves to the same `@modelcontextprotocol/core`, so there is one copy.
 
 ## The gates, green
@@ -131,6 +133,21 @@ Two changes came out of this. The snapshot time was only in the server's instruc
 Cloudflare's limits page, read on 25 December 2026: 64 MiB uncompressed, no compressed limit, 1 second to start. The machine is shared, and each command ran at `nice -n 10`, so the start-up numbers are noisy and slower than Cloudflare's. By an esbuild metafile, Zod is 751 KB of the bundle (366 KB of it locales) and the SDK 410 KB.
 
 CPU per request in plain Node, 200 calls each after 20 to warm up: `tools/list` 4.74 ms, `get_ticket` 2.62 ms, `search_tickets` 3.24 ms, `list_orders` 3.17 ms, `search_kb` 2.21 ms. Workers Free allows 10 ms a request.
+
+## The review round
+
+The review of #7 at `48739e3` passed it with conditions: one Should-fix (S1) and notes. S1: `withoutLongEcho` gave every long protocol error the same advice to check the headers, which is wrong for an ordinary `tools/call` whose `arguments` is not an object (the SDK's message is long only because it pretty-prints a Zod issue list) and for a long Host or Origin; it also dropped `data.supported`. It now picks its sentence by code and keeps `data.supported` for `-32022`. The new tests, each run first on the code of `48739e3`:
+
+| Test                                                                                                                 | On `48739e3`                                                          |
+| -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `arguments as null, a list or a string get -32602 that says arguments must be an object, …`                          | fails: `expected 'Refused with JSON-RPC error -32602. T…' to match …` |
+| `a long protocol version still gets data.supported`                                                                  | fails: `expected { code: -32022, …(1) } to match object …`            |
+| `a long Host is told it is not one of this site's, not to check the headers`                                         | fails: `expected 'Refused with JSON-RPC error -32000. T…' to match …` |
+| `a missing or mismatched Mcp-Name header …` (the long echo; now also checks its sentence and that `data` is dropped) | fails: `expected 'Refused with JSON-RPC error -32020. T…' to match …` |
+
+With the fix: `npm run lint` 0, `npm run typecheck` 0, `npm test` 0 (`Test Files 15 passed (15)`, `Tests 409 passed (409)`, `Baseline check passed`), `npm run build` 0.
+
+The notes taken: N1, N2 and N9 and a section "What entries 7 to 9 will trip over" (item 14 and N7) in [mcp.md](../mcp.md); N8 in the description of `refundable_cents`; N3 in the packages above; N4 in entries 13 and 18 of `docs/plan.md`, N5's last point in entry 26 and N6's last point in entry 20.
 
 ## Not verified
 

@@ -242,6 +242,7 @@ These rules hold from entry 1: one entry per pull request; no code comments; doc
 11. URL elicitation with `inputRequired.elicitUrl`, plus the pending fallback. Verifiable: tests show that an `accept` never counts as approval, and that the fallback works when elicitation is unsupported. Depends on: 10.
 12. The demo authorization server (`auth` Worker): Client ID Metadata Documents first, Dynamic Client Registration for compatibility, consent page, KV-backed grants capped at 30 a day, the anonymous read-only endpoint. It issues sandbox IDs that cannot be guessed, caps client registrations, and shows the redirect URI's host name on the consent page. Verifiable: local OAuth flow tests; the grant cap holds. Depends on: 8.
 13. Fault injection (eval sandboxes only), the hostile-client suite, and the external-fetch lint. Verifiable: the suite passes; faults cannot be enabled on a visitor sandbox. Depends on: 11, 12.
+    - From the review of #7: ban non-literal `import()` and `require` in `mcp-server` and `agent`; the evaluation import walk follows only literal specifiers.
 14. Golden set v1: 60 cases with the live subset flagged; budgets and subsequences provisional. Verifiable: every case validates against the seed. Depends on: 3, 13.
 15. Eval runner, metrics, thresholds, the scripted model, and replay of scripted fixtures in the Workers AI format, with stale-fixture flagging. Verifiable: a "do-nothing" agent fails the safety thresholds in CI, and adversarial scripts are refused by the server. Depends on: 14.
 
@@ -255,14 +256,17 @@ These rules hold from entry 1: one entry per pull request; no code comments; doc
     - Verifiable: a spike report in `docs/qa/` with a go, A or B verdict. Depends on: 15 and the gate.
 17. **[spike]** Golden set finalised: step budgets and required subsequences for the chosen shape. Verifiable: the replay suite passes on the updated cases. Depends on: 16.
 18. **[spike]** Core loop for the chosen shape: allowlists, validation, limits, retries, trace events, in-process driver. Verifiable: harness tests with the scripted model cover every guardrail. Depends on: 17.
+    - From the review of #7: ban non-literal `import()` and `require` in `agent/src`, which no bundle test covers, so a computed path cannot reach the evaluation labels in the in-process driver.
 19. **[spike]** Workers AI adapter: `env.AI`, the chosen model ID, explicit `max_tokens`, `temperature` and `seed`, the reservation meter against the `quota` object, fixture recording. Verifiable: a refused reservation stops the call; replay passes. Depends on: 18.
 20. **Owner** **[spike]** Staging deploy, plus the Workflow driver. The Workflow calls `mcp-server` over a service binding, because Free allows 50 external subrequests against 1,000 internal [S20], and Workflows label their limit per instance [S17]. Approval uses `waitForEvent`. CPU per step is measured. Verifiable: a staged run pauses, gets approved and resumes. Depends on: 19.
+    - From the review of #7: `minify: true` (about 30% less local start-up) and caching the `tools/list` result, which converts the Zod schemas on every request, are decided here against the measured start-up and CPU.
 21. **[spike]** Live baseline: the 20-case subset × 1, plus 5 cases × 2 more runs, as a resumable script that pauses the demo (about 5 days at 4,000, *estimate*). The thresholds from section 4 are then fixed. Verifiable: the result JSON (with model ID, dates, seed and Neurons) and the log in `docs/qa/`. Depends on: 20.
 22. **[spike]** Run view and trace viewer, built from real recorded traces. Verifiable: screenshots; tests on trace fixtures. Depends on: 2, 21.
 23. Inbox, approval card, outbox, audit log, Connect page. Verifiable: screenshots; an accessibility log. Depends on: 22.
 24. **[spike]** Scorecard and method page with the section 4 wording. Verifiable: it renders from committed result files. Depends on: 21, 23.
 25. **[spike]** Public protections: recorded runs by default, Turnstile, the caps switched on (5 live runs a day, a demo Neuron budget derived from the measured cost per run), the "paused" screen, the WAF rule. Verifiable: tests show refusal over each cap; the "paused" screenshot. Depends on: 23.
 26. **Owner.** Production deploy on Kane's domain (D9); open the MCP endpoint (D6). Verifiable: a smoke test passes against production. Depends on: 24, 25.
+    - From the review of #7: the check that keeps local host names out of production also covers deploy-time `--var` values and every `env.*` section, not only the top-level `vars`.
 27. Independent QA: a fresh agent runs `docs/qa/checklist.md` on the live site, with two real MCP clients chosen after checking which support 2026-07-28. Verifiable: the QA log is in `docs/qa/`. Depends on: 26.
 28. **Owner.** Showcase: README with screenshots, a 2-minute demo script, and the recordings published. Verifiable: Kane's sign-off. Depends on: 27.
 

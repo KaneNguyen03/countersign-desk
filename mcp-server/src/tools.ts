@@ -172,7 +172,7 @@ const order = z.object({
   total_cents: cents("What the customer paid"),
   refunded_cents: cents("Credited so far, by the seed and in this sandbox"),
   refundable_cents: cents(
-    "What is left to credit: the total minus what was credited (KB-01)",
+    "The most any credit on this order can be; shipping only for a lost parcel or a whole-order cancellation (KB-01)",
   ),
   credits: z
     .array(

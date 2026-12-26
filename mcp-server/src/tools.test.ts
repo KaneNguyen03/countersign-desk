@@ -631,6 +631,65 @@ describe("errors", () => {
       maxErrorMessageLength + 100,
     );
     expect(long.text).not.toContain("w".repeat(200));
+    expect(long.body.error?.message).toMatch(/Mcp-Name headers must/);
+    expect(long.body.error?.data).toBeUndefined();
+  });
+
+  it("arguments as null, a list or a string get -32602 that says arguments must be an object, not to check the headers", async () => {
+    for (const args of [null, [], "T-1007"]) {
+      const exchange = await call("get_ticket", args);
+      expect(exchange.status).toBe(200);
+      expect(exchange.body.error?.code).toBe(-32602);
+      expect(exchange.body.error?.message).toMatch(
+        /params do not match the method's schema.*arguments must be an object/,
+      );
+      expect(exchange.body.error?.message).not.toMatch(/header/i);
+    }
+  });
+
+  it("a long protocol version still gets data.supported", async () => {
+    const version = `2027-${"9".repeat(300)}`;
+    const unsupported = await send({
+      body: {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/list",
+        params: {
+          _meta: {
+            ...metaFor("tools-test"),
+            "io.modelcontextprotocol/protocolVersion": version,
+          },
+        },
+      },
+      headers: { "mcp-method": "tools/list", "mcp-protocol-version": version },
+    });
+    expect(unsupported.status).toBe(400);
+    expect(unsupported.body.error).toMatchObject({
+      code: -32022,
+      data: { supported: [protocolVersion] },
+    });
+    expect(unsupported.text).not.toContain("9".repeat(200));
+  });
+
+  it("a long Host is told it is not one of this site's, not to check the headers", async () => {
+    const host = await send({
+      body: {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/list",
+        params: { _meta: metaFor("tools-test") },
+      },
+      headers: {
+        "mcp-method": "tools/list",
+        host: `${"h".repeat(250)}.example`,
+      },
+    });
+    expect(host.status).toBe(403);
+    expect(host.body.error?.message).toMatch(
+      /Host or Origin is not one of this site's/,
+    );
+    expect(host.body.error?.message).not.toMatch(/Mcp-Name/);
+    expect(host.text).not.toContain("h".repeat(200));
   });
 
   it("a client of an older revision is told which revision this server speaks", async () => {

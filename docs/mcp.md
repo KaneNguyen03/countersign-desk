@@ -6,14 +6,15 @@ Until entry 7 every client is anonymous: it reads the shared seed and nothing el
 
 ## Connect a client
 
-The endpoint is `POST /mcp` on the site's own host. To run it on your machine:
+The endpoint is `POST /mcp` on the site's own host. To run it on your machine, from the repository root:
 
 ```sh
+npm ci
 cd mcp-server
-WRANGLER_SEND_METRICS=false npx wrangler dev --var SITE_HOSTNAMES:localhost,127.0.0.1
+WRANGLER_SEND_METRICS=false CLOUDFLARE_CF_FETCH_ENABLED=false npx wrangler dev --var SITE_HOSTNAMES:localhost,127.0.0.1
 ```
 
-The endpoint is then `http://localhost:8787/mcp`. The `--var` is needed because the committed configuration names no host yet, and the Worker refuses every host it was not given (see [Hosts and origins](#hosts-and-origins)).
+`CLOUDFLARE_CF_FETCH_ENABLED=false` stops Wrangler from downloading `cf.json`, which holds your machine's network location, from Cloudflare. The endpoint is then `http://localhost:8787/mcp`. The `--var` is needed because the committed configuration names no host yet, and the Worker refuses every host it was not given (see [Hosts and origins](#hosts-and-origins)).
 
 Every request is one JSON-RPC request in one HTTP POST, with these headers, as the specification's Streamable HTTP transport requires:
 
@@ -33,7 +34,7 @@ curl -s http://localhost:8787/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_ticket","arguments":{"ticket_id":"T-1007"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
 ```
 
-With the official TypeScript client, `@modelcontextprotocol/client` 2.6.0, pass `versionNegotiation: { mode: "auto" }` to `new Client(...)`. Its default mode, `legacy`, opens with a 2025-11-25 `initialize`, which this server refuses.
+The one client checked against this server is the official TypeScript client, `@modelcontextprotocol/client` 2.6.0, with `versionNegotiation: { mode: "auto" }` passed to `new Client(...)`. Its default mode, `legacy`, opens with a 2025-11-25 `initialize`, which this server refuses with the `-32022` below. No client application has been run against it yet; entry 27 picks two (see [Text a customer wrote](#text-a-customer-wrote) for what they must do with `structuredContent`).
 
 A client of an older revision gets `400` with `UnsupportedProtocolVersion` (`-32022`) and `data.supported: ["2026-07-28"]`, so it can say what to upgrade to. The plan chose 2026-07-28 and rejected 2025-11-25; `legacy: "reject"` in `mcp-server/src/mcp.ts` is that choice (see [What is not built yet](#what-is-not-built-yet)).
 
@@ -191,13 +192,17 @@ A ticket's subject, a customer's messages and account note, and an internal note
 
 The specification says a tool with structured content SHOULD also return it as JSON text. Each answer does, with every untrusted value replaced by `[withheld from the text content: read structuredContent]`, so customer text never reaches `content[].text`, nor any error message. The cost: a client that shows a model only `content[].text` gives it ids, dates, amounts and articles, but none of the customers' words.
 
+Two clients do that, by their issue trackers on 26 December 2026: opencode 1.x ([anomalyco/opencode#38923](https://github.com/anomalyco/opencode/issues/38923), closed as not planned) and Inspect AI ([UKGovernmentBEIS/inspect_ai#6468](https://github.com/UKGovernmentBEIS/inspect_ai/issues/6468), open). With either, an agent cannot read a ticket's subject or messages or a customer's account note, so it cannot triage a ticket, judge a refund or see an injection; it can still search, list orders and read the policy articles. The review of this entry found the opposite in Claude Code, VS Code Copilot and Codex, which send the model `structuredContent` and drop the text ([anthropics/claude-code#55677](https://github.com/anthropics/claude-code/issues/55677), [#117717](https://github.com/anthropics/claude-code/issues/117717), [microsoft/vscode#290063](https://github.com/microsoft/vscode/issues/290063)), and in claude.ai and ChatGPT, which forward both; with those the `untrusted` marking reaches the model. None of these clients was run against this server.
+
+Names and email addresses come back as plain strings. No person can set them in this version: the seed generates every name, checks it against lists of public figures and puts every address on a domain reserved for examples ([data.md](data.md)), and no visitor can type text (decision D8). So the rule above covers what customers wrote, not their names. In a real helpdesk a display name is customer-written: the first entry that lets anybody change a name or an email address wraps both as `untrusted`.
+
 A test walks every answer of every tool over the whole seed (every ticket, every customer and their orders and tickets, every page, every article, and searches and bad arguments built from customer sentences) and finds each of the seed's customer sentences, more than 200 of them, inside an untrusted field and nowhere else.
 
 Searches read the merged, redacted view, never the seed behind it: a customer erased in a sandbox is not found by their name or email address, which read `[erased]` (test: `an erased customer is not found by a word of their name`).
 
 ## Errors
 
-Protocol errors are JSON-RPC errors: the request itself is wrong, and a model can rarely fix it. Tool errors are results with `isError: true` and one line a model can act on. No error repeats a long part of the request: a protocol error message over 200 characters is replaced by a fixed one, and tool errors name the field, never its value.
+Protocol errors are JSON-RPC errors: the request itself is wrong, and a model can rarely fix it. Tool errors are results with `isError: true` and one line a model can act on. No error repeats a long part of the request: a protocol error message over 200 characters is replaced by one sentence chosen by its code (for `-32602`, that the params do not match the method's schema and `arguments` must be an object; for `-32020`, the headers; for `-32022`, with `data.supported` kept; for a 403, that the Host or Origin is not one of this site's), and its other `data` is dropped; tool errors name the field, never its value.
 
 | Case                                                                                  | Kind           | HTTP     | Answer                                                                           |
 | ------------------------------------------------------------------------------------- | -------------- | -------- | -------------------------------------------------------------------------------- |
@@ -246,6 +251,24 @@ Run and reported, but not scored for 2026-07-28 by the suite itself: the 10 `tas
 - **2025-era clients.** Refused, as the plan chose. Setting `legacy: "stateless"` would serve them, but the `agents` adapter for that lane reads bodies up to the SDK's 4 MiB default instead of this server's 16 KiB, and entry 7 would then have to secure two protocol eras.
 - **Resources and prompts.** Not in the plan.
 - **What a person might still want that the seed does not hold**: carrier tracking for a late parcel, and whether a returned item has arrived.
+
+## What entries 7 to 9 will trip over
+
+- **Entry 7.**
+  - The `tools/call` middleware in `tools.ts` refuses a name outside `readToolNames` and lists all six; it must use the caller's allowed tools and list only those.
+  - `createServer` registers every tool for everyone.
+  - `index.ts` builds the handler with `seedView` and never passes `env`, so the sandbox view has to be threaded in.
+  - `agents` reads the Worker context's `props` as its auth context, so static test tokens must not travel that way unverified.
+  - Every response carries the `agents` default CORS headers: `Access-Control-Allow-Origin: *`, the methods `GET, POST, DELETE, OPTIONS` and `mcp-session-id`. This is harmless while the Origin check runs first; narrow `corsOptions` when this entry adds `Authorization`.
+- **Entry 8.**
+  - New tool errors must not echo note bodies: `withoutLongEcho` covers protocol errors only.
+  - Notes become searchable words for every later search of that sandbox.
+  - The specification's MUST on rate limiting starts here.
+- **Entry 9.**
+  - `get_proposal` is a fixed refusal with a four-field output schema.
+  - Ids restart after a reset.
+  - An executed reply must not join the thread as a plain `staff` message, or a caller's draft becomes trusted text: keep it `untrusted` or out of the thread.
+  - If `input_required` ever answers as an event stream, `withoutLongEcho` skips it, because it rewrites only JSON responses.
 
 ## Size and start-up
 
