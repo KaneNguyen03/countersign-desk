@@ -44,6 +44,15 @@ export const toolKinds: { readonly [T in ToolName]: ToolKind } = deepFrozen({
   execute_proposal: "execute",
 });
 
+export const toolScopes: { readonly [K in ToolKind]: string } = deepFrozen({
+  read: "desk:read",
+  write: "desk:write",
+  propose: "desk:propose",
+  execute: "desk:execute",
+});
+
+export const scopeFor = (tool: ToolName) => toolScopes[toolKinds[tool]];
+
 export type Decision = "allow" | "deny";
 
 export const toolPermissions: {

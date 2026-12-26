@@ -9,5 +9,11 @@
     "bindings": [{ "name": "SANDBOX", "class_name": "Sandbox" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sandbox"] }],
-  "vars": { "SANDBOX_LIFETIME_SECONDS": 86400, "SITE_HOSTNAMES": "" },
+  "vars": {
+    "SANDBOX_LIFETIME_SECONDS": 86400,
+    "SITE_HOSTNAMES": "",
+    "MCP_RESOURCE": "",
+    "AUTHORIZATION_SERVERS": "",
+    "TEST_TOKENS": "",
+  },
 }

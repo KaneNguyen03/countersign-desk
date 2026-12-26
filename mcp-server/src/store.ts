@@ -11,6 +11,7 @@ import {
   paidLineCents,
   world,
 } from "@countersign-desk/core";
+import type { Sandbox } from "./sandbox.ts";
 
 export interface Untrusted {
   readonly untrusted: string;
@@ -330,6 +331,7 @@ export const mergeOrder = (order: Order, overlay: Overlay): OrderView => {
 };
 
 export interface ReadView {
+  readonly principal: string | null;
   tickets(): Promise<readonly TicketView[]>;
   ticket(id: string): Promise<TicketView | null>;
   customer(id: string): Promise<CustomerView | null>;
@@ -339,6 +341,7 @@ export interface ReadView {
 export const viewOf = (overlay: Overlay): ReadView => {
   const redact = redactorFor(overlay);
   return {
+    principal: null,
     tickets: async () =>
       world.tickets.map((ticket) => mergeTicket(ticket, overlay, redact)),
     ticket: async (id) => {
@@ -356,6 +359,20 @@ export const viewOf = (overlay: Overlay): ReadView => {
 };
 
 export const seedView: ReadView = deepFrozen(viewOf(emptyOverlay));
+
+export const sandboxView = (
+  sandboxes: DurableObjectNamespace<Sandbox>,
+  owner: { readonly sandbox: string; readonly principal: string },
+): ReadView => {
+  const stub = () => sandboxes.get(sandboxes.idFromName(owner.sandbox));
+  return {
+    principal: owner.principal,
+    tickets: () => stub().tickets(),
+    ticket: (id) => stub().ticket(id),
+    customer: (id) => stub().customer(id),
+    orders: () => stub().orders(),
+  };
+};
 
 export const creditedUnits = (order: OrderView) => {
   const units = new Map<string, number>();

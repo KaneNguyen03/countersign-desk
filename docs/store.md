@@ -103,7 +103,7 @@ Not measured: duration, which the local runtime does not report; whether the pla
 ## What entries 6 to 9 will trip over
 
 - **Entry 6** (done; [mcp.md](mcp.md)). The tools read a `ReadView`: `seedView`, the seed merged with no overlay, for anonymous clients, and from entry 7 a sandbox, whose read methods have the same names. Searches run over the merged, redacted view. `Untrusted` fields stay in `structuredContent` under an output schema the SDK checks at run time, and are withheld from `content[].text`. Anonymous reads touch no Durable Object.
-- **Entry 7.** It calls `idFromName(sandboxId)`; nothing here checks who may open which sandbox.
+- **Entry 7** (done; [mcp.md](mcp.md#tenancy)). `sandboxView` calls `idFromName` with the sandbox of the verified token and nothing else, and carries the caller's subject as the view's `principal` for entry 8's writes. The store itself still checks nothing about who opens a sandbox: that check is the token's.
 - **Entry 8.** A new migration is the first real upgrade: test it on a sandbox with rows. `usage()` lives in memory and resets when the object is evicted, so do not build quotas on it. Audit rows go with a reset. Count the `quota` object's rows in the row budget.
 - **Entry 9.** Row ids start again at 1 after a reset, so bind each approval to the sandbox's `first_change_at` as well as to the proposal id and hash. Check a credit's amount against its items: the store checks only the units and what the order has left. Run `redactorFor` over proposals and the outbox.
 

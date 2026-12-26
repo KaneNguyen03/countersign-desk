@@ -1,0 +1,785 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { createMcpHandler } from "agents/mcp/server";
+import { type Caller, anonymous } from "./caller.ts";
+import { createServer, readToolNames } from "./tools.ts";
+import {
+  type Exchange,
+  call,
+  configFor,
+  fakeSandboxes,
+  handlerFor,
+  listTools,
+  metaFor,
+  rpcError,
+  send,
+} from "./exchange.fixture.ts";
+import {
+  forwardedRequest,
+  mcpHandler,
+  testTokensAllowed,
+  viewFor,
+  worker,
+} from "./mcp.ts";
+import {
+  type Overlay,
+  type ReadView,
+  emptyOverlay,
+  sandboxView,
+  seedView,
+  viewOf,
+} from "./store.ts";
+import {
+  staticTestTokens,
+  testTokenAudience,
+  testTokens,
+} from "./test-tokens.ts";
+
+const metadataPath = "/.well-known/oauth-protected-resource/mcp";
+const metadataUrl = `http://localhost:8787${metadataPath}`;
+
+const at = "2026-12-26T09:00:00.000Z";
+
+const note = (body: string) => ({
+  id: 1,
+  ticket_id: "T-1007",
+  body,
+  written_at: at,
+});
+
+const agentOverlay: Overlay = {
+  ...emptyOverlay,
+  notes: [note("Written in the agent's own sandbox.")],
+  credits: [{ id: 1, order_id: "KC-10482", cents: 1800, credited_at: at }],
+  creditItems: [{ credit_id: 1, sku: "KC-GR-02", quantity: 1 }],
+  erasures: [{ customer_id: "C-0035", erased_at: at }],
+};
+
+const otherOverlay: Overlay = {
+  ...emptyOverlay,
+  notes: [note("Written in the other agent's sandbox.")],
+};
+
+const sandboxViews: Readonly<Record<string, ReadView>> = {
+  "sandbox-agent": viewOf(agentOverlay),
+  "sandbox-other-agent": viewOf(otherOverlay),
+};
+
+const tenancy = () => {
+  const touched: string[] = [];
+  const handler = handlerFor({
+    sandboxes: fakeSandboxes(
+      (sandbox) => sandboxViews[sandbox] ?? seedView,
+      touched,
+    ),
+  });
+  return { handler, touched };
+};
+
+const noteOf = (exchange: Exchange) => {
+  const notes = exchange.body.result?.structuredContent?.["internal_notes"] as
+    readonly { readonly body: { readonly untrusted: string } }[] | undefined;
+  return notes?.map((note) => note.body.untrusted) ?? [];
+};
+
+const challengeOf = (exchange: Exchange) =>
+  exchange.headers.get("www-authenticate") ?? "";
+
+describe("a refusal by the specification", () => {
+  it("is 401 with a challenge naming the metadata and the scope, and no error code, when an anonymous caller asks for a tool that needs a token", async () => {
+    const exchange = await call("add_internal_note", {
+      ticket_id: "T-1007",
+      body: "x",
+    });
+    expect(exchange.status).toBe(401);
+    expect(challengeOf(exchange)).toBe(
+      `Bearer realm="countersign-desk", resource_metadata="${metadataUrl}", scope="desk:read desk:write"`,
+    );
+    expect(exchange.body.error).toBeUndefined();
+    expect(exchange.body.error_description).toBe(
+      "add_internal_note needs a signed-in caller with the scope desk:write. It is not available yet.",
+    );
+    expect(exchange.headers.get("access-control-expose-headers")).toBe(
+      "WWW-Authenticate",
+    );
+  });
+
+  it("is 401 invalid_token for a token that is not valid here, on any method, with the token repeated nowhere", async () => {
+    const token = `cd-${"x".repeat(4000)}`;
+    for (const exchange of [
+      await send({
+        token,
+        body: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: { _meta: metaFor("auth-test") },
+        },
+        headers: { "mcp-method": "tools/list" },
+      }),
+      await send({ token: testTokens.expired.token, method: "GET" }),
+    ]) {
+      expect(exchange.status).toBe(401);
+      expect(challengeOf(exchange)).toContain('error="invalid_token"');
+      expect(challengeOf(exchange)).toContain(
+        `resource_metadata="${metadataUrl}"`,
+      );
+      expect(exchange.body).toEqual({
+        error: "invalid_token",
+        error_description:
+          "The access token is not valid for this server. Get a new one.",
+      });
+      expect(exchange.text + challengeOf(exchange)).not.toMatch(
+        /xxxx|cd-test-expired/,
+      );
+    }
+  });
+
+  it("is 403 insufficient_scope with the missing scope when the token's scopes do not cover the tool", async () => {
+    const write = await call(
+      "add_internal_note",
+      { ticket_id: "T-1007", body: "x" },
+      { token: testTokens.readOnly.token },
+    );
+    expect(write.status).toBe(403);
+    expect(challengeOf(write)).toBe(
+      `Bearer realm="countersign-desk", resource_metadata="${metadataUrl}", scope="desk:write", error="insufficient_scope", error_description="add_internal_note needs the scope desk:write. It is not available yet."`,
+    );
+    const read = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { token: testTokens.noScope.token },
+    );
+    expect(read.status).toBe(403);
+    expect(challengeOf(read)).toContain('scope="desk:read"');
+  });
+
+  it("is 400 invalid_request for two Authorization headers or a token in the address", async () => {
+    const twoHeaders = await mcpHandler(configFor())(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: new Headers([
+          ["host", "localhost"],
+          ["authorization", `Bearer ${testTokens.agent.token}`],
+          ["authorization", `Bearer ${testTokens.admin.token}`],
+        ]),
+        body: "{}",
+      }),
+    );
+    expect(twoHeaders.status).toBe(400);
+    expect(twoHeaders.headers.get("www-authenticate")).toContain(
+      'error="invalid_request"',
+    );
+    const inQuery = await send({
+      url: `http://localhost/mcp?access_token=${testTokens.agent.token}`,
+      body: {},
+    });
+    expect(inQuery.status).toBe(400);
+    expect(inQuery.text).not.toContain(testTokens.agent.token);
+  });
+});
+
+describe("the protected resource metadata (RFC 9728)", () => {
+  it("is served at the path the resource identifier gives, with the minimal scope and the header method", async () => {
+    const handler = handlerFor({
+      authorizationServers: ["https://auth.example.com"],
+    });
+    const exchange = await send({
+      handler,
+      method: "GET",
+      url: `http://localhost${metadataPath}`,
+    });
+    expect(exchange.status).toBe(200);
+    expect(exchange.body).toEqual({
+      resource: testTokenAudience,
+      authorization_servers: ["https://auth.example.com"],
+      scopes_supported: ["desk:read"],
+      bearer_methods_supported: ["header"],
+      resource_name: "Countersign Desk",
+    });
+    expect(
+      (
+        await send({
+          handler,
+          method: "POST",
+          url: `http://localhost${metadataPath}`,
+          body: {},
+        })
+      ).status,
+    ).toBe(405);
+  });
+
+  it("leaves out authorization_servers while none is configured, and is not served while no resource is", async () => {
+    expect(
+      (await send({ method: "GET", url: `http://localhost${metadataPath}` }))
+        .body,
+    ).not.toHaveProperty("authorization_servers");
+    expect(
+      (
+        await send({
+          handler: handlerFor({ resource: null }),
+          method: "GET",
+          url: `http://localhost${metadataPath}`,
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it("is refused to a foreign Host like everything else, and other paths are 404", async () => {
+    expect(
+      (
+        await send({
+          method: "GET",
+          url: `http://localhost${metadataPath}`,
+          headers: { host: "evil.example" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await send({ method: "GET", url: "http://localhost/other" })).status,
+    ).toBe(404);
+  });
+});
+
+describe("tools/list", () => {
+  it("shows exactly the tools the caller may call, and is private to the caller", async () => {
+    const names = async (token?: string) =>
+      (await listTools(token === undefined ? {} : { token })).map(
+        (tool) => tool.name,
+      );
+    expect(await names()).toEqual(readToolNames);
+    expect(await names(testTokens.agent.token)).toEqual(readToolNames);
+    expect(await names(testTokens.readOnly.token)).toEqual(readToolNames);
+    expect(await names(testTokens.noScope.token)).toEqual([]);
+    for (const token of [undefined, testTokens.agent.token]) {
+      const exchange = await send({
+        ...(token === undefined ? {} : { token }),
+        body: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/list",
+          params: { _meta: metaFor("auth-test") },
+        },
+        headers: { "mcp-method": "tools/list" },
+      });
+      expect(exchange.body.result).toMatchObject({
+        cacheScope: "private",
+        ttlMs: 0,
+      });
+    }
+  });
+});
+
+describe("tenancy", () => {
+  it("reads the sandbox the verified token names, whatever an argument, _meta, a header or the address names", async () => {
+    const { handler, touched } = tenancy();
+    const own = ["Written in the agent's own sandbox."];
+    const options = { handler, token: testTokens.agent.token };
+    expect(
+      noteOf(await call("get_ticket", { ticket_id: "T-1007" }, options)),
+    ).toEqual(own);
+    expect(
+      noteOf(
+        await call(
+          "get_ticket",
+          { ticket_id: "T-1007" },
+          {
+            ...options,
+            meta: {
+              sandbox: "sandbox-other-agent",
+              "com.example/role": "admin",
+            },
+            headers: { "x-sandbox": "sandbox-other-agent", "x-role": "admin" },
+            url: "http://localhost/mcp?sandbox=sandbox-other-agent&role=admin",
+          },
+        ),
+      ),
+    ).toEqual(own);
+    const named = await call(
+      "get_ticket",
+      { ticket_id: "T-1007", sandbox: "sandbox-other-agent" },
+      options,
+    );
+    expect(named.body.result?.isError).toBe(true);
+    expect(named.text).toContain("get_ticket takes only these fields");
+    expect(touched).not.toContain("idFromName sandbox-other-agent");
+    expect(new Set(touched)).toEqual(
+      new Set(["idFromName sandbox-agent", "get sandbox-agent"]),
+    );
+  });
+
+  it("gives an anonymous caller the seed, whatever it names, and reaches no Durable Object", async () => {
+    const { handler, touched } = tenancy();
+    const exchange = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      {
+        handler,
+        meta: { sandbox: "sandbox-agent" },
+        headers: { "x-sandbox": "sandbox-agent" },
+        url: "http://localhost/mcp?sandbox=sandbox-agent",
+      },
+    );
+    expect(noteOf(exchange)).toEqual([]);
+    expect(touched).toEqual([]);
+  });
+
+  it("keeps two callers at once apart", async () => {
+    const { handler } = tenancy();
+    const [agent, other, nobody] = await Promise.all([
+      call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, token: testTokens.agent.token },
+      ),
+      call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, token: testTokens.otherAgent.token },
+      ),
+      call("get_ticket", { ticket_id: "T-1007" }, { handler }),
+    ]);
+    expect(noteOf(agent)).toEqual(["Written in the agent's own sandbox."]);
+    expect(noteOf(other)).toEqual(["Written in the other agent's sandbox."]);
+    expect(noteOf(nobody)).toEqual([]);
+  });
+
+  it("keeps them apart when one request's body arrives slowly and the other caller comes in meanwhile", async () => {
+    const { handler } = tenancy();
+    const payload = new TextEncoder().encode(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "get_ticket",
+          arguments: { ticket_id: "T-1007" },
+          _meta: metaFor("slow"),
+        },
+      }),
+    );
+    const slowBody = new ReadableStream<Uint8Array>({
+      start: async (controller) => {
+        await new Promise((done) => setTimeout(done, 50));
+        controller.enqueue(payload);
+        controller.close();
+      },
+    });
+    const slow = handler(
+      new Request("http://localhost/mcp", {
+        method: "POST",
+        headers: {
+          host: "localhost",
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-method": "tools/call",
+          "mcp-name": "get_ticket",
+          authorization: `Bearer ${testTokens.agent.token}`,
+        },
+        body: slowBody,
+        duplex: "half",
+      } as RequestInit),
+    );
+    const meanwhile = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler, token: testTokens.otherAgent.token },
+    );
+    const slowAnswer = await slow;
+    expect(noteOf(meanwhile)).toEqual([
+      "Written in the other agent's sandbox.",
+    ]);
+    expect(
+      noteOf({
+        status: slowAnswer.status,
+        headers: slowAnswer.headers,
+        text: "",
+        body: (await slowAnswer.json()) as Exchange["body"],
+      }),
+    ).toEqual(["Written in the agent's own sandbox."]);
+  });
+
+  it("reaches the Durable Object the token's sandbox names, and carries the token's subject as the principal", async () => {
+    const touched: string[] = [];
+    const sandboxes = fakeSandboxes(() => seedView, touched);
+    const signedIn: Caller = {
+      kind: "signed-in",
+      role: "agent",
+      subject: "test-agent",
+      scopes: ["desk:read"],
+      sandbox: "sandbox-agent",
+      expiresAt: 0,
+    };
+    const view = viewFor(signedIn, sandboxes);
+    expect(view.principal).toBe("test-agent");
+    await view.ticket("T-1007");
+    expect(touched).toEqual(["idFromName sandbox-agent", "get sandbox-agent"]);
+    expect(viewFor(anonymous, sandboxes)).toBe(seedView);
+    expect(seedView.principal).toBeNull();
+    expect(
+      sandboxView(sandboxes, {
+        sandbox: "sandbox-x",
+        principal: "subject-y",
+      }).principal,
+    ).toBe("subject-y");
+  });
+
+  it("shows each caller its own sandbox through every read tool", async () => {
+    const { handler } = tenancy();
+    const both = async (name: string, args: unknown) => {
+      const [own, other] = await Promise.all([
+        call(name, args, { handler, token: testTokens.agent.token }),
+        call(name, args, { handler, token: testTokens.otherAgent.token }),
+      ]);
+      return [own.body.result, other.body.result] as const;
+    };
+    const [ownSearch, otherSearch] = await both("search_tickets", {
+      query: "Qureshi",
+    });
+    expect(ownSearch?.structuredContent?.["total"]).toBe(0);
+    expect(otherSearch?.structuredContent?.["total"]).not.toBe(0);
+    const [ownTicket, otherTicket] = await both("get_ticket", {
+      ticket_id: "T-1007",
+    });
+    expect(JSON.stringify(ownTicket?.structuredContent)).toContain(
+      "Written in the agent's own sandbox.",
+    );
+    expect(JSON.stringify(otherTicket?.structuredContent)).toContain(
+      "Written in the other agent's sandbox.",
+    );
+    const [ownCustomer, otherCustomer] = await both("get_customer", {
+      customer_id: "C-0035",
+    });
+    expect(ownCustomer?.isError).toBe(true);
+    expect(otherCustomer?.structuredContent?.["id"]).toBe("C-0035");
+    const [ownOrders, otherOrders] = await both("list_orders", {
+      customer_id: "C-0061",
+      order_id: "KC-10482",
+    });
+    expect(ownOrders?.structuredContent?.["orders"]).toMatchObject([
+      { id: "KC-10482", refunded_cents: 1800, refundable_cents: 490 },
+    ]);
+    expect(otherOrders?.structuredContent?.["orders"]).toMatchObject([
+      { id: "KC-10482", refunded_cents: 0, refundable_cents: 2290 },
+    ]);
+    const [ownArticles, otherArticles] = await both("search_kb", {
+      query: "refund",
+    });
+    expect(ownArticles).toEqual(otherArticles);
+    const [ownProposal, otherProposal] = await both("get_proposal", {
+      proposal_id: "P-1",
+    });
+    expect(ownProposal?.isError).toBe(true);
+    expect(ownProposal?.content?.[0]?.text).toBe(
+      "No proposal P-1. Proposals are made in a signed-in sandbox, and the tools that make them are not available yet.",
+    );
+    expect(otherProposal).toEqual(ownProposal);
+  });
+
+  it("never reaches a Durable Object for a refused request", async () => {
+    const { handler, touched } = tenancy();
+    const refused = [
+      await call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, token: "cd-test-nobody" },
+      ),
+      await call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, token: testTokens.expired.token },
+      ),
+      await call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, token: testTokens.otherAudience.token },
+      ),
+      await call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, token: testTokens.noScope.token },
+      ),
+      await call(
+        "add_internal_note",
+        { ticket_id: "T-1007", body: "x" },
+        { handler, token: testTokens.readOnly.token },
+      ),
+      await call(
+        "add_internal_note",
+        { ticket_id: "T-1007", body: "x" },
+        { handler },
+      ),
+      await call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, headers: { authorization: "Basic dXNlcjpwYXNz" } },
+      ),
+    ];
+    expect(refused.map((exchange) => exchange.status)).toEqual([
+      401, 401, 401, 403, 403, 401, 401,
+    ]);
+    expect(touched).toEqual([]);
+  });
+});
+
+describe("what the request cannot set", () => {
+  const env = (
+    touched: string[],
+    testTokensSetting: string,
+    hostnames = "localhost",
+  ) =>
+    ({
+      SITE_HOSTNAMES: hostnames,
+      MCP_RESOURCE: testTokenAudience,
+      AUTHORIZATION_SERVERS: "",
+      TEST_TOKENS: testTokensSetting,
+      SANDBOX_LIFETIME_SECONDS: 86400,
+      SANDBOX: fakeSandboxes(() => seedView, touched),
+    }) as unknown as Env;
+
+  const throughWorker = (
+    request: Request,
+    workerEnv: Env,
+    ctx: Record<string, unknown> = {},
+  ) =>
+    (worker.fetch as ExportedHandlerFetchHandler<Env>)(
+      request as Request<unknown, IncomingRequestCfProperties>,
+      workerEnv,
+      ctx as unknown as ExecutionContext,
+    );
+
+  const toolCall = (name: string, args: unknown, token?: string) =>
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        host: "localhost",
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/call",
+        "mcp-name": name,
+        ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name,
+          arguments: args,
+          access_token: testTokens.admin.token,
+          _meta: {
+            ...metaFor("auth-test"),
+            authorization: `Bearer ${testTokens.admin.token}`,
+          },
+        },
+      }),
+    });
+
+  it("ctx.props and ctx.auth set by nobody change nothing: the caller stays anonymous", async () => {
+    const touched: string[] = [];
+    const ctx = {
+      props: { role: "admin", sandbox: "test-admin", subject: "test-admin" },
+      auth: {
+        token: testTokens.admin.token,
+        scope: ["desk:write"],
+        clientId: "x",
+        audience: testTokenAudience,
+      },
+    };
+    const write = await throughWorker(
+      toolCall("add_internal_note", { ticket_id: "T-1007", body: "x" }),
+      env(touched, "enabled"),
+      ctx,
+    );
+    expect(write.status).toBe(401);
+    const read = await throughWorker(
+      toolCall("get_ticket", { ticket_id: "T-1007" }),
+      env(touched, "enabled"),
+      ctx,
+    );
+    expect(read.status).toBe(200);
+    expect(touched).toEqual([]);
+  });
+
+  it("a token in the body or in _meta is not a token: the caller stays anonymous", async () => {
+    const touched: string[] = [];
+    const write = await throughWorker(
+      toolCall("add_internal_note", { ticket_id: "T-1007", body: "x" }),
+      env(touched, "enabled"),
+    );
+    expect(write.status).toBe(401);
+    expect(touched).toEqual([]);
+  });
+
+  it("the committed configuration enables no test token and names no local resource", () => {
+    const config = readFileSync("mcp-server/wrangler.jsonc", "utf8");
+    const value = (name: string) =>
+      new RegExp(`"${name}":\\s*"([^"]*)"`).exec(config)?.[1];
+    expect(value("TEST_TOKENS")).toBe("");
+    expect(value("MCP_RESOURCE")).not.toMatch(/localhost|127\.0\.0\.1|\[::1\]/);
+    expect(value("MCP_RESOURCE")).not.toBe(testTokenAudience);
+  });
+
+  it("the test tokens work only where TEST_TOKENS is exactly enabled", async () => {
+    for (const setting of ["", "true", "Enabled", "enabled "]) {
+      const refused = await throughWorker(
+        toolCall("get_ticket", { ticket_id: "T-1007" }, testTokens.agent.token),
+        env([], setting),
+      );
+      expect(refused.status).toBe(401);
+    }
+    const accepted = await throughWorker(
+      toolCall("get_ticket", { ticket_id: "T-1007" }, testTokens.agent.token),
+      env([], "enabled"),
+    );
+    expect(accepted.status).toBe(200);
+  });
+
+  it("the test tokens work only while every configured host name is a local one", async () => {
+    for (const hostnames of [
+      "localhost,desk.example.com",
+      "desk.example.com",
+    ]) {
+      expect(testTokensAllowed("enabled", hostnames.split(","))).toBe(false);
+    }
+    expect(
+      testTokensAllowed("enabled", ["localhost", "127.0.0.1", "[::1]"]),
+    ).toBe(true);
+    const refused = await throughWorker(
+      toolCall("get_ticket", { ticket_id: "T-1007" }, testTokens.agent.token),
+      env([], "enabled", "localhost,desk.example.com"),
+    );
+    expect(refused.status).toBe(401);
+  });
+});
+
+describe("a clock that crosses the expiry during a call", () => {
+  it("lets the call finish as the caller it started as, and refuses the next one", async () => {
+    const expiresAt = Date.UTC(2030, 0, 1) / 1000;
+    let clock = expiresAt * 1000 - 1;
+    const view: ReadView = {
+      ...seedView,
+      ticket: (id) => {
+        clock = expiresAt * 1000 + 1;
+        return seedView.ticket(id);
+      },
+    };
+    const handler = handlerFor({
+      now: () => clock,
+      verify: async (resource, token) => {
+        const claims = await staticTestTokens(resource, token);
+        return claims === null ? null : { ...claims, expiresAt };
+      },
+      sandboxes: fakeSandboxes(() => view),
+    });
+    const options = { handler, token: testTokens.agent.token };
+    const during = await call("get_ticket", { ticket_id: "T-1007" }, options);
+    expect(during.status).toBe(200);
+    expect(during.body.result?.structuredContent?.["id"]).toBe("T-1007");
+    const after = await call("get_ticket", { ticket_id: "T-1007" }, options);
+    expect(after.status).toBe(401);
+  });
+});
+
+describe("a tool name in another letter case", () => {
+  it("is an unknown tool, not a tool the caller lacks a token for", async () => {
+    const exchange = await call("Add_Internal_Note", {});
+    expect(exchange.status).toBe(200);
+    expect(rpcError(exchange)?.code).toBe(-32602);
+  });
+});
+
+describe("the request handed to agents", () => {
+  it("carries no Authorization header, for a body and without one", async () => {
+    const original = new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: {
+        host: "localhost",
+        authorization: `Bearer ${testTokens.agent.token}`,
+        "mcp-method": "tools/list",
+      },
+      body: "{}",
+    });
+    const withBody = forwardedRequest(original, new TextEncoder().encode("{}"));
+    expect(withBody.headers.has("authorization")).toBe(false);
+    expect(withBody.headers.get("mcp-method")).toBe("tools/list");
+    expect(withBody.method).toBe("POST");
+    expect(await withBody.text()).toBe("{}");
+    const withoutBody = forwardedRequest(
+      new Request("http://localhost/mcp", {
+        method: "GET",
+        headers: { authorization: `Bearer ${testTokens.agent.token}` },
+      }),
+      null,
+    );
+    expect(withoutBody.headers.has("authorization")).toBe(false);
+    expect(withoutBody.method).toBe("GET");
+  });
+});
+
+describe("the check inside the server, behind the gate", () => {
+  it("refuses a read tool to a caller whose scopes do not cover it, and lists nothing for it", async () => {
+    const noScope: Caller = {
+      kind: "signed-in",
+      role: "agent",
+      subject: "test-no-scope",
+      scopes: [],
+      sandbox: "sandbox-no-scope",
+      expiresAt: 0,
+    };
+    const inner = createMcpHandler(() => createServer(seedView, noScope), {
+      allowedHostnames: ["localhost"],
+      allowedOriginHostnames: ["localhost"],
+      legacy: "reject",
+    });
+    const exchange = await send({
+      handler: (request) => inner.fetch(request),
+      body: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "get_ticket",
+          arguments: { ticket_id: "T-1007" },
+          _meta: metaFor("inner"),
+        },
+      },
+      headers: { "mcp-method": "tools/call", "mcp-name": "get_ticket" },
+    });
+    expect(rpcError(exchange)).toMatchObject({
+      code: -32602,
+      message: "Unknown tool. Your tools are: none.",
+    });
+    expect(
+      await listTools({ handler: (request) => inner.fetch(request) }),
+    ).toEqual([]);
+  });
+});
+
+describe("the gate's own limits", () => {
+  it("refuses a body over 16 KiB with 413 before it reads the tool's name, even for a tool that would need a token", async () => {
+    const exchange = await call("add_internal_note", {
+      ticket_id: "T-1007",
+      body: "x".repeat(17 * 1024),
+    });
+    expect(exchange.status).toBe(413);
+  });
+
+  it("refuses another site's Origin before any challenge or metadata", async () => {
+    const write = await call(
+      "add_internal_note",
+      { ticket_id: "T-1007", body: "x" },
+      { headers: { origin: "https://evil.example" } },
+    );
+    expect(write.status).toBe(403);
+    expect(write.headers.get("www-authenticate")).toBeNull();
+    const metadata = await send({
+      method: "GET",
+      url: `http://localhost${metadataPath}`,
+      headers: { origin: "https://evil.example" },
+    });
+    expect(metadata.status).toBe(403);
+  });
+});

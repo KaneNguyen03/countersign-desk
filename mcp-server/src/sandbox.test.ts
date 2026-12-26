@@ -132,8 +132,8 @@ const changeEverything = async (name: string) => {
 };
 
 describe("the mcp-server Worker", () => {
-  it("serves only /mcp, and refuses every host while its configuration names none", async () => {
-    expect((await worker.fetch("http://example.com/")).status).toBe(404);
+  it("refuses every host, on every path, while its configuration names none", async () => {
+    expect((await worker.fetch("http://example.com/")).status).toBe(403);
     const response = await worker.fetch("http://example.com/mcp", {
       method: "POST",
       headers: { "content-type": "application/json" },
