@@ -255,4 +255,6 @@ Two attackers went through the exchange (W-1 to W-14) and the person's page (P1 
 | No most of 1,000 holds                                       | `promise resolved "true" instead of rejecting`                           |
 | Holds that never end by themselves                           | `expected false to be true`                                              |
 
+A test of entry 10, "takes a decision in the last seconds of the hour", failed once in a fresh clone of `55f0c39` under load (`expected '/approve/P-5?notice=expired#news' to be '/approve/P-5?notice=approved#news'`): it moved the sandbox's clock to 60 seconds before the hour, signed in and read two forms, then moved it 50 seconds more, so more than 10 real seconds in between let the proposal expire. The second move now subtracts the real time that passed. With 12 seconds of waiting put in after the forms, the old test fails with that same line and the new one passes.
+
 The pictures of the consent page that changed were drawn again: 40, with a new one of the long host. The approval page's stylesheet gained `overflow-wrap: break-word` on `main`, which changes a line only where a word is longer than it; its pictures were not drawn again.

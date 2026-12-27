@@ -442,6 +442,7 @@ describe("a decision on the page", () => {
     const early = await propose("propose_close", { ticket_id: "T-1030" });
     const late = await propose("propose_close", { ticket_id: "T-1032" });
     await sandboxOf("sandbox-agent").travel(hour - 60 * 1000);
+    const moved = Date.now();
     const cookie = await signIn("supervisor", "supervisor");
     const formFor = async (id: string) => {
       const read = await visit(`/approve/${id}`, { cookie });
@@ -453,7 +454,7 @@ describe("a decision on the page", () => {
     };
     const first = await formFor(early);
     const second = await formFor(late);
-    await sandboxOf("sandbox-agent").travel(50 * 1000);
+    await sandboxOf("sandbox-agent").travel(50 * 1000 - (Date.now() - moved));
     expect(
       (await visit(`/approve/${early}`, { cookie, form: first })).headers.get(
         "location",
