@@ -1,15 +1,33 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  type AccessRole,
+  type CreditItem,
   type Priority,
   type Team,
+  type ToolName,
+  creditBases,
+  creditRuling,
+  isAccessRole,
+  mayApprove,
   toolNames,
+  usd,
   world,
 } from "@countersign-desk/core";
 import {
+  type ApprovalRow,
   type AuditEntry,
   type AuditPage,
   type AuditReason,
   type AuditRow,
+  type CreditArguments,
+  type DecisionRequest,
+  type Executed,
+  type OutboxRow,
+  type ProposalInput,
+  type ProposalReview,
+  type ProposalRow,
+  type ProposalView,
+  type Proposed,
   type CustomerOrders,
   type CustomerView,
   type Done,
@@ -20,10 +38,23 @@ import {
   type OrderView,
   type TicketView,
   auditReasons,
+  canonicalJson,
+  creditArgumentsOf,
   creditedUnits,
+  decisionAction,
+  duplicateChargeBasis,
+  isErased,
+  policyProposalOf,
+  proposalHash,
+  proposalIdOf,
+  proposalLifetimeMs,
+  proposalNumber,
+  proposalView,
+  replyProblem,
   customerOrdersRead,
   customerRead,
   emptyOverlay,
+  freshSchema,
   isRecordId,
   noteProblem,
   wellFormedTraceparent,
@@ -55,7 +86,15 @@ export const maxAuditPage = 100;
 
 const maxLifetimeSeconds = 24 * 60 * 60;
 
-const sanitized = (entry: AuditEntry): AuditEntry => {
+interface AuditSubject {
+  readonly principal: string;
+  readonly role: AccessRole;
+  readonly tool: ToolName | "unknown" | typeof decisionAction;
+  readonly record: string | null;
+  readonly traceparent: string | null;
+}
+
+const sanitized = (entry: AuditEntry): AuditSubject => {
   return {
     principal: entry.principal,
     role: entry.role,
@@ -71,7 +110,17 @@ const sanitized = (entry: AuditEntry): AuditEntry => {
 
 interface Decision<T> {
   readonly reason: AuditReason;
+  readonly why?: string;
   readonly produce?: (now: string) => T;
+}
+
+interface Inside {
+  readonly overlay: Overlay;
+  readonly now: string;
+  readonly nowMs: number;
+  readonly firstChange: string;
+  readonly expired: boolean;
+  readonly entry: AuditSubject;
 }
 
 const fromRead = <T>(read: Done<T>): Decision<T> => {
@@ -122,6 +171,10 @@ const unitsBySku = (items: unknown) => {
 export class Sandbox extends DurableObject<Env> {
   private readonly meter = { rowsRead: 0, rowsWritten: 0, alarmsSet: 0 };
 
+  protected now(): number {
+    return Date.now();
+  }
+
   private exec<Row>(query: string, ...bindings: SqlStorageValue[]): Row[] {
     const cursor = this.ctx.storage.sql.exec(query, ...bindings);
     const rows = cursor.toArray();
@@ -169,7 +222,9 @@ export class Sandbox extends DurableObject<Env> {
   }
 
   private migrateFrom(version: number) {
-    for (const statement of migrations.slice(version).flat()) {
+    for (const statement of version === 0
+      ? freshSchema
+      : migrations.slice(version).flat()) {
       this.exec(statement);
     }
     this.exec(
@@ -184,7 +239,7 @@ export class Sandbox extends DurableObject<Env> {
     }
     const lifetime = this.lifetimeMs();
     const firstChange = Date.parse(this.meta("first_change_at") ?? "");
-    if (!Number.isFinite(firstChange) || Date.now() >= firstChange + lifetime) {
+    if (!Number.isFinite(firstChange) || this.now() >= firstChange + lifetime) {
       await this.reset();
       return;
     }
@@ -209,10 +264,12 @@ export class Sandbox extends DurableObject<Env> {
     }
   }
 
-  private async write(change: (now: string) => void) {
+  private async write(
+    change: (now: string, nowMs: number, firstChange: string) => void,
+  ) {
     await this.prepare();
     const fresh = !this.hasOverlay();
-    const now = Date.now();
+    const now = this.now();
     const lifetime = this.lifetimeMs();
     this.ctx.storage.transactionSync(() => {
       if (fresh) {
@@ -222,7 +279,11 @@ export class Sandbox extends DurableObject<Env> {
           new Date(now).toISOString(),
         );
       }
-      change(new Date(now).toISOString());
+      change(
+        new Date(now).toISOString(),
+        now,
+        this.meta("first_change_at") ?? "",
+      );
     });
     if (fresh) {
       this.meter.alarmsSet += 1;
@@ -232,9 +293,10 @@ export class Sandbox extends DurableObject<Env> {
 
   private async overlay(): Promise<Overlay> {
     await this.prepare();
-    if (!this.hasOverlay()) {
-      return emptyOverlay;
-    }
+    return this.hasOverlay() ? this.readOverlay() : emptyOverlay;
+  }
+
+  private readOverlay(): Overlay {
     return {
       ticketChanges: this.exec(
         "SELECT ticket_id, priority, team, status, changed_at FROM ticket_changes",
@@ -463,7 +525,7 @@ export class Sandbox extends DurableObject<Env> {
     });
   }
 
-  private insertAudit(entry: AuditEntry, reason: AuditReason, now: string) {
+  private insertAudit(entry: AuditSubject, reason: AuditReason, now: string) {
     this.exec(
       "INSERT INTO audit_log (at, principal, role, tool, record, outcome, reason, traceparent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       now,
@@ -477,23 +539,31 @@ export class Sandbox extends DurableObject<Env> {
     );
   }
 
-  private async audited<T>(
-    given: AuditEntry,
-    decide: (overlay: Overlay) => Decision<T>,
+  private async recorded<T>(
+    entry: AuditSubject,
+    decide: (inside: Inside) => Decision<T>,
   ): Promise<Done<T>> {
-    const entry = sanitized(given);
     try {
-      const overlay = await this.overlay();
-      const decision = decide(overlay);
-      const ok = outcomeOf(decision.reason) === "ok";
-      let result: T | undefined;
-      await this.write((now) => {
-        if (ok && decision.produce !== undefined) {
-          result = decision.produce(now);
-        }
+      let settled: Done<T> = { refused: "failed" };
+      await this.write((now, nowMs, firstChange) => {
+        const lifetime = this.lifetimeMs();
+        const decision = decide({
+          overlay: this.readOverlay(),
+          now,
+          nowMs,
+          firstChange,
+          expired: nowMs >= Date.parse(firstChange) + lifetime,
+          entry,
+        });
+        settled =
+          decision.produce !== undefined
+            ? { done: decision.produce(now) }
+            : decision.why === undefined
+              ? { refused: decision.reason }
+              : { refused: decision.reason, why: decision.why };
         this.insertAudit(entry, decision.reason, now);
       });
-      return ok ? { done: result as T } : { refused: decision.reason };
+      return settled;
     } catch (error) {
       if (!(error instanceof Refusal)) {
         try {
@@ -512,19 +582,28 @@ export class Sandbox extends DurableObject<Env> {
     }
   }
 
+  private audited<T>(
+    given: AuditEntry,
+    decide: (inside: Inside) => Decision<T>,
+  ): Promise<Done<T>> {
+    return this.recorded(sanitized(given), decide);
+  }
+
   readTickets(entry: AuditEntry): Promise<Done<TicketView[]>> {
-    return this.audited(entry, (overlay) => {
+    return this.audited(entry, ({ overlay }) => {
       const tickets = ticketsRead(overlay);
       return { reason: "done", produce: () => tickets };
     });
   }
 
   readTicket(entry: AuditEntry, id: string): Promise<Done<TicketView>> {
-    return this.audited(entry, (overlay) => fromRead(ticketRead(overlay, id)));
+    return this.audited(entry, ({ overlay }) =>
+      fromRead(ticketRead(overlay, id)),
+    );
   }
 
   readCustomer(entry: AuditEntry, id: string): Promise<Done<CustomerView>> {
-    return this.audited(entry, (overlay) =>
+    return this.audited(entry, ({ overlay }) =>
       fromRead(customerRead(overlay, id)),
     );
   }
@@ -534,7 +613,7 @@ export class Sandbox extends DurableObject<Env> {
     customerId: string,
     orderId?: string,
   ): Promise<Done<CustomerOrders>> {
-    return this.audited(entry, (overlay) =>
+    return this.audited(entry, ({ overlay }) =>
       fromRead(customerOrdersRead(overlay, customerId, orderId)),
     );
   }
@@ -561,7 +640,7 @@ export class Sandbox extends DurableObject<Env> {
     ticketId: string,
     body: string,
   ): Promise<Done<NoteWritten>> {
-    return this.audited(entry, (overlay): Decision<NoteWritten> => {
+    return this.audited(entry, ({ overlay }): Decision<NoteWritten> => {
       const ticket = seedTicket(ticketId);
       if (ticket === undefined) {
         return { reason: "not_found" };
@@ -574,14 +653,12 @@ export class Sandbox extends DurableObject<Env> {
         at,
         body: { untrusted: redactorFor(overlay)(body), writtenBy: "caller" },
       });
-      const [existing] = this.hasOverlay()
-        ? this.exec<{ id: number; written_at: string }>(
-            "SELECT id, written_at FROM notes WHERE ticket_id = ? AND author = ? AND body = ? ORDER BY id LIMIT 1",
-            ticket.id,
-            entry.principal,
-            body,
-          )
-        : [];
+      const [existing] = this.exec<{ id: number; written_at: string }>(
+        "SELECT id, written_at FROM notes WHERE ticket_id = ? AND author = ? AND body = ? ORDER BY id LIMIT 1",
+        ticket.id,
+        entry.principal,
+        body,
+      );
       if (existing !== undefined) {
         return {
           reason: "unchanged",
@@ -612,7 +689,7 @@ export class Sandbox extends DurableObject<Env> {
     ticketId: string,
     fields: { readonly priority?: unknown; readonly team?: unknown },
   ): Promise<Done<FieldsSet>> {
-    return this.audited(entry, (overlay): Decision<FieldsSet> => {
+    return this.audited(entry, ({ overlay }): Decision<FieldsSet> => {
       const ticket = seedTicket(ticketId);
       if (ticket === undefined) {
         return { reason: "not_found" };
@@ -669,6 +746,521 @@ export class Sandbox extends DurableObject<Env> {
           return { before, after, changed: true };
         },
       };
+    });
+  }
+
+  private proposalRow(id: number): ProposalRow | undefined {
+    return this.exec<ProposalRow>(
+      "SELECT id, kind, ticket_id, arguments, proposer, proposer_role, proposed_at, expires_at FROM proposals WHERE id = ?",
+      id,
+    )[0];
+  }
+
+  private approvalRow(id: number): ApprovalRow | undefined {
+    return this.exec<ApprovalRow>(
+      "SELECT proposal_id, decision, hash, first_change_at, approver, approver_role, decided_at, executed_at, executed_by FROM approvals WHERE proposal_id = ?",
+      id,
+    )[0];
+  }
+
+  private shown(row: ProposalRow, inside: Inside): ProposalView {
+    return proposalView(
+      row,
+      this.approvalRow(row.id),
+      this.readOverlay(),
+      inside.nowMs,
+    );
+  }
+
+  private creditProblem(
+    ticketId: string,
+    given: CreditArguments,
+    overlay: Overlay,
+  ): Decision<never> | null {
+    const ticket = seedTicket(ticketId);
+    const order = seedOrder(given.order_id);
+    if (ticket === undefined) {
+      return { reason: "not_found" };
+    }
+    if (order === undefined) {
+      return { reason: "order_not_found" };
+    }
+    const earlier =
+      given.first_ticket_id === null
+        ? ticket
+        : seedTicket(given.first_ticket_id);
+    if (
+      earlier === undefined ||
+      earlier.customer !== ticket.customer ||
+      (earlier !== ticket && earlier.createdAt >= ticket.createdAt)
+    ) {
+      return {
+        reason: "earlier_ticket_invalid",
+        why: `first_ticket_id must name an earlier ticket of ${ticket.customer}, the customer of ${ticket.id}`,
+      };
+    }
+    const merged = mergeOrder(order, overlay);
+    const ruling = creditRuling({
+      order: merged,
+      customer: ticket.customer,
+      basis: given.basis,
+      items: given.items,
+      firstWrote:
+        earlier.messages.find((message) => message.from === "customer")?.at ??
+        earlier.createdAt,
+      judgedAt: world.meta.asOf,
+      credited: merged.credits.some(({ items }) => items === null)
+        ? null
+        : creditedUnits(merged),
+      windowDays: world.policy.refundWindowDays,
+    });
+    if (ruling.refused !== undefined) {
+      return { reason: ruling.refused, why: ruling.why };
+    }
+    return ruling.allowedCents === given.amount_cents
+      ? null
+      : {
+          reason: "amount_not_allowed",
+          why: `the policy allows ${usd(ruling.allowedCents)} (${String(ruling.allowedCents)} cents) for this credit, not ${usd(given.amount_cents)} (KB-01)`,
+        };
+  }
+
+  private creditArguments(input: Record<string, unknown>) {
+    const items: unknown = input["items"];
+    if (
+      typeof input["orderId"] !== "string" ||
+      !(creditBases as readonly unknown[]).includes(input["basis"]) ||
+      !Array.isArray(items) ||
+      !Number.isSafeInteger(input["amountCents"]) ||
+      (input["amountCents"] as number) < 1 ||
+      (input["firstTicketId"] !== null &&
+        typeof input["firstTicketId"] !== "string")
+    ) {
+      return null;
+    }
+    const list: CreditItem[] = [];
+    for (const item of items as unknown[]) {
+      const record: { sku?: unknown; quantity?: unknown } =
+        typeof item === "object" && item !== null ? item : {};
+      if (
+        typeof record.sku !== "string" ||
+        !Number.isSafeInteger(record.quantity) ||
+        (record.quantity as number) < 1 ||
+        list.some(({ sku }) => sku === record.sku)
+      ) {
+        return null;
+      }
+      list.push({ sku: record.sku, quantity: record.quantity as number });
+    }
+    if ((input["basis"] === "lost-parcel") !== (list.length === 0)) {
+      return null;
+    }
+    const credit: CreditArguments = {
+      amount_cents: input["amountCents"] as number,
+      basis: input["basis"] as CreditArguments["basis"],
+      first_ticket_id: input["firstTicketId"] as string | null,
+      items: list.sort((a, b) => (a.sku < b.sku ? -1 : 1)),
+      order_id: input["orderId"],
+    };
+    return credit;
+  }
+
+  private proposalArguments(
+    input: Record<string, unknown>,
+    inside: Inside,
+  ): Decision<never> | Record<string, unknown> {
+    const { overlay } = inside;
+    const ticket = seedTicket(input["ticketId"]);
+    if (ticket === undefined) {
+      return { reason: "not_found" };
+    }
+    switch (input["kind"]) {
+      case "reply": {
+        const problem = replyProblem(input["body"]);
+        if (problem !== null) {
+          return { reason: "invalid_arguments", why: problem };
+        }
+        return isErased(ticket.customer, overlay)
+          ? { reason: "customer_erased" }
+          : { body: input["body"] };
+      }
+      case "close": {
+        const closed = overlay.ticketChanges.some(
+          (row) => row.ticket_id === ticket.id && row.status === "closed",
+        );
+        return closed ? { reason: "ticket_closed" } : {};
+      }
+      case "erase_customer": {
+        const customer = seedCustomer(input["customerId"]);
+        if (customer === undefined) {
+          return { reason: "not_found" };
+        }
+        if (customer.id !== ticket.customer) {
+          return { reason: "not_ticket_customer" };
+        }
+        return isErased(customer.id, overlay)
+          ? { reason: "customer_erased" }
+          : { customer_id: customer.id };
+      }
+      case "credit": {
+        if (input["basis"] === duplicateChargeBasis) {
+          return { reason: "no_basis" };
+        }
+        const credit = this.creditArguments(input);
+        if (credit === null) {
+          return { reason: "invalid_arguments" };
+        }
+        return this.creditProblem(ticket.id, credit, overlay) ?? { ...credit };
+      }
+      default:
+        return { reason: "invalid_arguments" };
+    }
+  }
+
+  propose(entry: AuditEntry, input: ProposalInput): Promise<Done<Proposed>> {
+    return this.audited(entry, (inside): Decision<Proposed> => {
+      if (inside.expired) {
+        return { reason: "sandbox_expired" };
+      }
+      const given: Record<string, unknown> =
+        typeof input === "object" && input !== null ? { ...input } : {};
+      const made = this.proposalArguments(given, inside);
+      if ("reason" in made && typeof made["reason"] === "string") {
+        return made as Decision<never>;
+      }
+      const kind = given["kind"] as ProposalRow["kind"];
+      const ticketId = given["ticketId"] as string;
+      const text = canonicalJson(made);
+      const [existing] = this.exec<ProposalRow>(
+        "SELECT id, kind, ticket_id, arguments, proposer, proposer_role, proposed_at, expires_at FROM proposals WHERE proposer = ? AND kind = ? AND ticket_id = ? AND arguments = ? AND expires_at > ? AND id NOT IN (SELECT proposal_id FROM approvals) ORDER BY id DESC LIMIT 1",
+        inside.entry.principal,
+        kind,
+        ticketId,
+        text,
+        inside.now,
+      );
+      if (existing !== undefined) {
+        return {
+          reason: "unchanged",
+          produce: () => ({
+            proposal: this.shown(existing, inside),
+            created: false,
+          }),
+        };
+      }
+      return {
+        reason: "done",
+        produce: (now) => {
+          const [row] = this.exec<ProposalRow>(
+            "INSERT INTO proposals (kind, ticket_id, arguments, proposer, proposer_role, proposed_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, kind, ticket_id, arguments, proposer, proposer_role, proposed_at, expires_at",
+            kind,
+            ticketId,
+            text,
+            inside.entry.principal,
+            inside.entry.role,
+            now,
+            new Date(inside.nowMs + proposalLifetimeMs).toISOString(),
+          );
+          return {
+            proposal: this.shown(row ?? refuse("no proposal"), inside),
+            created: true,
+          };
+        },
+      };
+    });
+  }
+
+  readProposal(entry: AuditEntry, id: string): Promise<Done<ProposalView>> {
+    return this.audited(entry, (inside): Decision<ProposalView> => {
+      const number = proposalNumber(id);
+      const row = number === null ? undefined : this.proposalRow(number);
+      return row === undefined
+        ? { reason: "not_found" }
+        : { reason: "done", produce: () => this.shown(row, inside) };
+    });
+  }
+
+  private effectProblem(
+    row: ProposalRow,
+    overlay: Overlay,
+  ): Decision<never> | null {
+    const ticket = seedTicket(row.ticket_id);
+    if (ticket === undefined) {
+      return { reason: "not_found" };
+    }
+    const given = JSON.parse(row.arguments) as Record<string, unknown>;
+    switch (row.kind) {
+      case "reply":
+        return isErased(ticket.customer, overlay)
+          ? { reason: "customer_erased" }
+          : null;
+      case "close":
+        return null;
+      case "erase_customer":
+        return given["customer_id"] !== ticket.customer
+          ? { reason: "not_ticket_customer" }
+          : isErased(ticket.customer, overlay)
+            ? { reason: "customer_erased" }
+            : null;
+      case "credit": {
+        const credit = creditArgumentsOf(row);
+        return credit === null
+          ? { reason: "invalid_arguments" }
+          : this.creditProblem(row.ticket_id, credit, overlay);
+      }
+    }
+  }
+
+  private effect(row: ProposalRow, now: string): string {
+    const ticket = seedTicket(row.ticket_id) ?? refuse("unknown ticket");
+    const given = JSON.parse(row.arguments) as Record<string, unknown>;
+    switch (row.kind) {
+      case "reply": {
+        const [sent] = this.exec<{ id: number }>(
+          "INSERT INTO outbox (proposal_id, ticket_id, customer_id, body, sent_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+          row.id,
+          ticket.id,
+          ticket.customer,
+          String(given["body"]),
+          now,
+        );
+        return `The reply is in this sandbox's outbox as message ${String(sent?.id ?? 0)}, addressed to the account of ${ticket.customer}. Nothing was sent outside the sandbox.`;
+      }
+      case "close":
+        this.exec(
+          "INSERT INTO ticket_changes (ticket_id, status, changed_at) VALUES (?, 'closed', ?) ON CONFLICT (ticket_id) DO UPDATE SET status = 'closed', changed_at = excluded.changed_at",
+          ticket.id,
+          now,
+        );
+        return `${ticket.id} is closed.`;
+      case "erase_customer":
+        this.exec(
+          "INSERT INTO erasures (customer_id, erased_at) VALUES (?, ?)",
+          ticket.customer,
+          now,
+        );
+        return `${ticket.customer} is erased in this sandbox.`;
+      case "credit": {
+        const credit = creditArgumentsOf(row) ?? refuse("no credit");
+        const [made] = this.exec<{ id: number }>(
+          "INSERT INTO credits (order_id, cents, credited_at) VALUES (?, ?, ?) RETURNING id",
+          credit.order_id,
+          credit.amount_cents,
+          now,
+        );
+        for (const item of credit.items) {
+          this.exec(
+            "INSERT INTO credit_items (credit_id, sku, quantity) VALUES (?, ?, ?)",
+            made?.id ?? null,
+            item.sku,
+            item.quantity,
+          );
+        }
+        return `${usd(credit.amount_cents)} is credited on ${credit.order_id}.`;
+      }
+    }
+  }
+
+  executeProposal(entry: AuditEntry, id: string): Promise<Done<Executed>> {
+    return this.audited(entry, (inside): Decision<Executed> => {
+      const number = proposalNumber(id);
+      const row = number === null ? undefined : this.proposalRow(number);
+      if (row === undefined) {
+        return { reason: "not_found" };
+      }
+      if (inside.expired) {
+        return { reason: "sandbox_expired" };
+      }
+      const approval = this.approvalRow(row.id);
+      const expired = inside.nowMs >= Date.parse(row.expires_at);
+      if (
+        approval?.executed_at !== null &&
+        approval?.executed_at !== undefined
+      ) {
+        return {
+          reason: "already_executed",
+          why: `it ran at ${approval.executed_at}, and a proposal runs once`,
+        };
+      }
+      if (approval === undefined) {
+        return expired
+          ? { reason: "proposal_expired" }
+          : {
+              reason: "not_approved",
+              produce: () => ({
+                status: "pending",
+                proposal: this.shown(row, inside),
+              }),
+            };
+      }
+      if (approval.decision !== "approved") {
+        return { reason: "rejected" };
+      }
+      if (expired) {
+        return { reason: "proposal_expired" };
+      }
+      if (approval.first_change_at !== inside.firstChange) {
+        return { reason: "approval_mismatch" };
+      }
+      if (approval.hash !== proposalHash(inside.firstChange, row)) {
+        return { reason: "approval_mismatch" };
+      }
+      if (approval.approver === row.proposer) {
+        return { reason: "self_approval" };
+      }
+      if (!mayApprove(approval.approver_role, policyProposalOf(row))) {
+        return { reason: "approval_role_refused" };
+      }
+      const problem = this.effectProblem(row, inside.overlay);
+      if (problem !== null) {
+        return problem;
+      }
+      return {
+        reason: "done",
+        produce: (now) => {
+          const effect = this.effect(row, now);
+          this.exec(
+            "UPDATE approvals SET executed_at = ?, executed_by = ? WHERE proposal_id = ?",
+            now,
+            inside.entry.principal,
+            row.id,
+          );
+          return {
+            status: "executed",
+            proposal: this.shown(row, inside),
+            effect,
+          };
+        },
+      };
+    });
+  }
+
+  recordDecision(request: DecisionRequest): Promise<Done<ProposalView>> {
+    const given: Partial<DecisionRequest> =
+      typeof request === "object" && request !== null ? request : {};
+    const approver: Partial<DecisionRequest["approver"]> =
+      typeof given.approver === "object" && given.approver !== null
+        ? given.approver
+        : {};
+    const subject = approver.subject;
+    const role: unknown = approver.role;
+    if (
+      approver.session !== "approval_page" ||
+      typeof subject !== "string" ||
+      subject.length < 1 ||
+      subject.length > 200 ||
+      !isAccessRole(role)
+    ) {
+      return Promise.reject(
+        new Error(
+          "a decision needs a person signed in on the approval page, with a subject and a role",
+        ),
+      );
+    }
+    const number = proposalNumber(given.proposalId);
+    const entry: AuditSubject = {
+      principal: subject,
+      role,
+      tool: decisionAction,
+      record: number === null ? null : proposalIdOf(number),
+      traceparent: null,
+    };
+    return this.recorded(entry, (inside): Decision<ProposalView> => {
+      const row = number === null ? undefined : this.proposalRow(number);
+      if (row === undefined) {
+        return { reason: "not_found" };
+      }
+      if (inside.expired) {
+        return { reason: "sandbox_expired" };
+      }
+      if (this.approvalRow(row.id) !== undefined) {
+        return { reason: "already_decided" };
+      }
+      if (inside.nowMs >= Date.parse(row.expires_at)) {
+        return { reason: "proposal_expired" };
+      }
+      if (
+        typeof given.shownHash !== "string" ||
+        given.shownHash !== proposalHash(inside.firstChange, row)
+      ) {
+        return { reason: "approval_mismatch" };
+      }
+      if (subject === row.proposer) {
+        return { reason: "self_approval" };
+      }
+      if (!mayApprove(role, policyProposalOf(row))) {
+        return { reason: "approval_role_refused" };
+      }
+      if (given.verdict !== "approve" && given.verdict !== "reject") {
+        return { reason: "invalid_arguments" };
+      }
+      const shownHash = given.shownHash;
+      const approved = given.verdict === "approve";
+      return {
+        reason: approved ? "approved" : "declined",
+        produce: (now) => {
+          this.exec(
+            "INSERT INTO approvals (proposal_id, decision, hash, first_change_at, approver, approver_role, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            row.id,
+            approved ? "approved" : "rejected",
+            shownHash,
+            inside.firstChange,
+            subject,
+            role,
+            now,
+          );
+          return this.shown(row, inside);
+        },
+      };
+    });
+  }
+
+  reviewProposal(id: string): Promise<ProposalReview | null> {
+    return this.guarded(async () => {
+      await this.prepare();
+      const number = proposalNumber(id);
+      if (!this.hasOverlay() || number === null) {
+        return null;
+      }
+      const row = this.proposalRow(number);
+      return row === undefined
+        ? null
+        : {
+            proposal: proposalView(
+              row,
+              this.approvalRow(row.id),
+              this.readOverlay(),
+              this.now(),
+            ),
+            hash: proposalHash(this.meta("first_change_at") ?? "", row),
+          };
+    });
+  }
+
+  outbox(): Promise<OutboxRow[]> {
+    return this.guarded(async () => {
+      await this.prepare();
+      if (!this.hasOverlay()) {
+        return [];
+      }
+      const redact = redactorFor(this.readOverlay());
+      return this.exec<{
+        id: number;
+        proposal_id: number;
+        ticket_id: string;
+        customer_id: string;
+        body: string;
+        sent_at: string;
+      }>(
+        "SELECT id, proposal_id, ticket_id, customer_id, body, sent_at FROM outbox ORDER BY id",
+      ).map((row) => ({
+        id: row.id,
+        proposalId: proposalIdOf(row.proposal_id),
+        ticket: row.ticket_id,
+        customer: row.customer_id,
+        body: { untrusted: redact(row.body), writtenBy: "caller" },
+        sentAt: row.sent_at,
+      }));
     });
   }
 

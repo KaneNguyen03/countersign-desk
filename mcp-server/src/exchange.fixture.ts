@@ -13,6 +13,7 @@ import {
   type DeskView,
   type FieldChange,
   type GateReason,
+  type ProposalInput,
   type RecordedReason,
   seedView,
 } from "./store.ts";
@@ -134,6 +135,18 @@ const stubOf = (sandbox: string, view: DeskView, calls: SandboxCall[]) => {
     ) => {
       noted("writeTicketFields", entry);
       return view.setTicketFields(ticketId, fields);
+    },
+    propose: (entry: AuditEntry, input: ProposalInput) => {
+      noted("propose", entry);
+      return view.propose(input);
+    },
+    readProposal: (entry: AuditEntry, id: string) => {
+      noted("readProposal", entry);
+      return view.proposal(id);
+    },
+    executeProposal: (entry: AuditEntry, id: string) => {
+      noted("executeProposal", entry);
+      return view.execute(id);
     },
   };
 };

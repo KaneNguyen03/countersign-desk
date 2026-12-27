@@ -433,7 +433,7 @@ describe("the audit log, through the sandbox's own methods", () => {
     );
     await step("reset", () => stub.reset());
     expect(steps).toEqual({
-      firstCall: 20,
+      firstCall: 27,
       read: 1,
       note: 2,
       sameNote: 1,

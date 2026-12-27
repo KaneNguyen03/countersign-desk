@@ -5,6 +5,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { createHash } from "node:crypto";
 import {
+  type ToolKind,
   isToolName,
   mayCall,
   toolKinds,
@@ -404,13 +405,18 @@ const outcomeOfCall = (
       ? "needs_sign_in"
       : gateReason(caller, name);
 
+const rowsOfKind: Readonly<Record<ToolKind, number>> = {
+  read: 0,
+  write: estimatedRows.write,
+  propose: estimatedRows.proposal,
+  execute: estimatedRows.execution,
+};
+
 const rowsOfCall = (caller: Caller, name: unknown, refused: boolean) =>
   caller.kind === "anonymous"
     ? 0
     : estimatedRows.auditedCall +
-      (!refused && isToolName(name) && toolKinds[name] === "write"
-        ? estimatedRows.write
-        : 0);
+      (!refused && isToolName(name) ? rowsOfKind[toolKinds[name]] : 0);
 
 const limitTexts: Readonly<Record<Limit, string>> = {
   principal_window: `Too many requests from you: at most ${String(principalLimits.requestsPerWindow)} in ${String(principalLimits.windowSeconds)} seconds.`,

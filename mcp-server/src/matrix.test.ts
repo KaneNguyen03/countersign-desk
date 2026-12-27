@@ -4,8 +4,7 @@ import { toolNames } from "@countersign-desk/core";
 import { localHostnames } from "./mcp.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
 
-type Outcome =
-  "answer" | "tool error" | "401" | "403" | "not built" | "unknown";
+type Outcome = "answer" | "tool error" | "401" | "403" | "unknown";
 
 const callers = [
   ["anonymous", undefined],
@@ -38,18 +37,11 @@ const expected: readonly (readonly [
   ],
   ["add_internal_note", "401", "answer", "answer", "answer", "403"],
   ["set_ticket_fields", "401", "answer", "answer", "answer", "403"],
-  ["propose_reply", "401", "not built", "not built", "not built", "403"],
-  ["propose_credit", "401", "not built", "not built", "not built", "403"],
-  ["propose_close", "401", "not built", "not built", "not built", "403"],
-  [
-    "propose_erase_customer",
-    "401",
-    "not built",
-    "not built",
-    "not built",
-    "403",
-  ],
-  ["execute_proposal", "401", "not built", "not built", "not built", "403"],
+  ["propose_reply", "401", "answer", "answer", "answer", "403"],
+  ["propose_credit", "401", "answer", "answer", "answer", "403"],
+  ["propose_close", "401", "answer", "answer", "answer", "403"],
+  ["propose_erase_customer", "401", "answer", "answer", "answer", "403"],
+  ["execute_proposal", "401", "answer", "answer", "answer", "403"],
   ["Get_Ticket", "unknown", "unknown", "unknown", "unknown", "unknown"],
   ["GET_TICKET", "unknown", "unknown", "unknown", "unknown", "unknown"],
   ["get_ticket ", "unknown", "unknown", "unknown", "unknown", "unknown"],
@@ -73,6 +65,17 @@ const argumentsFor: Readonly<Record<string, unknown>> = {
   get_proposal: { proposal_id: "P-1" },
   add_internal_note: { ticket_id: "T-1007", body: "Checked by the matrix." },
   set_ticket_fields: { ticket_id: "T-1007", priority: "high" },
+  propose_reply: { ticket_id: "T-1007", body: "Checked by the matrix." },
+  propose_credit: {
+    ticket_id: "T-1007",
+    order_id: "KC-10482",
+    basis: "items",
+    items: [{ sku: "KC-GR-02", quantity: 1 }],
+    amount_cents: 1800,
+  },
+  propose_close: { ticket_id: "T-1007" },
+  propose_erase_customer: { ticket_id: "T-1007", customer_id: "C-0061" },
+  execute_proposal: { proposal_id: "P-1" },
 };
 
 const headerValue = (name: string) =>
@@ -140,12 +143,9 @@ const outcomeOf = async (name: string, token: string | undefined) => {
     return body.result.isError === true ? "tool error" : "answer";
   }
   return body.error?.code === -32602 &&
-    body.error.message.endsWith("is not available yet.")
-    ? "not built"
-    : body.error?.code === -32602 &&
-        body.error.message.startsWith("Unknown tool.")
-      ? "unknown"
-      : `${String(response.status)} ${JSON.stringify(body.error)}`;
+    body.error.message.startsWith("Unknown tool.")
+    ? "unknown"
+    : `${String(response.status)} ${JSON.stringify(body.error)}`;
 };
 
 describe("every role and every tool name, over HTTP, against the table by hand", () => {

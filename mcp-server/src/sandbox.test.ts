@@ -479,7 +479,7 @@ describe("rows written, measured", () => {
     );
     expect(rows).toEqual({
       openAndRead: 0,
-      firstChange: 20,
+      firstChange: 27,
       firstChangeAlarms: 1,
       secondChange: 1,
       note: 1,
