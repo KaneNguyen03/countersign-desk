@@ -310,7 +310,7 @@ These rules hold from entry 1: one entry per pull request; no code comments; doc
 - **Tool calling.** How reliably any free Workers AI model runs a multi-step tool loop; the docs show one round trip [S31]. Only the spike can tell.
 - **Tokens and billing.** Real tokens per run; whether reasoning tokens bill as output; whether binding responses carry usage figures for the meter.
 - **Other models.** Whether granite-4.0-h-micro, gpt-oss, llama-4-scout and mistral-small accept `tools` through the binding; their pages show the badge but no `tools` input.
-- **URL elicitation on Cloudflare.** Whether `agents`' `createMcpHandler`, with its pinned server version, passes `inputRequired.elicitUrl` through [S13]. Also whether the SDK's own handler runs on Workers.
+- **URL elicitation on Cloudflare.** Whether `agents`' `createMcpHandler`, with its pinned server version, passes `inputRequired.elicitUrl` through [S13]. Also whether the SDK's own handler runs on Workers. *Entry 11, 27 December 2026:* it does, on `workerd`, with `agents`' handler and SDK 2.6.0; the SDK refuses with `-32021` an input request the client did not declare. Whether the SDK's own handler runs on Workers stays open, since entry 11 did not need it.
 - **Clients and `iss`.** Which MCP clients support 2026-07-28 and URL mode. Whether workers-oauth-provider emits the RFC 9207 `iss` parameter.
 - **Account limits.** KV writes per OAuth grant. Whether static-asset requests and requests blocked by the WAF count toward the 100,000. The scope of the Workflows subrequest limit [S17]. Whether the zone's single free WAF rule is still unused.
 - **Contact Sheet's daily Neuron use.** Not measured: that project was not read for this plan.

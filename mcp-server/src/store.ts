@@ -844,6 +844,7 @@ export interface ProposalView {
   readonly draft: Untrusted | null;
   readonly customer: string | null;
   readonly credit: CreditShown | null;
+  readonly fingerprint: string;
 }
 
 export interface Proposed {
@@ -1009,11 +1010,14 @@ export const statusOf = (
           ? "approved"
           : "pending";
 
+export const fingerprintLength = 12;
+
 export const proposalView = (
   row: ProposalRow,
   approval: ApprovalRow | undefined,
   overlay: Overlay,
   nowMs: number,
+  firstChangeAt: string,
 ): ProposalView => {
   const redact = redactorFor(overlay);
   const given = JSON.parse(row.arguments) as Record<string, unknown>;
@@ -1047,5 +1051,6 @@ export const proposalView = (
             firstTicketId: credit.first_ticket_id,
             orderCreditedCents: mergeOrder(order, overlay).refundedCents,
           },
+    fingerprint: proposalHash(firstChangeAt, row).slice(0, fingerprintLength),
   };
 };

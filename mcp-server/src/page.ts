@@ -549,13 +549,15 @@ const decisionForms = (
   state: ItemState,
   token: string,
   reasonMissing: boolean,
+  fingerprint: string | null,
 ) => {
   const { proposal } = item;
+  const target = `/approve/${escaped(proposal.id)}${fingerprint === null ? "" : `?sha256=${escaped(fingerprint)}`}`;
   const action = actionOf(proposal);
   const hidden = `<input type="hidden" name="hash" value="${escaped(item.hash)}"><input type="hidden" name="token" value="${escaped(token)}">`;
   const approve =
     state === "waiting"
-      ? `<form method="post" action="/approve/${escaped(proposal.id)}" class="decide">${hidden}<input type="hidden" name="verdict" value="approve"><button class="button-primary" type="submit">Approve ${escaped(action)}</button></form>`
+      ? `<form method="post" action="${target}" class="decide">${hidden}<input type="hidden" name="verdict" value="approve"><button class="button-primary" type="submit">Approve ${escaped(action)}</button></form>`
       : "";
   const reasons = refusalReasons
     .map(
@@ -565,7 +567,7 @@ const decisionForms = (
     .join("");
   const refuse =
     state === "waiting" || state === "above_role" || state === "cannot_run"
-      ? `<form method="post" action="/approve/${escaped(proposal.id)}" class="decide refuse" id="refuse">${hidden}<input type="hidden" name="verdict" value="reject"><fieldset${reasonMissing ? ' aria-invalid="true"' : ""}><legend>Why refuse? The agent reads this reason.</legend>${reasonMissing ? '<p id="reason-error" class="field-error" tabindex="-1">Choose a reason before you refuse.</p>' : ""}${reasons}</fieldset><button class="button-secondary" type="submit">Refuse ${escaped(action)}</button></form>`
+      ? `<form method="post" action="${target}" class="decide refuse" id="refuse">${hidden}<input type="hidden" name="verdict" value="reject"><fieldset${reasonMissing ? ' aria-invalid="true"' : ""}><legend>Why refuse? The agent reads this reason.</legend>${reasonMissing ? '<p id="reason-error" class="field-error" tabindex="-1">Choose a reason before you refuse.</p>' : ""}${reasons}</fieldset><button class="button-secondary" type="submit">Refuse ${escaped(action)}</button></form>`
       : "";
   return approve + refuse;
 };
@@ -583,6 +585,7 @@ export const proposalPage = (
   session: Session,
   token: string,
   asked: Notice | null,
+  fingerprint: string | null = null,
 ) => {
   const state = stateOf(item, session);
   const { proposal } = item;
@@ -606,7 +609,7 @@ ${news}
 <section aria-labelledby="change"><h2 id="change">${changeHeading(state, item)}</h2>${changeBlock(item, items, state)}</section>
 ${customerBlock(item)}
 <section aria-labelledby="asked"><h2 id="asked">Who asked</h2><dl class="facts"><dt>Proposed by</dt><dd>${markedDraft(item.proposer)}, role ${escaped(item.proposerRole)}</dd><dt>When</dt><dd>${utc(proposal.proposedAt)}</dd><dt>Expires</dt><dd>${utc(proposal.expiresAt)}</dd></dl></section>
-<section aria-labelledby="sign"><h2 id="sign">Signatures</h2>${slots(item, state)}<p class="fingerprint">Fingerprint of what is signed: <span class="mono">sha256 ${escaped(item.hash.slice(0, 4))}…${escaped(item.hash.slice(-4))}</span>. A decision stores it, and the run checks it again.</p>${decisionForms(item, state, token, notice === "reason")}</section>
+<section aria-labelledby="sign"><h2 id="sign">Signatures</h2>${slots(item, state)}<p class="fingerprint">Fingerprint of what is signed: <span class="mono">sha256 ${escaped(item.hash.slice(0, 4))}…${escaped(item.hash.slice(-4))}</span>. A decision stores it, and the run checks it again.</p>${decisionForms(item, state, token, notice === "reason", fingerprint)}</section>
 </article>`;
 };
 
