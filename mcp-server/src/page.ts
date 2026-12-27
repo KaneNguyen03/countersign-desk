@@ -1,4 +1,5 @@
 import {
+  type CreditBasis,
   type Order,
   calendarDaysBetween,
   creditApprovalCapCents,
@@ -217,7 +218,9 @@ const stateSentence = (item: PageItem, state: ItemState, role: SigningRole) => {
     case "above_role":
       return `This needs an ${proposal.approvalNeeds ?? "admin"}'s approval and you are signed in as ${role}, so only refusing is offered. A refusal ends this proposal; an admin can approve it until ${utc(proposal.expiresAt)}.`;
     case "own":
-      return "You proposed this, so you may not decide it: neither approving nor refusing is offered. Somebody else must decide it.";
+      return item.cannotRun === null
+        ? "You proposed this, so you may not decide it: neither approving nor refusing is offered. Somebody else must decide it."
+        : `You proposed this, so you may not decide it, and it can no longer run: ${whyNot(item)}. Its run would be refused; propose again if it is still needed.`;
     case "cannot_run":
       return `This can no longer run: ${whyNot(item)}. Its run would be refused, so only refusing is offered; the agent can propose again.`;
     case "approved":
@@ -345,7 +348,7 @@ const windowCheck = (item: PageItem, record: Order) => {
     : `Delivered ${delivered}. The customer first wrote after the order in ${where} on ${day(first)}: ${days === 0 ? "the day it was delivered" : `day ${String(days)} of 30`}. <span class="article">KB-01</span>`;
 };
 
-const orderBlock = (item: PageItem) => {
+const orderBlock = (item: PageItem, more = "") => {
   const credit = item.proposal.credit;
   const record = order(item);
   if (credit === null || record === undefined) {
@@ -363,7 +366,7 @@ const orderBlock = (item: PageItem) => {
     .join("");
   return `<h3>The order</h3>
 <table class="lines"><caption>Lines of ${escaped(record.id)}, placed ${day(record.placedAt)}</caption><thead><tr><th scope="col">Item</th><th scope="col">Bought</th><th scope="col">Paid</th><th scope="col">In this credit</th></tr></thead><tbody>${lines}</tbody></table>
-<dl class="facts"><dt>Shipped</dt><dd>${record.shippedAt === null ? "not shipped" : day(record.shippedAt)}</dd><dt>Delivered</dt><dd>${record.deliveredAt === null ? "not delivered" : day(record.deliveredAt)}</dd><dt>Shipping</dt><dd class="mono">${dollars(record.shippingCents)}</dd><dt>Order total</dt><dd class="mono">${dollars(record.totalCents)}</dd></dl>`;
+<dl class="facts"><dt>Shipped</dt><dd>${record.shippedAt === null ? "not shipped" : day(record.shippedAt)}</dd><dt>Delivered</dt><dd>${record.deliveredAt === null ? "not delivered" : day(record.deliveredAt)}</dd><dt>Shipping</dt><dd class="mono">${dollars(record.shippingCents)}</dd><dt>Order total</dt><dd class="mono">${dollars(record.totalCents)}</dd>${more}</dl>`;
 };
 
 const capBar = (item: PageItem) => {
@@ -382,7 +385,7 @@ const creditChecks = (item: PageItem, items: readonly PageItem[]) => {
   const record = order(item);
   const ticket = seedTicket(item.proposal.ticket);
   if (credit === null || record === undefined || ticket === undefined) {
-    return "";
+    return null;
   }
   const waiting = items.filter(
     (other) =>
@@ -405,8 +408,16 @@ const creditChecks = (item: PageItem, items: readonly PageItem[]) => {
     `${dollars(credit.amountCents)} is the amount the policy allows for this, computed by the server: ${withShipping ? "the order's total, shipping included, less what was credited already" : "the price paid for these items"}. <span class="article">KB-01</span>`,
     `Up to ${dollars(creditApprovalCapCents)} a supervisor may approve; above it, only an admin. This needs: ${escaped(item.proposal.approvalNeeds ?? "nobody")}. <span class="article">KB-10</span>`,
   ];
-  return `<dl class="facts"><dt>Credited already</dt><dd class="mono">${dollars(credit.orderCreditedCents)}</dd><dt>Approved and not run</dt><dd>${waiting.length === 0 ? "none" : waiting.map((other) => `<a href="/approve/${escaped(other.proposal.id)}">${escaped(other.proposal.id)}</a>, ${dollars(other.proposal.credit?.amountCents ?? 0)}`).join("; ")}</dd></dl>
-<h3>Against the policy</h3>${capBar(item)}<ul class="checks">${checks.map((check) => `<li>${check}</li>`).join("")}</ul>`;
+  return {
+    facts: `<dt>Credited already</dt><dd class="mono">${dollars(credit.orderCreditedCents)}</dd><dt>Approved and not run</dt><dd>${waiting.length === 0 ? "none" : waiting.map((other) => `<a href="/approve/${escaped(other.proposal.id)}">${escaped(other.proposal.id)}</a>, ${dollars(other.proposal.credit?.amountCents ?? 0)}`).join("; ")}</dd>`,
+    checks: `<h3>Against the policy</h3>${capBar(item)}<ul class="checks">${checks.map((check) => `<li>${check}</li>`).join("")}</ul>`,
+  };
+};
+
+const basisPhrase: Readonly<Record<CreditBasis, string>> = {
+  items: "for the items marked below",
+  "lost-parcel": "for the whole parcel, which counts as lost",
+  "cancelled-before-shipping": "for an order cancelled before it shipped",
 };
 
 const changeTable = (
@@ -421,11 +432,12 @@ const changeTable = (
 const draftFigure = (proposal: ProposalView) =>
   `<figure class="draft"><figcaption>The reply exactly as it is stored, written by a caller of the server. Invisible and direction characters are shown as marks in brackets.</figcaption><div class="draft-text" dir="ltr">${proposal.draft === null ? "" : markedDraft(proposal.draft.untrusted)}</div></figure>`;
 
-const canRun = (state: ItemState) =>
-  state === "waiting" ||
-  state === "above_role" ||
-  state === "own" ||
-  state === "approved";
+const canRun = (state: ItemState, item: PageItem) =>
+  item.cannotRun === null &&
+  (state === "waiting" ||
+    state === "above_role" ||
+    state === "own" ||
+    state === "approved");
 
 const changeBlock = (
   item: PageItem,
@@ -435,11 +447,12 @@ const changeBlock = (
   const { proposal } = item;
   const now: readonly [string, string] = ["Now", "After"];
   const nowCaption = "Now, and after it runs";
-  if (canRun(state)) {
+  if (canRun(state, item)) {
     switch (proposal.kind) {
       case "credit": {
         const credited = proposal.credit?.orderCreditedCents ?? 0;
-        return `${changeTable(nowCaption, now, `Order ${escaped(proposal.credit?.orderId ?? "")}, credited`, [dollars(credited), dollars(credited + (proposal.credit?.amountCents ?? 0))], true)}${orderBlock(item)}${creditChecks(item, items)}`;
+        const judged = creditChecks(item, items);
+        return `${changeTable(nowCaption, now, `Order ${escaped(proposal.credit?.orderId ?? "")}, credited`, [dollars(credited), dollars(credited + (proposal.credit?.amountCents ?? 0))], true)}${orderBlock(item, judged?.facts)}${judged?.checks ?? ""}`;
       }
       case "reply":
         return `<p>One new message in this sandbox's outbox, to the account of the ticket's customer. Nothing leaves the sandbox. <span class="article">KB-08</span></p>
@@ -481,7 +494,7 @@ ${draftFigure(proposal)}
   }
   switch (proposal.kind) {
     case "credit":
-      return `<p>A credit of ${dollars(proposal.credit?.amountCents ?? 0)} on ${escaped(proposal.credit?.orderId ?? "")}, on the basis ${escaped(proposal.credit?.basis ?? "")}.</p>${orderBlock(item)}`;
+      return `<p>A credit of ${dollars(proposal.credit?.amountCents ?? 0)} on ${escaped(proposal.credit?.orderId ?? "")} ${proposal.credit === null ? "" : basisPhrase[proposal.credit.basis]}.</p>${orderBlock(item)}`;
     case "reply":
       return `<p>One new message in this sandbox's outbox, to the account of the ticket's customer.</p>${draftFigure(proposal)}`;
     case "close":
@@ -556,8 +569,8 @@ const decisionForms = (
   return approve + refuse;
 };
 
-const changeHeading = (state: ItemState) =>
-  canRun(state)
+const changeHeading = (state: ItemState, item: PageItem) =>
+  canRun(state, item)
     ? "What would change"
     : state === "ran"
       ? "What it changed"
@@ -589,7 +602,7 @@ ${news}
 <h1 id="title">${escaped(titleOf(proposal))}</h1>
 <p class="tag tag-${tone}">${tag}</p>
 <p class="state-sentence">${escaped(stateSentence(item, state, session.role))}</p>
-<section aria-labelledby="change"><h2 id="change">${changeHeading(state)}</h2>${changeBlock(item, items, state)}</section>
+<section aria-labelledby="change"><h2 id="change">${changeHeading(state, item)}</h2>${changeBlock(item, items, state)}</section>
 ${customerBlock(item)}
 <section aria-labelledby="asked"><h2 id="asked">Who asked</h2><dl class="facts"><dt>Proposed by</dt><dd>${markedDraft(item.proposer)}, role ${escaped(item.proposerRole)}</dd><dt>When</dt><dd>${utc(proposal.proposedAt)}</dd><dt>Expires</dt><dd>${utc(proposal.expiresAt)}</dd></dl></section>
 <section aria-labelledby="sign"><h2 id="sign">Signatures</h2>${slots(item, state)}<p class="fingerprint">Fingerprint of what is signed: <span class="mono">sha256 ${escaped(item.hash.slice(0, 4))}…${escaped(item.hash.slice(-4))}</span>. A decision stores it, and the run checks it again.</p>${decisionForms(item, state, token, notice === "reason")}</section>

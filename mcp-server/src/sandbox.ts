@@ -1234,6 +1234,10 @@ export class Sandbox extends DurableObject<Env> {
         };
   }
 
+  async sessionOf(hash: string): Promise<Session | null> {
+    return (await this.sessionNow(hash)) ?? null;
+  }
+
   private async sessionNow(hash: unknown): Promise<Session | undefined> {
     try {
       await this.prepare();

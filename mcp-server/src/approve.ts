@@ -18,6 +18,7 @@ import type { Sandbox } from "./sandbox.ts";
 import type { SignIn } from "./sign-in.ts";
 import {
   type Done,
+  type Session,
   type ProposalView,
   type RefusalReason,
   isUnusableSandbox,
@@ -261,6 +262,29 @@ export const approvalPages = (config: PageConfig) => {
         )
       : null;
 
+  const refusalOf = (admission: Admission | null): Answer | null => {
+    if (admission === null) {
+      return page(
+        503,
+        "Try again shortly",
+        `${newsBlock("The server could not check its daily limits just now, so it refused this request. Try again in 30 seconds.", "alert")}<h1>Try again shortly</h1>`,
+        "",
+        { "retry-after": "30" },
+      );
+    }
+    if (admission.admitted) {
+      return null;
+    }
+    const limit = config.limitText(admission);
+    return page(
+      limit.status,
+      "Limit reached",
+      `${newsBlock(limit.text, "alert")}<h1>The day's share is used up</h1><p class="lead">Nothing was signed. Try again in ${escaped(String(limit.seconds))} seconds.</p>`,
+      "",
+      { "retry-after": String(limit.seconds) },
+    );
+  };
+
   const failedAt = (back?: readonly [string, string]) =>
     page(
       500,
@@ -437,6 +461,32 @@ export const approvalPages = (config: PageConfig) => {
     if (verdict === "approve" && reason !== null) {
       return plain(400, "An approval takes no reason.");
     }
+    let person: Session | null;
+    try {
+      person = await sandboxOf(claim.sandbox).sessionOf(claim.hash);
+    } catch (error) {
+      console.error(error);
+      return unusable(error) ?? failed;
+    }
+    if (person === null) {
+      return toSignIn(`/approve/${id}`, "ended");
+    }
+    const refused = refusalOf(
+      await config.admitted({
+        at: config.now(),
+        who: {
+          kind: "subject",
+          subject: person.subject,
+          sandbox: claim.sandbox,
+        },
+        toolCall: false,
+        sandboxRows: estimatedRows.auditedCall,
+        outcome: "page",
+      }),
+    );
+    if (refused !== null) {
+      return refused;
+    }
     let decided: Done<ProposalView>;
     try {
       decided = await sandboxOf(claim.sandbox).recordDecision({
@@ -600,31 +650,12 @@ export const approvalPages = (config: PageConfig) => {
         address: request.headers.get("cf-connecting-ip"),
       },
       toolCall: false,
-      sandboxRows: signingIn
-        ? estimatedRows.session
-        : request.method === "POST" && proposal !== null
-          ? estimatedRows.auditedCall
-          : 0,
+      sandboxRows: signingIn ? estimatedRows.session : 0,
       outcome: signingIn ? "sign_in" : "page",
     });
-    if (admission === null) {
-      return page(
-        503,
-        "Try again shortly",
-        `${newsBlock("The server could not check its daily limits just now, so it refused this request. Try again in 30 seconds.", "alert")}<h1>Try again shortly</h1>`,
-        "",
-        { "retry-after": "30" },
-      );
-    }
-    if (!admission.admitted) {
-      const limit = config.limitText(admission);
-      return page(
-        limit.status,
-        "Limit reached",
-        `${newsBlock(limit.text, "alert")}<h1>The day's share is used up</h1><p class="lead">Nothing was signed. Try again in ${escaped(String(limit.seconds))} seconds.</p>`,
-        "",
-        { "retry-after": String(limit.seconds) },
-      );
+    const refused = refusalOf(admission);
+    if (refused !== null) {
+      return refused;
     }
     if (asset !== null) {
       return assetRoute(url, asset);

@@ -912,6 +912,9 @@ describe("what a person signs (the second reading)", () => {
     const read = await visit(`/approve/${second}`, { cookie: supervisor });
     expect(read.text).toContain("Can no longer run");
     expect(read.text).toContain("KC-GR-02: 1 of 1 units were already credited");
+    expect(read.text).toContain(
+      "A credit of 18.00 USD on KC-10482 for the items marked below.",
+    );
     expect(read.text).not.toContain('name="verdict" value="approve"');
     expect(read.text).toContain('name="verdict" value="reject"');
     expect(read.text).not.toContain("Now, and after it runs");
@@ -1043,7 +1046,7 @@ describe("what a person signs (the second reading)", () => {
       '<dt>Shipping</dt><dd class="mono">4.90 USD</dd>',
     );
     expect(read.text).toContain(
-      '<dt>Order total</dt><dd class="mono">17.40 USD</dd>',
+      '<dt>Order total</dt><dd class="mono">17.40 USD</dd><dt>Credited already</dt>',
     );
     expect(read.text).toMatch(
       /KC-EG-01<\/span>[^<]*<\/th><td>1<\/td><td class="mono">12.50 USD<\/td><td>1<\/td>/,
@@ -1322,6 +1325,121 @@ describe("what a person signs (the second reading)", () => {
   });
 });
 
+describe("the closing reading of #11", () => {
+  it("P2: shows one's own proposal that can no longer run as what was asked for, and says why", async () => {
+    const first = await propose("propose_close", { ticket_id: "T-1066" });
+    const supervisor = await signIn("supervisor", "supervisor");
+    await decideOnPage(supervisor, first, "approve");
+    const second = await propose("propose_close", { ticket_id: "T-1066" });
+    await run(first);
+    const owner = await signIn("agent-owner", "supervisor");
+    const read = await visit(`/approve/${second}`, { cookie: owner });
+    expect(read.text).toContain("Your own proposal");
+    expect(read.text).toContain("T-1066 is already closed");
+    expect(read.text).toContain("What was asked for");
+    expect(read.text).not.toContain("<td>open</td>");
+    expect(read.text).not.toContain("Now, and after it runs");
+    expect(read.text).not.toContain('name="verdict"');
+  });
+
+  it("P1: reserves no row for a decision post whose session is made up or ended, and refuses a decision at a full share before it is recorded", async () => {
+    const quotas = main.env.QUOTA as unknown as DurableObjectNamespace<Quota>;
+    const quota = quotas.get(quotas.idFromName("site"));
+    const ledger = async () => (await quota.report(Date.now())).used.rows;
+    const other = sandboxOf("sandbox-other-agent");
+    await other.reset();
+    const proposal = await propose(
+      "propose_close",
+      { ticket_id: "T-1064" },
+      testTokens.otherAgent.token,
+    );
+    const cookie = await signIn("other-sandbox", "supervisor");
+    const opened = await formFor(cookie, proposal);
+    await other.travel(30 * 60 * 1000);
+    const madeUp = "E".repeat(43);
+    const hash = "b".repeat(64);
+    const before = await ledger();
+    for (let index = 0; index < 10; index += 1) {
+      const seen = await visit("/approve/P-1", {
+        cookie: madeUpCookie("sandbox-agent", madeUp),
+        form: {
+          hash,
+          verdict: "approve",
+          token: formToken(madeUp, decisionPurpose("P-1", hash)),
+        },
+        headers: { "cf-connecting-ip": "203.0.113.95" },
+      });
+      expect(seen.headers.get("location")).toBe(
+        "/sign-in?return=%2Fapprove%2FP-1&notice=ended",
+      );
+    }
+    expect(
+      (
+        await visit(`/approve/${proposal}`, { cookie, form: opened })
+      ).headers.get("location"),
+    ).toBe(`/sign-in?return=%2Fapprove%2F${proposal}&notice=ended`);
+    expect((await ledger()) - before).toBe(0);
+    await other.travel(-(30 * 60 * 1000));
+    await other.reset();
+    const tickets: Ticket[] = [];
+    const recorded: unknown[] = [];
+    const full = handlerFor({
+      quota: recordingQuota(tickets, (ticket) =>
+        ticket.sandboxRows > 0
+          ? { admitted: false, limit: "rows", retryAfterSeconds: 3600 }
+          : { admitted: true },
+      ),
+      sandboxes: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          sessionOf: async () => ({
+            subject: "test-person-supervisor",
+            role: "supervisor",
+            beganAt: new Date().toISOString(),
+            endsAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+          }),
+          recordDecision: async (request: unknown) => {
+            recorded.push(request);
+            throw new Error("must not be reached");
+          },
+        }),
+      } as unknown as DurableObjectNamespace<never>,
+    });
+    const id = "F".repeat(43);
+    const answer = await full(
+      new Request("http://localhost/approve/P-1", {
+        method: "POST",
+        headers: {
+          host: "localhost",
+          origin: "http://localhost",
+          cookie: madeUpCookie("sandbox-agent", id),
+          "cf-connecting-ip": "203.0.113.96",
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          hash,
+          verdict: "approve",
+          token: formToken(id, decisionPurpose("P-1", hash)),
+        }).toString(),
+      }),
+    );
+    expect(answer.status).toBe(503);
+    expect(await answer.text()).toContain("The day's share is used up");
+    expect(recorded).toEqual([]);
+    expect(tickets.map((ticket) => [ticket.who, ticket.sandboxRows])).toEqual([
+      [{ kind: "address", address: "203.0.113.96" }, 0],
+      [
+        {
+          kind: "subject",
+          subject: "test-person-supervisor",
+          sandbox: "sandbox-agent",
+        },
+        estimatedRows.auditedCall,
+      ],
+    ]);
+  });
+});
+
 describe("the request (the second reading)", () => {
   it("R1 and R2: counts the page and the sign-ins under the address, whatever the cookie says, so a cookie naming the agent never counts against the agent's /mcp", async () => {
     const tickets: Ticket[] = [];
@@ -1467,6 +1585,12 @@ describe("the request (the second reading)", () => {
       sandboxes: {
         idFromName: (name: string) => name,
         get: () => ({
+          sessionOf: async () => ({
+            subject: "test-person-supervisor",
+            role: "supervisor",
+            beganAt: new Date().toISOString(),
+            endsAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+          }),
           recordDecision: async () => {
             throw new Error("lost on the way back");
           },
