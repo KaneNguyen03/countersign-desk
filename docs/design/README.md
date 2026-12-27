@@ -55,3 +55,7 @@ Plan entry 10 built the approval card as a real page of `mcp-server`, from this 
 6. [Ran, phone](screenshots/approval-page/06-ran-390-light.png) and [desktop](screenshots/approval-page/06-ran-1440-light.png).
 7. [Expired, phone](screenshots/approval-page/07-expired-390-light.png) and [desktop](screenshots/approval-page/07-expired-1440-light.png).
 8. [Signing in, phone](screenshots/approval-page/08-sign-in-390-light.png) and [desktop](screenshots/approval-page/08-sign-in-1440-light.png).
+9. [Can no longer run, phone](screenshots/approval-page/09-cannot-run-390-light.png) and [desktop](screenshots/approval-page/09-cannot-run-1440-light.png): a second credit for an item another proposal credited; only refusing is offered, and the page says what was asked for.
+10. [A long reply, phone](screenshots/approval-page/10-reply-long-390-light.png) and [desktop](screenshots/approval-page/10-reply-long-1440-light.png): 1,955 characters, the whole text above the buttons, which a box of its own cut on a phone before the reading of #11.
+
+Since the reading of #11 every proposal shows the customer and their messages, a credit shows its bar against the 50.00 USD cap, shipping and the order's total, and the signatures carry the fingerprint of what is signed. A proposal that ran says what it changed, and one refused or expired says what was asked for.
