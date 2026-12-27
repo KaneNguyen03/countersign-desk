@@ -28,7 +28,7 @@ export const consentPageSeconds = 10 * 60;
 export const renewBeforeSeconds = 30 * 60;
 const minimumSecretLength = 32;
 export const mostBodyBytes = 16 * 1024;
-const localHostnames = ["localhost", "127.0.0.1", "[::1]"];
+export const localHostnames = ["localhost", "127.0.0.1", "[::1]"];
 
 const httpsOrLocal = (url: URL) =>
   url.protocol === "https:" ||

@@ -14,7 +14,10 @@ export interface Fixture {
   fetchedUrls(): Promise<string[]>;
   serve(url: string, document: ServedDocument | null): Promise<void>;
   travel(ms: number): Promise<void>;
-  fail(mode: "none" | "throw" | "nonsense" | "slow"): Promise<void>;
+  fail(
+    mode:
+      "none" | "throw" | "nonsense" | "slow" | "quota-throws" | "hold-throws",
+  ): Promise<void>;
 }
 
 export const startWorkers = async (

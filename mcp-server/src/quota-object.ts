@@ -123,8 +123,11 @@ export class Quota extends DurableObject<Env> {
         this.held.delete(name);
       }
     }
-    if (this.held.has(key) || this.held.size >= mostHeld) {
+    if (this.held.has(key)) {
       return false;
+    }
+    if (this.held.size >= mostHeld) {
+      throw new Error("the table of holds is full");
     }
     this.held.set(key, at + holdMs);
     return true;

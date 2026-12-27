@@ -161,6 +161,21 @@ describe("the client's document", () => {
       15,
     );
   });
+
+  it("fetches a readable document twice for each of 15 pages from one address, and no more", async () => {
+    const readable = await served((url) => documentOf(url));
+    const fetchedBefore = (await workers.fixture.fetchedUrls()).length;
+    const browser = new Browser(workers);
+    const statuses: number[] = [];
+    for (let index = 0; index < 20; index += 1) {
+      statuses.push((await open(readable, browser)).status);
+    }
+    expect(statuses.filter((status) => status === 200)).toHaveLength(15);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+    expect((await workers.fixture.fetchedUrls()).length - fetchedBefore).toBe(
+      30,
+    );
+  });
 });
 
 describe("registration", () => {

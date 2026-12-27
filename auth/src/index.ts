@@ -7,7 +7,7 @@ type Env = AuthEnv & {
   readonly ASSETS: Fetcher;
 };
 
-interface QuotaStub {
+export interface QuotaStub {
   admit(ticket: unknown): Promise<unknown>;
   hold(key: string, at: number): Promise<unknown>;
   release(key: string): Promise<unknown>;
@@ -22,7 +22,7 @@ export class AuthServer extends WorkerEntrypoint<Env> {
     return Date.now();
   }
 
-  private quota(): QuotaStub {
+  protected quota(): QuotaStub {
     return this.env.QUOTA.get(
       this.env.QUOTA.idFromName("site"),
     ) as unknown as QuotaStub;
@@ -41,8 +41,23 @@ export class AuthServer extends WorkerEntrypoint<Env> {
     };
   }
 
-  override fetch(request: Request): Promise<Response> {
-    return authHandler(this.deps())(request, this.ctx);
+  override async fetch(request: Request): Promise<Response> {
+    try {
+      return await authHandler(this.deps())(request, this.ctx);
+    } catch (error) {
+      console.error(error);
+      return new Response(
+        "The sign-in could not answer this request just now. Nothing was given to the app.",
+        {
+          status: 503,
+          headers: {
+            "content-type": "text/plain; charset=utf-8",
+            "cache-control": "no-store",
+            "retry-after": "30",
+          },
+        },
+      );
+    }
   }
 
   async validateToken(resource: string, token: string): Promise<unknown> {

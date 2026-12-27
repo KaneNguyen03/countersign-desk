@@ -18,11 +18,11 @@ export const isAgentRole = (value: unknown): value is AgentRole =>
 
 export const scopeWords: Readonly<Record<string, string>> = {
   [toolScopes.read]:
-    "read tickets, customers, orders, the policy and proposals in the sandbox",
-  [toolScopes.write]: "add internal notes and set a ticket's priority and team",
+    "Read tickets, customers, orders, the policy and proposals in the sandbox",
+  [toolScopes.write]: "Add internal notes and set a ticket's priority and team",
   [toolScopes.propose]:
-    "propose replies, credits, closures and erasures, which a person must approve",
-  [toolScopes.execute]: "run a proposal once a person has approved it",
+    "Propose replies, credits, closures and erasures, which a person must approve",
+  [toolScopes.execute]: "Run a proposal once a person has approved it",
 };
 
 const kindWords: Readonly<Record<ToolKind, string>> = {
@@ -41,8 +41,10 @@ const roleNames: Readonly<Record<AgentRole, string>> = {
 const toolsOf = (role: AccessRole) =>
   toolNames.filter((tool) => toolPermissions[role][tool] === "allow");
 
-export const roleText = (role: AgentRole) => {
-  const tools = toolsOf(role);
+export const roleText = (role: AgentRole, scopes: readonly string[]) => {
+  const tools = toolsOf(role).filter((tool) =>
+    scopes.includes(toolScopes[toolKinds[tool]]),
+  );
   const kinds = (["read", "write", "propose", "execute"] as const).filter(
     (kind) => tools.some((tool) => toolKinds[tool] === kind),
   );
@@ -70,8 +72,8 @@ ${main}
 </html>
 `;
 
-export const messagePage = (heading: string, text: string, tone = "alert") =>
-  `<div id="news" class="news news-${tone === "alert" ? "deny" : "done"}" role="${tone === "alert" ? "alert" : "status"}" tabindex="-1" autofocus><p>${escaped(heading)}</p></div><h1>${escaped(heading)}</h1><p class="lead">${escaped(text)}</p>`;
+export const messagePage = (heading: string, text: string) =>
+  `<h1>${escaped(heading)}</h1><div id="news" class="news news-deny" role="alert" tabindex="-1" autofocus><p>${escaped(text)}</p></div>`;
 
 const utc = (seconds: number) =>
   `${new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -92,7 +94,7 @@ const scopeList = (scopes: readonly string[]) =>
   `<ul class="facts-list">${scopes
     .map(
       (scope) =>
-        `<li><span class="mono">${escaped(scope)}</span>: ${escaped(scopeWords[scope] ?? "")}</li>`,
+        `<li>${escaped(scopeWords[scope] ?? "")} <span class="mono">(${escaped(scope)})</span></li>`,
     )
     .join("")}</ul>`;
 
@@ -107,34 +109,39 @@ const shownName = (name: string) => {
 
 export const consentPage = (facts: ConsentFacts) => {
   const name = shownName(facts.clientName);
-  const who =
+  const published =
     facts.clientDomain === null
-      ? `It registered itself here, so nothing checks that name.`
-      : `Its description is published at <strong>${markedDraft(facts.clientDomain)}</strong>, a host the app's makers control; the name is still their own claim.`;
+      ? "It registered itself here."
+      : `Its description is published at <strong>${markedDraft(facts.clientDomain)}</strong>.`;
+  const host = `<strong class="mono">${markedDraft(facts.redirectHost)}</strong>`;
   const destination = facts.redirectIsLoopback
-    ? `<p>The sign-in goes back to <strong class="mono">${markedDraft(facts.redirectHost)}</strong>: <strong>an app on this computer</strong>. Any program on this computer could be listening there, whatever name it gives, so go on only if you started this sign-in from that app just now.</p>`
-    : `<p>The sign-in goes back to <strong class="mono">${markedDraft(facts.redirectHost)}</strong>. Go on only if that is the app you are signing in.</p>`;
+    ? `The sign-in goes back to ${host}: <strong>an app on this computer</strong>, where any program could be listening, whatever name it gives.`
+    : `The sign-in goes back to ${host}.`;
   const roles = agentRoles
     .map(
       (role) =>
-        `<div class="choice"><input type="radio" name="role" id="role-${role}" value="${role}"${role === "agent" ? " checked" : ""}><label for="role-${role}"><strong>${roleNames[role]}</strong> <span>${escaped(roleText(role))}</span></label></div>`,
+        `<div class="choice"><input type="radio" name="role" id="role-${role}" value="${role}"${role === "agent" ? " checked" : ""}><label for="role-${role}"><strong>${roleNames[role]}</strong></label></div>`,
     )
     .join("");
   return `<h1>Sign an agent in to Countersign Desk</h1>
-<p class="lead">This is a demo with an invented shop, Kettle &amp; Co. One visitor plays both sides here: an agent asks under one identity, and you sign its proposals on the approval page under another. In a shop these would be two people.</p>
+<p class="lead">A demo with an invented shop. One visitor plays both sides: an agent works under one identity, and you sign its proposals on the approval page under another. In a shop these would be two people.</p>
 <section aria-labelledby="who"><h2 id="who">Who asks</h2>
-<p>An app that calls itself <strong>${name}</strong>. ${who}</p>
-${destination}</section>
-<section aria-labelledby="what"><h2 id="what">What it asks for</h2>
-${scopeList(facts.scopes)}</section>
+<p>An app that calls itself <strong>${name}</strong>; the name is its own claim. ${published}</p>
+<p>${destination}</p>
+<p><strong>Go on only if you started this sign-in from that app just now. If somebody sent you this link, refuse.</strong></p></section>
+<section aria-labelledby="what"><h2 id="what">What it may do</h2>
+${scopeList(facts.scopes)}
+<p>It signs in as an agent, which ${escaped(roleText("agent", facts.scopes))}.</p></section>
 <section aria-labelledby="sandbox"><h2 id="sandbox">Where it works</h2>
-<p>In a sandbox: a private copy of the shop made for this browser. Its changes are its own, nobody else sees them, and nothing leaves it: a reply lands in its outbox, never in a mailbox. A sandbox is deleted with everything in it 24 hours after its first call. ${facts.sameSandbox ? "This browser already has one, and the agent gets the same one." : "This browser gets one now."} This sign-in, and every token from it, ends at ${escaped(utc(facts.sandboxEndsAt))}; signing in again from this browser before then keeps the same sandbox.</p></section>
+<p>In a sandbox: a copy of the shop made for this browser. Every other browser gets another one, but every app you sign in from this browser shares this one, each within what it asked for. No real message is sent: a reply lands in its outbox, never in a mailbox.</p>
+<p>${facts.sameSandbox ? "This browser already has one, and the agent gets the same one." : "This browser gets one now."} This sign-in, and every token from it, ends at ${escaped(utc(facts.sandboxEndsAt))}, and the sandbox is deleted 24 hours after its first call. Signing in again from this browser keeps this sandbox until 30 minutes before that end; after that you get a new, empty one.</p></section>
 <form method="post" action="/authorize" class="sign-in">
 <input type="hidden" name="handle" value="${escaped(facts.handle)}">
 <input type="hidden" name="shown" value="${String(facts.shown)}">
-<fieldset><legend>The role the agent gets</legend>${roles}
-<p class="note">The policy table gives each role its tools. Whoever signs on the approval page needs their own role there: a supervisor approves up to 50.00 USD, an admin everything, and nobody approves what they proposed.</p></fieldset>
+<details class="another-role"><summary>Sign it in under another role</summary>
+<fieldset><legend>The role the agent's requests carry</legend>${roles}
+<p class="note">Every role may call the same tools. The role changes only what the approval page and the audit log show beside the agent as the role of whoever asked. Approving takes the signer's own role on the approval page.</p></fieldset></details>
 <div class="actions"><button class="button-primary" type="submit" name="decision" value="approve">Sign the agent in to this sandbox</button>
-<button class="button-quiet" type="submit" name="decision" value="deny">Refuse: the app gets nothing</button></div>
+<button class="button-secondary" type="submit" name="decision" value="deny">Refuse: the app gets nothing</button></div>
 </form>`;
 };

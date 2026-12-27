@@ -83,6 +83,7 @@ main {
   max-width: var(--size-measure);
   margin: 0 auto;
   padding: var(--space-6) var(--space-4) var(--space-12);
+  overflow-wrap: break-word;
 }
 
 h1 {
@@ -407,6 +408,19 @@ tbody th {
   margin: var(--space-4) 0 0;
 }
 
+.actions {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+}
+
+.another-role summary {
+  min-height: var(--size-target);
+  padding: var(--space-2) 0;
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+}
+
 fieldset {
   margin: 0 0 var(--space-3);
   padding: 0;
@@ -551,6 +565,11 @@ button {
   .button-primary,
   .button-secondary {
     width: auto;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
   }
 
   .card {

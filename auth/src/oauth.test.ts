@@ -428,7 +428,7 @@ describe("the consent page", () => {
     expect(many.filter((status) => status === 409)).toHaveLength(4);
     const again = await post(victim, fields);
     expect(again.status).toBe(409);
-    expect(await again.text()).toContain("This page was already answered");
+    expect(await again.text()).toContain("This page cannot be used");
   });
 
   it("gives an attacker's page nothing when a victim finishes it, and the reverse", async () => {

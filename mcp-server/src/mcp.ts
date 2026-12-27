@@ -804,7 +804,7 @@ export const mcpHandler = (config: McpConfig) => {
           console.error(error);
         }
       }
-      return challenge(refusal, config.resource);
+      return challenge(refusal, resource);
     }
     const view = viewFor(caller, config.sandboxes, call);
     const handler = createMcpHandler(() => createServer(view, caller, site), {

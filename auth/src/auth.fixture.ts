@@ -1,4 +1,4 @@
-import { AuthServer as RealAuthServer } from "./index.ts";
+import { AuthServer as RealAuthServer, type QuotaStub } from "./index.ts";
 
 export interface KvCounts {
   get: number;
@@ -19,7 +19,10 @@ const documents = new Map<string, ServedDocument>();
 const fetched: string[] = [];
 let offsetMs = 0;
 let validations = 0;
-let failing: "none" | "throw" | "nonsense" | "slow" = "none";
+type Failing =
+  "none" | "throw" | "nonsense" | "slow" | "quota-throws" | "hold-throws";
+
+let failing: Failing = "none";
 
 const counted = (kv: KVNamespace): KVNamespace =>
   new Proxy(kv, {
@@ -71,6 +74,25 @@ export class AuthServer extends RealAuthServer {
     return counted(this.env.OAUTH_KV);
   }
 
+  protected override quota(): QuotaStub {
+    const real = super.quota();
+    return {
+      admit: async (ticket) => {
+        if (failing === "quota-throws") {
+          throw new Error("the quota object failed");
+        }
+        return real.admit(ticket);
+      },
+      hold: async (key, at) => {
+        if (failing === "hold-throws") {
+          throw new Error("the hold failed");
+        }
+        return real.hold(key, at);
+      },
+      release: (key) => real.release(key),
+    };
+  }
+
   protected override now(): number {
     return Date.now() + offsetMs;
   }
@@ -116,7 +138,7 @@ export class AuthServer extends RealAuthServer {
     offsetMs += ms;
   }
 
-  fail(mode: "none" | "throw" | "nonsense" | "slow"): void {
+  fail(mode: Failing): void {
     failing = mode;
   }
 }

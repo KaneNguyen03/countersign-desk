@@ -9,6 +9,7 @@ import {
   accessTokenSeconds,
   consentPageSeconds,
   grantedScopes,
+  localHostnames,
   registrationSeconds,
   renewBeforeSeconds,
   scopesSupported,
@@ -148,14 +149,8 @@ export const securityHeaders = (formTarget: string | null) => ({
   "cache-control": "no-store",
 });
 
-export const formTargetOf = (redirectUri: string) => {
-  const target = urlOf(redirectUri);
-  return target === null
-    ? null
-    : target.protocol === "http:" || target.protocol === "https:"
-      ? target.origin
-      : target.protocol;
-};
+export const formTargetOf = (redirectUri: string) =>
+  urlOf(redirectUri)?.origin ?? null;
 
 const html = (
   status: number,
@@ -210,6 +205,10 @@ const assetPaths = new Map([
 ]);
 
 const limitWords: Readonly<Record<string, readonly [string, string]>> = {
+  principal_window: [
+    "Too many requests from this address",
+    "This address sent more than 600 requests in a minute. Nothing was given to the app. Try again in a minute.",
+  ],
   oauth_grants: [
     "Today's sign-ins are used up",
     "Countersign Desk signs in at most 30 agents a day, and today's 30 are done. Nothing was given to the app. Sign-in opens again at 00:00 UTC; the read-only address needs no sign-in and still works.",
@@ -222,7 +221,7 @@ const limitWords: Readonly<Record<string, readonly [string, string]>> = {
 
 const shareWords = [
   "Today's share is used up",
-  "This demo shares a small free allowance with another project, and today's share of sign-ins is used up. Nothing was given to the app. Sign-in opens again at 00:00 UTC; the read-only address needs no sign-in and still works.",
+  "This demo shares a small free allowance with another project, and today's share of sign-ins is used up. Nothing was given to the app. Sign-in opens again at 00:00 UTC.",
 ] as const;
 
 const addressWords = [
@@ -249,10 +248,28 @@ const readForm = async (request: Request) => {
   if (!Number.isFinite(length) || length > mostBodyBytes) {
     return null;
   }
-  const text = await request.clone().text();
-  return new TextEncoder().encode(text).length > mostBodyBytes
-    ? null
-    : new URLSearchParams(text);
+  const reader = request.clone().body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const part = await reader?.read();
+    if (part === undefined || part.done) {
+      break;
+    }
+    size += part.value.byteLength;
+    if (size > mostBodyBytes) {
+      await reader?.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(part.value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new URLSearchParams(new TextDecoder().decode(bytes));
 };
 
 const sameOrigin = (request: Request, issuer: string) =>
@@ -271,8 +288,17 @@ const expiredPage = () =>
     ),
   );
 
+const onThisComputer = (address: string | undefined) => {
+  const target = urlOf(address ?? "");
+  return target !== null && localHostnames.includes(target.hostname);
+};
+
 const consentError = (error: unknown) => {
-  if (error instanceof AuthorizationError && error.redirectTo !== undefined) {
+  if (
+    error instanceof AuthorizationError &&
+    error.redirectTo !== undefined &&
+    onThisComputer(error.redirectTo)
+  ) {
     return new Response(null, {
       status: 303,
       headers: { location: error.redirectTo },
@@ -288,24 +314,43 @@ const consentError = (error: unknown) => {
       ),
     );
   }
-  if (error instanceof AuthorizationError) {
+  if (error instanceof AuthorizationError && error.redirectTo === undefined) {
     return /redirect/i.test(error.description)
       ? html(
           400,
           "Address does not match",
           messagePage(
             "The return address does not match",
-            "The app asked to send the sign-in to an address it never registered, so this page will not send it anywhere. Nothing was given to the app.",
+            "The app did not name a return address this page can use: one it registered, over https or on this computer. So this page will not send the sign-in anywhere. Nothing was given to the app.",
           ),
         )
-      : html(
-          400,
-          "Not a sign-in",
-          messagePage(
-            "This sign-in request cannot be used",
-            `${error.description}. Nothing was given to the app. Start the sign-in again from the app.`,
-          ),
-        );
+      : /client_id/i.test(error.description)
+        ? html(
+            400,
+            "Unknown app",
+            messagePage(
+              "This site does not know this app",
+              "An app that registers itself here is forgotten after 2 days without use. Nothing was given to the app. If starting again shows this page again, remove the server from the app and add it again.",
+            ),
+          )
+        : html(
+            400,
+            "Not a sign-in",
+            messagePage(
+              "This sign-in request cannot be used",
+              `${error.description}. Nothing was given to the app. Start the sign-in again from the app.`,
+            ),
+          );
+  }
+  if (error instanceof AuthorizationError) {
+    return html(
+      400,
+      "Not a sign-in",
+      messagePage(
+        "This sign-in request cannot be used",
+        `${error.description}. Nothing was given to the app, and this page does not send it to an address off this computer that anybody may register. Start the sign-in again from the app.`,
+      ),
+    );
   }
   throw error;
 };
@@ -319,8 +364,14 @@ const sha256 = async (text: string) =>
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 
+const agentKey = (agent: string) => sha256(`agent|${agent}`);
+
 const onceKeyOf = (form: URLSearchParams | null) => {
-  const grant = form?.get("grant_type");
+  const grant = form?.get("grant_type") ?? "";
+  const token = form?.get("token") ?? "";
+  if (grant === "" && token !== "") {
+    return agentKey(token.split(":", 1)[0] ?? "");
+  }
   const secret =
     grant === "authorization_code"
       ? form?.get("code")
@@ -328,7 +379,7 @@ const onceKeyOf = (form: URLSearchParams | null) => {
         ? form?.get("refresh_token")
         : null;
   return typeof secret === "string" && secret !== ""
-    ? sha256(`${grant ?? ""}|${secret}`)
+    ? sha256(`${grant}|${secret}`)
     : null;
 };
 
@@ -350,13 +401,9 @@ const stepOf = (
     return "oauth";
   }
   const grant = form.get("grant_type");
-  return grant === null
-    ? form.has("token")
-      ? "oauth_revocation"
-      : "oauth"
-    : grant === "authorization_code" || grant === "refresh_token"
-      ? "oauth_token"
-      : "oauth";
+  return (grant ?? "") === "" && form.has("token")
+    ? "oauth_revocation"
+    : "oauth_token";
 };
 
 export const authHandler =
@@ -527,6 +574,15 @@ export const authHandler =
         ),
       );
     }
+    const destination = request.headers.get("sec-fetch-dest");
+    if (
+      path === "/authorize" &&
+      !consentPost &&
+      destination !== null &&
+      destination !== "document"
+    ) {
+      return plain(403, "The sign-in page opens only as a page of its own.");
+    }
     const refused = await admit(stepOf(request, path, form));
     if (refused !== null) {
       return refused;
@@ -547,9 +603,10 @@ export const authHandler =
             await key,
             () =>
               oauthError(
-                400,
-                "invalid_grant",
-                "This code or refresh token is in use by another request at this moment.",
+                503,
+                "temporarily_unavailable",
+                "Another request with this code or token, or for this agent, is being answered at this moment. Try again in a second.",
+                { "retry-after": "1" },
               ),
             () => server.fetch(request, deps.env, ctx),
           );
@@ -626,13 +683,25 @@ export const authHandler =
     }
     const shown = Number(fields.get("shown") ?? "0");
     const answered = () =>
+      Number.isFinite(shown) && nowSeconds - shown >= consentPageSeconds
+        ? expiredPage()
+        : html(
+            409,
+            "Cannot be used",
+            messagePage(
+              "This page cannot be used",
+              "It was already answered, was opened in another browser, or this browser keeps no cookies. Nothing more was given to the app. Start the sign-in again from the app.",
+            ),
+          );
+    const busy = () =>
       html(
-        409,
-        "Already answered",
+        503,
+        "Busy",
         messagePage(
-          "This page was already answered",
-          "The first answer stands, and this one gave the app nothing more. If you did not answer it in this browser, start the sign-in again from the app.",
+          "Another sign-in of this browser is being answered",
+          "Nothing was given to the app yet. Try again in a moment.",
         ),
+        { "retry-after": "1" },
       );
     return once(await sha256(`consent|${handle}`), answered, async () => {
       try {
@@ -640,42 +709,44 @@ export const authHandler =
           const denied = await oauth.denyConsent(request, handle);
           return new Response(null, { status: 303, headers: denied.headers });
         }
-        const full = await admit("oauth_grant");
-        if (full !== null) {
-          return full;
-        }
-        const approved = await oauth.approveConsent(request, handle);
         const identity = await identityFrom(
           config.secret,
           identityCookieOf(request),
           nowSeconds,
         );
         if (identity === null) {
-          return expiredPage();
+          return answered();
         }
         const principals = await principalsOf(config.secret, identity);
         if (!servable(principals)) {
           return plain(500, "This sign-in could not make a usable identity.");
         }
-        const { redirectTo } = await oauth.completeAuthorization({
-          request: approved.request,
-          userId: principals.agent,
-          metadata: {},
-          scope: grantedScopes(approved.request.scope),
-          props: {
-            role,
-            sandbox: principals.sandbox,
-            endsAt: principals.endsAt,
-          } satisfies GrantProps,
+        return await once(await agentKey(principals.agent), busy, async () => {
+          const full = await admit("oauth_grant");
+          if (full !== null) {
+            return full;
+          }
+          const approved = await oauth.approveConsent(request, handle);
+          const { redirectTo } = await oauth.completeAuthorization({
+            request: approved.request,
+            userId: principals.agent,
+            metadata: {},
+            scope: grantedScopes(approved.request.scope),
+            props: {
+              role,
+              sandbox: principals.sandbox,
+              endsAt: principals.endsAt,
+            } satisfies GrantProps,
+          });
+          approved.headers.set("location", redirectTo);
+          return new Response(null, {
+            status: 303,
+            headers: approved.headers,
+          });
         });
-        approved.headers.set("location", redirectTo);
-        return new Response(null, { status: 303, headers: approved.headers });
       } catch (error) {
         if (error instanceof AuthorizationError) {
-          return Number.isFinite(shown) &&
-            nowSeconds - shown >= consentPageSeconds
-            ? expiredPage()
-            : answered();
+          return answered();
         }
         throw error;
       }
