@@ -343,7 +343,7 @@ const bodyBytes = async (request: Request) => {
     }
     size += value.byteLength;
     if (size > maxRequestBytes) {
-      await reader.cancel();
+      reader.cancel().catch(() => undefined);
       return tooLarge;
     }
     chunks.push(value);

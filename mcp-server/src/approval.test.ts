@@ -703,9 +703,17 @@ describe("what the page refuses outright", () => {
     ]);
     const head = await visit("/sign-in", { method: "HEAD" });
     expect([head.status, head.text]).toEqual([200, ""]);
-    const big = await visit("/sign-in", {
-      form: `person=${"x".repeat(1024 * 1024)}`,
-    });
+    const big = await handlerFor({ signIn: testSignIn })(
+      new Request("http://localhost/sign-in", {
+        method: "POST",
+        headers: {
+          host: "localhost",
+          origin: "http://localhost",
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: `person=${"x".repeat(1024 * 1024)}`,
+      }),
+    );
     expect(big.status).toBe(413);
     const long = `/approve/P-${"9".repeat(10 * 1024)}`;
     const seen = await visit(long);
