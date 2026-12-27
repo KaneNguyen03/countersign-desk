@@ -9,6 +9,11 @@ export const dailyCaps = deepFrozen({
   requests: 30000,
   rows: 20000,
   sign_ins: 300,
+  oauth_consents: 100,
+  oauth_grants: 30,
+  oauth_registrations: 50,
+  oauth_tokens: 100,
+  oauth_revocations: 30,
 });
 
 export type DailyCap = keyof typeof dailyCaps;
@@ -24,6 +29,20 @@ export const principalLimits = deepFrozen({
   signInsPerDay: 20,
 });
 
+export const countedSteps = deepFrozen({
+  sign_in: { cap: "sign_ins", perPrincipal: principalLimits.signInsPerDay },
+  oauth_consent: { cap: "oauth_consents", perPrincipal: 15 },
+  oauth_grant: { cap: "oauth_grants", perPrincipal: 3 },
+  oauth_registration: { cap: "oauth_registrations", perPrincipal: 6 },
+  oauth_token: { cap: "oauth_tokens", perPrincipal: 20 },
+  oauth_revocation: { cap: "oauth_revocations", perPrincipal: 10 },
+} as const);
+
+export type CountedStep = keyof typeof countedSteps;
+
+export const isCountedStep = (value: unknown): value is CountedStep =>
+  typeof value === "string" && Object.hasOwn(countedSteps, value);
+
 export const persistEvery = deepFrozen({
   tool_calls: 50,
   anonymous_tool_calls: 50,
@@ -32,6 +51,7 @@ export const persistEvery = deepFrozen({
   principal: 10,
   outcome: 100,
   sign_ins: 10,
+  oauth: 5,
 });
 
 export const estimatedRows = deepFrozen({

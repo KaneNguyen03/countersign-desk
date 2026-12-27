@@ -11,10 +11,18 @@ import {
   isToolName,
   mayCall,
   toolKinds,
+  sandboxPath,
+  sandboxResourceOf,
   toolScopes,
 } from "@countersign-desk/core";
 import { createMcpHandler } from "agents/mcp/server";
-import { estimatedRows, principalLimits } from "./caps.ts";
+import {
+  countedSteps,
+  dailyCaps,
+  estimatedRows,
+  isCountedStep,
+  principalLimits,
+} from "./caps.ts";
 import {
   type Caller,
   type Refusal,
@@ -44,6 +52,11 @@ import {
 } from "./store.ts";
 import { staticTestTokens } from "./test-tokens.ts";
 import { createServer } from "./tools.ts";
+import {
+  type AuthBinding,
+  bindingVerifier,
+  eitherVerifier,
+} from "./verifier.ts";
 
 export const maxRequestBytes = 16 * 1024;
 export const maxErrorMessageLength = 200;
@@ -167,8 +180,9 @@ const limits: readonly Limit[] = [
   "requests",
   "rows",
   "sandboxes",
-  "sign_ins",
-  "principal_sign_ins",
+  ...Object.values(countedSteps).flatMap(
+    ({ cap }) => [cap, `principal_${cap}`] as const,
+  ),
 ];
 
 const isAdmission = (value: unknown): value is Admission =>
@@ -201,9 +215,7 @@ export class RefusalCache {
 
   private keyOf(ticket: Ticket, limit: Limit) {
     const who = this.whoKey(ticket.who);
-    return limit === "principal_window" ||
-      limit === "principal_day" ||
-      limit === "principal_sign_ins"
+    return isPrincipalLimit(limit)
       ? `${limit} ${who}`
       : limit === "sandboxes"
         ? `sandboxes ${ticket.who.kind === "subject" ? ticket.who.sandbox : ""}`
@@ -215,8 +227,9 @@ export class RefusalCache {
       limit === "principal_window" ||
       limit === "requests" ||
       (limit === "anonymous_requests" && ticket.who.kind === "address") ||
-      ((limit === "sign_ins" || limit === "principal_sign_ins") &&
-        ticket.outcome === "sign_in") ||
+      (isCountedStep(ticket.outcome) &&
+        (limit === countedSteps[ticket.outcome].cap ||
+          limit === `principal_${countedSteps[ticket.outcome].cap}`)) ||
       (ticket.toolCall &&
         limit !== "anonymous_requests" &&
         (limit !== "rows" || ticket.sandboxRows > 0) &&
@@ -225,8 +238,29 @@ export class RefusalCache {
     );
   }
 
-  find(ticket: Ticket, now: number): Admission | null {
-    for (const limit of limits) {
+  beforeVerifying(
+    address: string | null,
+    now: number,
+  ): Extract<Admission, { admitted: false }> | null {
+    return this.find(
+      {
+        at: now,
+        who: { kind: "address", address },
+        toolCall: false,
+        sandboxRows: 0,
+        outcome: "admitted",
+      },
+      now,
+      ["principal_window", "requests"],
+    );
+  }
+
+  find(
+    ticket: Ticket,
+    now: number,
+    only: readonly Limit[] = limits,
+  ): Extract<Admission, { admitted: false }> | null {
+    for (const limit of only) {
       if (!this.applies(ticket, limit)) {
         continue;
       }
@@ -308,7 +342,25 @@ export const challenge = (refusal: Refusal, resource: string | null) =>
     },
   );
 
-const metadata = (request: Request, config: McpConfig, resource: string) =>
+export const sandboxScopes = [
+  toolScopes.read,
+  toolScopes.write,
+  toolScopes.propose,
+  toolScopes.execute,
+] as const;
+
+const metadataCors = {
+  ...corsHeaders,
+  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers": "MCP-Protocol-Version",
+};
+
+const metadata = (
+  request: Request,
+  config: McpConfig,
+  resource: string,
+  sandboxed: boolean,
+) =>
   request.method === "GET" || request.method === "HEAD"
     ? Response.json(
         {
@@ -316,16 +368,43 @@ const metadata = (request: Request, config: McpConfig, resource: string) =>
           ...(config.authorizationServers.length === 0
             ? {}
             : { authorization_servers: config.authorizationServers }),
-          scopes_supported: [toolScopes.read],
+          scopes_supported: sandboxed ? [...sandboxScopes] : [toolScopes.read],
           bearer_methods_supported: ["header"],
-          resource_name: "Countersign Desk",
+          resource_name: sandboxed
+            ? "Countersign Desk, your own sandbox"
+            : "Countersign Desk",
         },
-        { headers: corsHeaders },
+        { headers: metadataCors },
       )
-    : new Response(null, {
-        status: 405,
-        headers: { ...corsHeaders, Allow: "GET, HEAD" },
-      });
+    : request.method === "OPTIONS"
+      ? new Response(null, {
+          status: 204,
+          headers: { ...metadataCors, Allow: "GET, HEAD, OPTIONS" },
+        })
+      : new Response(null, {
+          status: 405,
+          headers: { ...metadataCors, Allow: "GET, HEAD, OPTIONS" },
+        });
+
+export const verifierUnavailableSeconds = 30;
+
+const verifierUnavailable = () =>
+  limited(
+    null,
+    503,
+    unavailableCode,
+    `The server could not check the access token just now, so it refused this request. Keep the token and try again in ${String(verifierUnavailableSeconds)} seconds.`,
+    "unavailable",
+    verifierUnavailableSeconds,
+  );
+
+const signInHere: Refusal = {
+  status: 401,
+  error: null,
+  scope: sandboxScopes.join(" "),
+  description:
+    "This address serves your own sandbox, so it needs a sign-in. The address /mcp serves the shared shop read-only without one.",
+};
 
 const tooLarge = Symbol("too large");
 
@@ -429,9 +508,7 @@ const rowsOfCall = (caller: Caller, name: unknown, refused: boolean) =>
       (!refused && isToolName(name) ? rowsOfKind[toolKinds[name]] : 0);
 
 export const isPrincipalLimit = (limit: Limit) =>
-  limit === "principal_window" ||
-  limit === "principal_day" ||
-  limit === "principal_sign_ins";
+  limit.startsWith("principal_");
 
 export const limitTexts: Readonly<Record<Limit, string>> = {
   principal_window: `Too many requests from you: at most ${String(principalLimits.requestsPerWindow)} in ${String(principalLimits.windowSeconds)} seconds.`,
@@ -447,6 +524,16 @@ export const limitTexts: Readonly<Record<Limit, string>> = {
     "Countersign Desk has opened today's share of sandboxes, and yours is not one of them.",
   sign_ins: "Countersign Desk has taken today's share of sign-ins.",
   principal_sign_ins: `You have signed in ${String(principalLimits.signInsPerDay)} times today from this address, the most a day.`,
+  oauth_consents: "Countersign Desk has shown today's share of sign-in pages.",
+  principal_oauth_consents: `This address has opened ${String(countedSteps.oauth_consent.perPrincipal)} sign-in pages today, the most a day.`,
+  oauth_grants: `Countersign Desk has signed in today's ${String(dailyCaps.oauth_grants)} agents.`,
+  principal_oauth_grants: `This address has signed in ${String(countedSteps.oauth_grant.perPrincipal)} agents today, the most a day.`,
+  oauth_registrations: "Countersign Desk has registered today's share of apps.",
+  principal_oauth_registrations: `This address has registered ${String(countedSteps.oauth_registration.perPrincipal)} apps today, the most a day.`,
+  oauth_tokens: "Countersign Desk has issued today's share of tokens.",
+  principal_oauth_tokens: `This address has asked for ${String(countedSteps.oauth_token.perPrincipal)} tokens today, the most a day.`,
+  oauth_revocations: "Countersign Desk has taken today's share of revocations.",
+  principal_oauth_revocations: `This address has revoked ${String(countedSteps.oauth_revocation.perPrincipal)} tokens today, the most a day.`,
 };
 
 export const rateLimitedCode = -31429;
@@ -602,6 +689,12 @@ export const mcpHandler = (config: McpConfig) => {
     config.resource === null
       ? null
       : new URL(metadataUrl(config.resource)).pathname;
+  const sandboxResource =
+    config.resource === null ? null : sandboxResourceOf(config.resource);
+  const sandboxMetadataPath =
+    sandboxResource === null
+      ? null
+      : new URL(metadataUrl(sandboxResource)).pathname;
   return async (request: Request): Promise<Response> => {
     if (isPagePath(new URL(request.url).pathname)) {
       return pages(request);
@@ -614,27 +707,60 @@ export const mcpHandler = (config: McpConfig) => {
     }
     const { pathname } = new URL(request.url);
     if (config.resource !== null && pathname === metadataPath) {
-      return metadata(request, config, config.resource);
+      return metadata(request, config, config.resource, false);
     }
-    if (pathname !== "/mcp") {
+    if (sandboxResource !== null && pathname === sandboxMetadataPath) {
+      return metadata(request, config, sandboxResource, true);
+    }
+    const sandboxed = pathname === sandboxPath && sandboxResource !== null;
+    if (pathname !== "/mcp" && !sandboxed) {
       return new Response("Not Found", { status: 404, headers: corsHeaders });
     }
+    const resource = sandboxed ? sandboxResource : config.resource;
     const at = now();
     const address = request.headers.get("cf-connecting-ip");
-    const caller = await callerOf(request, config.verify, config.resource, at);
+    if (request.headers.has("authorization")) {
+      const held = refusals.beforeVerifying(address, at);
+      if (held !== null) {
+        return limitResponse(held, null);
+      }
+    }
+    let found: Awaited<ReturnType<typeof callerOf>>;
+    try {
+      found = await callerOf(request, config.verify, resource, at);
+    } catch (error) {
+      console.error(error);
+      return verifierUnavailable();
+    }
+    const caller =
+      sandboxed && !isRefusal(found) && found.kind === "anonymous"
+        ? signInHere
+        : sandboxed && isRefusal(found) && found.status === 401
+          ? { ...found, scope: sandboxScopes.join(" ") }
+          : found;
     if (isRefusal(caller)) {
       const admission = await admitted({
         at,
         who: { kind: "address", address },
         toolCall: false,
         sandboxRows: 0,
-        outcome: caller.status === 400 ? "bad_request" : "no_valid_token",
+        outcome:
+          caller.status === 400
+            ? "bad_request"
+            : caller === signInHere
+              ? "needs_sign_in"
+              : "no_valid_token",
       });
-      return admission === null
-        ? quotaUnavailable(null)
-        : !admission.admitted
-          ? limitResponse(admission, null)
-          : challenge(caller, config.resource);
+      if (admission === null) {
+        return quotaUnavailable(null);
+      }
+      if (
+        !admission.admitted &&
+        (caller.status !== 401 || admission.limit !== "anonymous_requests")
+      ) {
+        return limitResponse(admission, null);
+      }
+      return challenge(caller, resource);
     }
     const body = request.method === "POST" ? await bodyBytes(request) : null;
     const message = body === null || body === tooLarge ? null : messageOf(body);
@@ -682,6 +808,7 @@ export const mcpHandler = (config: McpConfig) => {
     }
     const view = viewFor(caller, config.sandboxes, call);
     const handler = createMcpHandler(() => createServer(view, caller, site), {
+      route: sandboxed ? sandboxPath : "/mcp",
       allowedHostnames: hostnames,
       allowedOriginHostnames: hostnames,
       legacy: "reject",
@@ -705,17 +832,30 @@ export const testTokensAllowed = (
 
 const siteRefusals = new RefusalCache();
 
+const authOf = (env: Env): AuthBinding | null => {
+  const binding: unknown = (env as { readonly AUTH?: unknown }).AUTH;
+  return listOf(env.AUTHORIZATION_SERVERS).length > 0 &&
+    typeof binding === "object" &&
+    binding !== null
+    ? (binding as AuthBinding)
+    : null;
+};
+
 export const configFrom = (env: Env): McpConfig => {
   const hostnames = listOf(env.SITE_HOSTNAMES);
+  const auth = authOf(env);
   return {
     quota: quotaGateOf(env.QUOTA),
     refusals: siteRefusals,
     hostnames,
     resource: textOf(env.MCP_RESOURCE) === "" ? null : env.MCP_RESOURCE,
     authorizationServers: listOf(env.AUTHORIZATION_SERVERS),
-    verify: testTokensAllowed(textOf(env.TEST_TOKENS), hostnames)
-      ? staticTestTokens
-      : null,
+    verify: eitherVerifier(
+      testTokensAllowed(textOf(env.TEST_TOKENS), hostnames)
+        ? staticTestTokens
+        : null,
+      auth === null ? null : bindingVerifier(auth),
+    ),
     signIn: testTokensAllowed(textOf(env.TEST_TOKENS), hostnames)
       ? testSignIn
       : null,

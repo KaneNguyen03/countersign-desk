@@ -5,5 +5,8 @@
   "scripts": {
     "worker-types": "WRANGLER_SEND_METRICS=false wrangler types",
     "worker-types:check": "WRANGLER_SEND_METRICS=false wrangler types --check"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0"
   }
 }

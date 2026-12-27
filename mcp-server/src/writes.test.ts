@@ -1006,7 +1006,7 @@ describe("the limits over HTTP", () => {
     }
   });
 
-  it("stop requests without a valid token at their share, tools/list and bad tokens alike, and still serve a signed-in caller", async () => {
+  it("stop requests without a token at their share, still answer a bad token with the 401 that starts a sign-in, and still serve a signed-in caller", async () => {
     await quotaOf(capped).spend(Date.now(), "anonymous_requests", 20_000);
     const rpc = async (method: string, token?: string) => {
       const response = await fetch(capped.endpoint, {
@@ -1035,15 +1035,15 @@ describe("the limits over HTTP", () => {
         body: (await response.json()) as Answer["body"],
       };
     };
-    for (const answer of [
-      await rpc("tools/list"),
-      await rpc("tools/list", "cd-test-nobody"),
-    ]) {
-      expect(answer.status).toBe(503);
-      expect(answer.body.error).toMatchObject({
-        data: { limit: "anonymous_requests" },
-      });
-    }
+    const anonymous = await rpc("tools/list");
+    expect(anonymous.status).toBe(503);
+    expect(anonymous.body.error).toMatchObject({
+      data: { limit: "anonymous_requests" },
+    });
+    expect((await rpc("tools/list", "cd-test-nobody")).status).toBe(401);
+    expect((await rpc("tools/list", testTokens.expired.token)).status).toBe(
+      401,
+    );
     expect((await rpc("tools/list", testTokens.admin.token)).status).toBe(200);
   });
 });

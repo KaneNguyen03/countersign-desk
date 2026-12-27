@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import {
   type DailyCap,
+  countedSteps,
   dailyCaps,
   estimatedRows,
+  isCountedStep,
   isDailyCap,
   persistEvery,
   principalLimits,
@@ -18,6 +20,12 @@ export const admissionOutcomes = [
   "role_refused",
   "page",
   "sign_in",
+  "oauth",
+  "oauth_consent",
+  "oauth_grant",
+  "oauth_registration",
+  "oauth_token",
+  "oauth_revocation",
 ] as const;
 
 export type AdmissionOutcome = (typeof admissionOutcomes)[number];
@@ -47,8 +55,8 @@ export type Limit =
   | "requests"
   | "rows"
   | "sandboxes"
-  | "sign_ins"
-  | "principal_sign_ins";
+  | (typeof countedSteps)[keyof typeof countedSteps]["cap"]
+  | `principal_${(typeof countedSteps)[keyof typeof countedSteps]["cap"]}`;
 
 export type Admission =
   | { readonly admitted: true }
@@ -185,6 +193,11 @@ const siteBlocks = {
   anonymous_rows: persistEvery.rows,
   sandboxes: 1,
   sign_ins: persistEvery.sign_ins,
+  oauth_consents: persistEvery.oauth,
+  oauth_grants: persistEvery.oauth,
+  oauth_registrations: persistEvery.oauth,
+  oauth_tokens: persistEvery.oauth,
+  oauth_revocations: persistEvery.oauth,
 } as const;
 
 type SiteCounter = keyof typeof siteBlocks;
@@ -422,35 +435,32 @@ export class Ledger {
         persistEvery.requests,
       );
     }
-    const signIns = `${principalName(key)}:sign_ins`;
-    const signingIn = ticket.outcome === "sign_in";
+    const step = isCountedStep(ticket.outcome)
+      ? countedSteps[ticket.outcome]
+      : null;
+    const stepOfPrincipal =
+      step === null ? "" : `${principalName(key)}:${step.cap}`;
     const pageRows = ticket.toolCall ? 0 : Math.max(0, ticket.sandboxRows);
-    if (signingIn) {
-      if (!this.room(day, signIns, 1, principalLimits.signInsPerDay)) {
-        return this.refused(day, "principal_sign_ins", untilMidnight);
+    if (step !== null) {
+      if (!this.room(day, stepOfPrincipal, 1, step.perPrincipal)) {
+        return this.refused(day, `principal_${step.cap}`, untilMidnight);
       }
-      if (!this.room(day, "sign_ins", 1, dailyCaps.sign_ins)) {
-        return this.refused(day, "sign_ins", untilMidnight);
+      if (!this.room(day, step.cap, 1, dailyCaps[step.cap])) {
+        return this.refused(day, step.cap, untilMidnight);
       }
     }
     if (pageRows > 0 && !this.room(day, "rows", pageRows, dailyCaps.rows)) {
       return this.refused(day, "rows", untilMidnight);
     }
-    if (signingIn) {
+    if (step !== null) {
       this.reserve(
         day,
-        signIns,
+        stepOfPrincipal,
         1,
-        principalLimits.signInsPerDay,
+        step.perPrincipal,
         persistEvery.principal,
       );
-      this.reserve(
-        day,
-        "sign_ins",
-        1,
-        dailyCaps.sign_ins,
-        persistEvery.sign_ins,
-      );
+      this.reserve(day, step.cap, 1, dailyCaps[step.cap], siteBlocks[step.cap]);
     }
     if (pageRows > 0) {
       this.reserve(day, "rows", pageRows, dailyCaps.rows, persistEvery.rows);
@@ -582,6 +592,11 @@ export class Ledger {
         requests: used("requests"),
         rows: used("rows"),
         sign_ins: used("sign_ins"),
+        oauth_consents: used("oauth_consents"),
+        oauth_grants: used("oauth_grants"),
+        oauth_registrations: used("oauth_registrations"),
+        oauth_tokens: used("oauth_tokens"),
+        oauth_revocations: used("oauth_revocations"),
       },
       persisted,
       outcomes,

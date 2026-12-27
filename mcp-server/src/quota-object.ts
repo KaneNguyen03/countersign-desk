@@ -104,12 +104,34 @@ export const sqlLedgerStore = (sql: SqlStorage): LedgerStore => {
   };
 };
 
+const holdMs = 30_000;
+const mostHeld = 1000;
+
 export class Quota extends DurableObject<Env> {
   protected ledger: Ledger;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.ledger = new Ledger(sqlLedgerStore(ctx.storage.sql));
+  }
+
+  private readonly held = new Map<string, number>();
+
+  hold(key: string, at: number): boolean {
+    for (const [name, until] of this.held) {
+      if (until <= at) {
+        this.held.delete(name);
+      }
+    }
+    if (this.held.has(key) || this.held.size >= mostHeld) {
+      return false;
+    }
+    this.held.set(key, at + holdMs);
+    return true;
+  }
+
+  release(key: string): void {
+    this.held.delete(key);
   }
 
   admit(ticket: Ticket): Admission {

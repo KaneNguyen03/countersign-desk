@@ -671,6 +671,82 @@ describe("what the request cannot set", () => {
     expect(value("MCP_RESOURCE")).not.toBe(testTokenAudience);
   });
 
+  it("the committed configurations open nothing, and a deploy must set the issuer, the resource and the host together, over https", () => {
+    const read = (path: string) => {
+      const text = readFileSync(path, "utf8");
+      return (name: string) =>
+        new RegExp(`"${name}":\\s*"([^"]*)"`).exec(text)?.[1] ?? "";
+    };
+    const mcp = read("mcp-server/wrangler.jsonc");
+    const auth = read("auth/wrangler.jsonc");
+    const committed = {
+      SITE_HOSTNAMES: mcp("SITE_HOSTNAMES"),
+      MCP_RESOURCE: mcp("MCP_RESOURCE"),
+      AUTHORIZATION_SERVERS: mcp("AUTHORIZATION_SERVERS"),
+      AUTH_ISSUER: auth("AUTH_ISSUER"),
+      AUTH_RESOURCE: auth("MCP_RESOURCE"),
+    };
+    expect(committed).toEqual({
+      SITE_HOSTNAMES: "",
+      MCP_RESOURCE: "",
+      AUTHORIZATION_SERVERS: "",
+      AUTH_ISSUER: "",
+      AUTH_RESOURCE: "",
+    });
+    expect(deploymentProblems(committed)).toEqual([]);
+    expect(readFileSync("auth/wrangler.jsonc", "utf8")).toMatch(
+      /"compatibility_flags":\s*\[[^\]]*"global_fetch_strictly_public"/,
+    );
+    expect(mcp("service")).toBe("countersign-desk-auth");
+    expect(mcp("entrypoint")).toBe("AuthServer");
+    expect(auth("script_name")).toBe("countersign-desk-mcp-server");
+    const good = {
+      SITE_HOSTNAMES: "desk.example.com",
+      MCP_RESOURCE: "https://desk.example.com/mcp",
+      AUTHORIZATION_SERVERS: "https://auth.desk.example.com",
+      AUTH_ISSUER: "https://auth.desk.example.com",
+      AUTH_RESOURCE: "https://desk.example.com/mcp",
+    };
+    expect(deploymentProblems(good)).toEqual([]);
+    for (const [changed, problem] of [
+      [{ AUTHORIZATION_SERVERS: "" }, "AUTHORIZATION_SERVERS names no issuer"],
+      [
+        { SITE_HOSTNAMES: "other.example.com" },
+        "SITE_HOSTNAMES lacks the resource's host",
+      ],
+      [
+        {
+          MCP_RESOURCE: "http://desk.example.com/mcp",
+          AUTH_RESOURCE: "http://desk.example.com/mcp",
+        },
+        "MCP_RESOURCE is not https",
+      ],
+      [
+        {
+          AUTHORIZATION_SERVERS: "http://auth.desk.example.com",
+          AUTH_ISSUER: "http://auth.desk.example.com",
+        },
+        "AUTH_ISSUER is not https",
+      ],
+      [
+        { AUTH_ISSUER: "https://other.example.com" },
+        "AUTH_ISSUER is not the issuer AUTHORIZATION_SERVERS names",
+      ],
+      [
+        { AUTH_RESOURCE: "https://desk.example.com/other" },
+        "the two MCP_RESOURCE values differ",
+      ],
+      [
+        { MCP_RESOURCE: "", AUTH_RESOURCE: "" },
+        "an issuer or a host is set without MCP_RESOURCE",
+      ],
+    ] as const) {
+      expect(deploymentProblems({ ...good, ...changed }), problem).toContain(
+        problem,
+      );
+    }
+  });
+
   it("the test tokens work only where TEST_TOKENS is exactly enabled", async () => {
     for (const setting of ["", "true", "Enabled", "enabled "]) {
       const refused = await throughWorker(
@@ -1114,3 +1190,42 @@ describe("the quota gate", () => {
     ]);
   });
 });
+
+interface Deployment {
+  readonly SITE_HOSTNAMES: string;
+  readonly MCP_RESOURCE: string;
+  readonly AUTHORIZATION_SERVERS: string;
+  readonly AUTH_ISSUER: string;
+  readonly AUTH_RESOURCE: string;
+}
+
+const deploymentProblems = (values: Deployment) => {
+  const problems: string[] = [];
+  const set = Object.values(values).some((value) => value !== "");
+  if (values.MCP_RESOURCE === "") {
+    return set ? ["an issuer or a host is set without MCP_RESOURCE"] : [];
+  }
+  const resource = new URL(values.MCP_RESOURCE);
+  const issuers = values.AUTHORIZATION_SERVERS.split(",").filter(
+    (issuer) => issuer !== "",
+  );
+  if (resource.protocol !== "https:") {
+    problems.push("MCP_RESOURCE is not https");
+  }
+  if (issuers.length === 0) {
+    problems.push("AUTHORIZATION_SERVERS names no issuer");
+  }
+  if (!values.SITE_HOSTNAMES.split(",").includes(resource.hostname)) {
+    problems.push("SITE_HOSTNAMES lacks the resource's host");
+  }
+  if (!values.AUTH_ISSUER.startsWith("https://")) {
+    problems.push("AUTH_ISSUER is not https");
+  }
+  if (issuers.length !== 1 || issuers[0] !== values.AUTH_ISSUER) {
+    problems.push("AUTH_ISSUER is not the issuer AUTHORIZATION_SERVERS names");
+  }
+  if (values.AUTH_RESOURCE !== values.MCP_RESOURCE) {
+    problems.push("the two MCP_RESOURCE values differ");
+  }
+  return problems;
+};
