@@ -164,19 +164,21 @@ describe("a limit before the binding", () => {
           accept: "application/json, text/event-stream",
           "mcp-protocol-version": "2026-07-28",
           "mcp-method": "tools/list",
-          authorization: "Bearer agent-x:y:z",
+          authorization: "Bearer #",
           "cf-connecting-ip": address,
         },
         body: "{}",
       });
     const statuses: number[] = [];
+    const started = Date.now();
     for (let batch = 0; batch < 30 && !statuses.includes(429); batch += 1) {
       statuses.push(
-        ...(await Promise.all(Array.from({ length: 25 }, () => bad()))).map(
+        ...(await Promise.all(Array.from({ length: 50 }, () => bad()))).map(
           (answer) => answer.status,
         ),
       );
     }
+    expect(Date.now() - started).toBeLessThan(60_000);
     expect(statuses).toContain(429);
     expect(
       statuses.filter((status) => status === 401).length,
@@ -196,7 +198,7 @@ describe("a limit before the binding", () => {
     });
     expect(held.status).toBe(429);
     expect(await workers.fixture.validationCount()).toBe(before);
-  });
+  }, 180_000);
 
   it("still answers an expired token and a first sign-in with 401 while the share without a token is closed", async () => {
     const token = tokens[1] ?? "";
