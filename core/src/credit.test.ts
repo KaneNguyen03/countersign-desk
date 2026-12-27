@@ -39,7 +39,7 @@ const given = (overrides: Partial<CreditCase> = {}): CreditCase => ({
   customer: "C-9001",
   basis: "items",
   items: [{ sku: "KC-AA-01", quantity: 1 }],
-  firstWrote: "2026-11-20T09:00:00Z",
+  wrote: ["2026-11-20T09:00:00Z"],
   judgedAt: "2026-12-18T18:00:00Z",
   credited: new Map(),
   windowDays: 30,
@@ -48,11 +48,11 @@ const given = (overrides: Partial<CreditCase> = {}): CreditCase => ({
 
 describe("the credit the policy allows", () => {
   it("is the price paid for the items named, up to day 30 after delivery and not on day 31", () => {
-    expect(creditRuling(given({ firstWrote: "2026-12-05T23:59:00Z" }))).toEqual(
-      { allowedCents: 1000 },
-    );
+    expect(creditRuling(given({ wrote: ["2026-12-05T23:59:00Z"] }))).toEqual({
+      allowedCents: 1000,
+    });
     expect(
-      creditRuling(given({ firstWrote: "2026-12-06T00:00:00Z" })).refused,
+      creditRuling(given({ wrote: ["2026-12-06T00:00:00Z"] })).refused,
     ).toBe("past_window");
   });
 
@@ -168,5 +168,70 @@ describe("the credit the policy allows", () => {
     expect(
       creditRuling(given({ basis: "cancelled-before-shipping" })).refused,
     ).toBe("already_shipped");
+  });
+
+  it("counts the window from the customer's first message after the order was placed, or from the time it is judged", () => {
+    expect(
+      creditRuling(
+        given({ wrote: ["2026-10-01T09:00:00Z", "2026-11-20T09:00:00Z"] }),
+      ),
+    ).toEqual({ allowedCents: 1000 });
+    expect(
+      creditRuling(given({ wrote: ["2026-10-01T09:00:00Z"] })).refused,
+    ).toBe("past_window");
+  });
+
+  it("does not count a parcel marked delivered as lost once anything on the order was credited", () => {
+    const lost = (refundedCents: number) =>
+      creditRuling(
+        given({
+          order: { ...order, refundedCents },
+          basis: "lost-parcel",
+          items: [],
+          judgedAt: "2026-11-07T00:00:00Z",
+        }),
+      );
+    expect(lost(0)).toEqual({ allowedCents: 5490 });
+    expect(lost(1000).refused).toBe("not_lost");
+  });
+
+  it("gives back what is left, shipping included, when the last units of an order are cancelled after a discount", () => {
+    const discounted = {
+      ...order,
+      status: "processing" as const,
+      shippedAt: null,
+      deliveredAt: null,
+      lines: [
+        {
+          sku: "KC-AA-01",
+          name: "Tea",
+          quantity: 3,
+          unitPriceCents: 1000,
+          lineTotalCents: 3000,
+        },
+      ],
+      subtotalCents: 3000,
+      discountCode: "FIRSTCUP",
+      discountCents: 1,
+      totalCents: 3489,
+    };
+    const first = creditRuling(
+      given({
+        order: discounted,
+        basis: "cancelled-before-shipping",
+        items: [{ sku: "KC-AA-01", quantity: 1 }],
+      }),
+    );
+    expect(first).toEqual({ allowedCents: 1000 });
+    const rest = creditRuling(
+      given({
+        order: { ...discounted, refundedCents: 1000 },
+        basis: "cancelled-before-shipping",
+        items: [{ sku: "KC-AA-01", quantity: 2 }],
+        credited: new Map([["KC-AA-01", 1]]),
+      }),
+    );
+    expect(rest).toEqual({ allowedCents: 2489 });
+    expect(1000 + (rest.allowedCents ?? 0)).toBe(discounted.totalCents);
   });
 });

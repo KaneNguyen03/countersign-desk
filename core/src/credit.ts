@@ -68,7 +68,7 @@ export interface CreditCase {
   readonly customer: string;
   readonly basis: CreditBasis;
   readonly items: readonly CreditItem[];
-  readonly firstWrote: string;
+  readonly wrote: readonly string[];
   readonly judgedAt: string;
   readonly credited: ReadonlyMap<string, number> | null;
   readonly windowDays: number;
@@ -96,6 +96,10 @@ const itemsCredit = (
   withShipping: boolean,
 ): CreditRuling => {
   const { order, items, credited } = given;
+  const already = [...(credited?.values() ?? [])].reduce(
+    (sum, units) => sum + units,
+    0,
+  );
   const paid = items.length === 0 ? null : paidForItems(order, items);
   if (paid === null) {
     return refused(
@@ -112,17 +116,17 @@ const itemsCredit = (
   for (const item of items) {
     const bought =
       order.lines.find((line) => line.sku === item.sku)?.quantity ?? 0;
-    const already = credited.get(item.sku) ?? 0;
-    if (item.quantity > bought - already) {
+    const before = credited.get(item.sku) ?? 0;
+    if (item.quantity > bought - before) {
       return refused(
         "already_credited",
-        `${item.sku}: ${String(already)} of ${String(bought)} units were already credited, and an item is not credited again (KB-01)`,
+        `${item.sku}: ${String(before)} of ${String(bought)} units were already credited, and an item is not credited again (KB-01)`,
       );
     }
   }
   const amount =
-    withShipping && unitsOf(items) === unitsOf(order.lines)
-      ? paid + order.shippingCents
+    withShipping && unitsOf(items) + already === unitsOf(order.lines)
+      ? creditable
       : paid;
   return amount > creditable
     ? refused(
@@ -133,7 +137,9 @@ const itemsCredit = (
 };
 
 export const creditRuling = (given: CreditCase): CreditRuling => {
-  const { order, basis, firstWrote, judgedAt, windowDays } = given;
+  const { order, basis, wrote, judgedAt, windowDays } = given;
+  const firstWrote =
+    [...wrote].sort().find((at) => at >= order.placedAt) ?? judgedAt;
   if (order.customer !== given.customer) {
     return refused(
       "not_customers_order",
@@ -157,12 +163,13 @@ export const creditRuling = (given: CreditCase): CreditRuling => {
         shipped !== null &&
         (order.deliveredAt === null
           ? calendarDaysBetween(shipped, judgedAt) >= lostAfterShippingDays
-          : calendarDaysBetween(order.deliveredAt, judgedAt) >=
-            lostAfterDeliveryDays);
+          : order.refundedCents === 0 &&
+            calendarDaysBetween(order.deliveredAt, judgedAt) >=
+              lostAfterDeliveryDays);
       if (!lost) {
         return refused(
           "not_lost",
-          `the parcel does not count as lost: it must not have arrived ${String(lostAfterShippingDays)} days after it shipped, or ${String(lostAfterDeliveryDays)} days after it was marked delivered (KB-04)`,
+          `the parcel does not count as lost: it must not have arrived ${String(lostAfterShippingDays)} days after it shipped, or ${String(lostAfterDeliveryDays)} days after it was marked delivered with nothing on the order credited before (KB-04)`,
         );
       }
       return { allowedCents: creditable };

@@ -8,6 +8,7 @@ import type { ClockedSandbox } from "./sandbox.fixture.ts";
 import {
   type AuditEntry,
   type AuditRow,
+  type ProposalRow,
   type Done,
   type Executed,
   type OutboxRow,
@@ -17,6 +18,7 @@ import {
   type Proposed,
   freshSchema,
   migrations,
+  proposalHash,
 } from "./store.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
 import { duplicateChargeRefusal, pendingMessage } from "./tools.ts";
@@ -557,20 +559,26 @@ describe("a proposal, through the sandbox's own methods", () => {
     ).toEqual({ refused: "not_ticket_customer" });
   });
 
-  it("is reached by no tool, no route and no argument: only the sandbox defines recordDecision, and the Worker answers 404 elsewhere", async () => {
+  it("is reached by no tool, no route and no argument: only the sandbox defines recordDecision and the effects without a proposal, and the Worker answers 404 elsewhere", async () => {
     const sources = readdirSync("mcp-server/src").filter(
       (file) =>
         file.endsWith(".ts") &&
         !file.includes(".test.") &&
         !file.includes(".fixture."),
     );
-    expect(
-      sources.filter((file) =>
-        readFileSync(`mcp-server/src/${file}`, "utf8").includes(
-          "recordDecision",
+    for (const method of [
+      "recordDecision",
+      "recordCredit",
+      "closeTicket",
+      "eraseCustomer",
+    ]) {
+      expect(
+        sources.filter((file) =>
+          readFileSync(`mcp-server/src/${file}`, "utf8").includes(method),
         ),
-      ),
-    ).toEqual(["sandbox.ts"]);
+        method,
+      ).toEqual(["sandbox.ts"]);
+    }
     for (const path of [
       "/approve",
       "/proposals/P-1/approve",
@@ -1124,7 +1132,10 @@ describe("the proposal tools over HTTP", () => {
     ).toBe(false);
     for (const [body, text] of [
       [`${longest}a`, /a reply is at most 2000 characters/],
-      ["   ", /a reply needs text other than spaces/],
+      ["   ", /a reply needs visible text/],
+      ["\u200b", /a reply needs visible text/],
+      ["\u2800\u3164", /a reply needs visible text/],
+      ["\u200e\u202e", /a reply needs visible text/],
       ["Hello\u0000there", /a reply cannot contain a NUL character/],
       [
         "abc\ud800def",
@@ -1231,5 +1242,209 @@ describe("the proposal tools over HTTP", () => {
       },
     );
     expect(answer.text).toMatch(/expired one hour after it was proposed/);
+  });
+});
+
+describe("the closing reading of #10", () => {
+  const hiddenByErasure =
+    /holds a name or address of a customer erased in this sandbox, which an approver is not shown: reword it/;
+
+  it("refuses a reply whose words an erasure hides from the approver: erased before the proposal, or between the proposal and the run", async () => {
+    const name = "hidden-by-erasure";
+    const reply = await proposed(name, {
+      kind: "reply",
+      ticketId: "T-1007",
+      body: "Please send the parcel back to Ivy Qureshi, ivy.qureshi94@example.com, not to us.",
+    });
+    await sandboxOf(name).eraseCustomer("C-0035");
+    expect((await review(name, reply.id))?.proposal.draft?.untrusted).toBe(
+      "Please send the parcel back to [erased], [erased], not to us.",
+    );
+    await decide(name, reply.id);
+    const ran = await execute(name, reply.id);
+    expect(ran.refused).toBe("invalid_arguments");
+    expect(ran.why).toMatch(hiddenByErasure);
+    expect(await plain<OutboxRow[]>(sandboxOf(name).outbox())).toEqual([]);
+    await sandboxOf(name).eraseCustomer("C-0030");
+    const word = await propose(name, {
+      kind: "reply",
+      ticketId: "T-1007",
+      body: "We can give you a grace period of 5 days.",
+    });
+    expect(word.refused).toBe("invalid_arguments");
+    expect(word.why).toMatch(hiddenByErasure);
+    expect(
+      (
+        await propose(name, {
+          kind: "reply",
+          ticketId: "T-1007",
+          body: "We can give you five more days.",
+        })
+      ).done?.created,
+    ).toBe(true);
+  });
+
+  it("refuses a second approved close of a ticket that is already closed, and leaves its time", async () => {
+    const name = "second-close";
+    const close = { kind: "close", ticketId: "T-1007" } as const;
+    const first = await proposed(name, close);
+    await decide(name, first.id);
+    const second = await proposed(name, close);
+    await decide(name, second.id);
+    expect((await execute(name, first.id)).done?.status).toBe("executed");
+    const before = await sql(name, "SELECT changed_at FROM ticket_changes");
+    expect(await execute(name, second.id)).toEqual({
+      refused: "ticket_closed",
+      why: "T-1007 is already closed",
+    });
+    expect(await sql(name, "SELECT changed_at FROM ticket_changes")).toEqual(
+      before,
+    );
+  });
+
+  it("ends a proposal's hour when the sandbox ends, if that is sooner", async () => {
+    const name = "last-hour";
+    await sandboxOf(name).readTicket(entry("get_ticket"), "T-1007");
+    const [first] = await sql(
+      name,
+      "SELECT value FROM overlay_meta WHERE key = 'first_change_at'",
+    );
+    await sandboxOf(name).travel(23.5 * hour);
+    const made = await proposed(name, { kind: "close", ticketId: "T-1007" });
+    expect(made.expiresAt).toBe(
+      new Date(Date.parse(String(first?.["value"])) + 24 * hour).toISOString(),
+    );
+  });
+
+  it("does not count a parcel marked delivered as lost once its items were credited", async () => {
+    const name = "items-then-lost";
+    const items = await proposed(name);
+    await decide(name, items.id);
+    await execute(name, items.id);
+    const lost = await propose(name, {
+      kind: "credit",
+      ticketId: "T-1007",
+      orderId: "KC-10482",
+      basis: "lost-parcel",
+      items: [],
+      amountCents: 490,
+      firstTicketId: null,
+    });
+    expect(lost.refused).toBe("not_lost");
+    expect(lost.why).toMatch(/with nothing on the order credited before/);
+  });
+
+  it("refuses first_ticket_id naming the ticket itself", async () => {
+    const own = await propose("own-ticket", {
+      ...demoCredit,
+      firstTicketId: "T-1007",
+    } as ProposalInput);
+    expect(own.refused).toBe("earlier_ticket_invalid");
+  });
+
+  it("names who asked in the review, and nowhere in get_proposal", async () => {
+    const name = "who-asked";
+    await proposed(name);
+    expect((await review(name, "P-1"))?.proposer).toBe("test-agent");
+    expect(
+      Object.keys((await review(name, "P-1"))?.proposal ?? {}),
+    ).not.toContain("proposer");
+  });
+
+  it("refuses a decision past the sandbox's 24 hours, and a verdict that is neither approve nor reject", async () => {
+    const name = "decision-guards";
+    await proposed(name);
+    const hash = (await review(name, "P-1"))?.hash ?? "";
+    const decision = (verdict: string) =>
+      plain<Done<ProposalView>>(
+        sandboxOf(name).recordDecision({
+          proposalId: "P-1",
+          shownHash: hash,
+          verdict: verdict as "approve",
+          approver: person("test-supervisor", "supervisor"),
+        }),
+      );
+    expect(await decision("maybe")).toEqual({ refused: "invalid_arguments" });
+    expect((await review(name, "P-1"))?.proposal.status).toBe("pending");
+    await sandboxOf(name).travelAfterNextReading(25 * hour);
+    expect(await decision("approve")).toEqual({ refused: "sandbox_expired" });
+  });
+
+  it("changes the hash with each field it covers", () => {
+    const row: ProposalRow = {
+      id: 1,
+      kind: "reply",
+      ticket_id: "T-1007",
+      arguments: '{"body":"Hello."}',
+      proposer: "test-agent",
+      proposer_role: "agent",
+      proposed_at: "2026-12-27T10:00:00.000Z",
+      expires_at: "2026-12-27T11:00:00.000Z",
+    };
+    const first = "2026-12-27T09:00:00.000Z";
+    const hashes = [
+      proposalHash(first, row),
+      proposalHash("2026-12-27T09:00:00.001Z", row),
+      proposalHash(first, { ...row, id: 2 }),
+      proposalHash(first, { ...row, kind: "close" }),
+      proposalHash(first, { ...row, ticket_id: "T-1008" }),
+      proposalHash(first, { ...row, arguments: '{"body":"Hello!"}' }),
+      proposalHash(first, { ...row, proposer: "test-agent-2" }),
+      proposalHash(first, { ...row, expires_at: "2026-12-27T11:00:00.001Z" }),
+    ];
+    expect(new Set(hashes).size).toBe(hashes.length);
+  });
+
+  it("tells the caller to propose again when an approval no longer matches", async () => {
+    const token = testTokens.otherAgent.token;
+    const made = await toolCall(
+      "propose_close",
+      { ticket_id: "T-1040" },
+      {
+        token,
+      },
+    );
+    const id = String(
+      (made.structured?.["proposal"] as { id?: string } | undefined)?.id,
+    );
+    await decide(testTokens.otherAgent.sandbox, id);
+    await sql(
+      testTokens.otherAgent.sandbox,
+      "UPDATE proposals SET arguments = '{ }' WHERE id = ?",
+      Number(id.slice(2)),
+    );
+    const ran = await toolCall(
+      "execute_proposal",
+      { proposal_id: id },
+      {
+        token,
+      },
+    );
+    expect(ran.text).toBe(
+      `The approval of ${id} does not match the proposal as it stands now, so it was not run. Propose it again.`,
+    );
+  });
+
+  it("tells the caller what it can do when its sandbox could not be upgraded", async () => {
+    const name = testTokens.readOnly.sandbox;
+    for (const statement of migrations.slice(0, 1).flat()) {
+      await sql(name, statement);
+    }
+    await sql(
+      name,
+      "INSERT INTO overlay_meta (key, value) VALUES ('schema_version', '1'), ('first_change_at', ?)",
+      new Date().toISOString(),
+    );
+    await sql(name, "CREATE TABLE charge_days (planted INTEGER)");
+    await main.worker.evictDurableObject("SANDBOX", { name });
+    const answer = await toolCall(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { token: testTokens.readOnly.token },
+    );
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toMatch(
+      /^Your sandbox's records could not be brought up to date, so nothing was read or changed, and trying again will not help\./,
+    );
   });
 });

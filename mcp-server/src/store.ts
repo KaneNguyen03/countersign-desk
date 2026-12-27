@@ -134,8 +134,11 @@ export const characters = (text: string) => [...text].length;
 export const loneSurrogateText = (what: string) =>
   `${what} cannot hold a lone surrogate: send well-formed Unicode text`;
 
+export const hasVisibleText = (text: string) =>
+  !/^[\s\u2800\u3164\p{Default_Ignorable_Code_Point}]*$/u.test(text);
+
 const textProblem = (what: string, longest: number, body: unknown) =>
-  typeof body !== "string" || body.trim() === ""
+  typeof body !== "string" || !hasVisibleText(body)
     ? `${what} needs text`
     : !body.isWellFormed()
       ? loneSurrogateText(what)
@@ -150,6 +153,21 @@ export const noteProblem = (body: unknown): string | null =>
 
 export const replyProblem = (body: unknown): string | null =>
   textProblem("a reply", maxReplyLength, body);
+
+export const hiddenByErasure =
+  "the reply holds a name or address of a customer erased in this sandbox, which an approver is not shown: reword it";
+
+export const notUpgraded =
+  "this sandbox's data could not be upgraded; reset it";
+
+export const newerSchema = (version: number) =>
+  `this sandbox's data has schema ${String(version)}, newer than this code; reset it`;
+
+export const isUnusableSandbox = (message: string) =>
+  message === notUpgraded ||
+  /^this sandbox's data has schema \d+, newer than this code; reset it$/.test(
+    message,
+  );
 
 const recordPattern = /^(?:T-\d{4}|C-\d{4}|KC-\d{5}|P-\d{1,6})$/;
 
@@ -833,6 +851,7 @@ export interface DecisionRequest {
 
 export interface ProposalReview {
   readonly proposal: ProposalView;
+  readonly proposer: string;
   readonly hash: string;
 }
 

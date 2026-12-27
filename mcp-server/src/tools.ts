@@ -30,6 +30,8 @@ import {
   type Untrusted,
   characters,
   duplicateChargeBasis,
+  hasVisibleText,
+  isUnusableSandbox,
   loneSurrogateText,
   maxNoteLength,
   maxReplyLength,
@@ -88,7 +90,11 @@ const closed = <Shape extends z.ZodRawShape>(
     error: (issue) =>
       issue.code === "unrecognized_keys"
         ? (issue.keys
-            .map((key) => refusedByName[key])
+            .map((key) =>
+              Object.hasOwn(refusedByName, key)
+                ? refusedByName[key]
+                : undefined,
+            )
             .find((text) => text !== undefined) ??
           `${tool} takes only these fields: ${Object.keys(shape).join(", ")}`)
         : undefined,
@@ -255,7 +261,7 @@ const proposal = z.object({
     ),
   proposed_at: isoDateTime,
   expires_at: isoDateTime.describe(
-    "One hour after it was proposed: the last moment to approve it and to run it.",
+    "One hour after it was proposed, or when the sandbox ends if that is sooner: the last moment to approve it and to run it.",
   ),
   decided_at: isoDateTime
     .nullable()
@@ -364,6 +370,9 @@ const refusal = (text: string): CallToolResult => ({
 export const failureMessage =
   "The server could not read the shop's records for this call. Try once more; if it fails again, stop and tell a person.";
 
+export const unusableSandboxMessage =
+  "Your sandbox's records could not be brought up to date, so nothing was read or changed, and trying again will not help. No tool resets a sandbox: it is deleted 24 hours after its first call, and your first call after that starts a fresh one.";
+
 export const writeFailureMessage =
   "The server could not complete this change, and may not have made it. Read the ticket before you try again; if it fails again, stop and tell a person.";
 
@@ -372,8 +381,8 @@ export const statusRefusal =
 
 const noteBody = z
   .string()
-  .refine((text) => text.trim() !== "", {
-    error: "a note needs text other than spaces",
+  .refine(hasVisibleText, {
+    error: "a note needs visible text, not only spaces or invisible characters",
   })
   .refine((text) => text.isWellFormed(), {
     error: loneSurrogateText("a note"),
@@ -391,8 +400,9 @@ const noteBody = z
 
 const replyBody = z
   .string()
-  .refine((text) => text.trim() !== "", {
-    error: "a reply needs text other than spaces",
+  .refine(hasVisibleText, {
+    error:
+      "a reply needs visible text, not only spaces or invisible characters",
   })
   .refine((text) => text.isWellFormed(), {
     error: loneSurrogateText("a reply"),
@@ -434,7 +444,11 @@ const guarded =
       return await work(args);
     } catch (error) {
       console.error(error);
-      return refusal(failure);
+      return refusal(
+        error instanceof Error && isUnusableSandbox(error.message)
+          ? unusableSandboxMessage
+          : failure,
+      );
     }
   };
 
@@ -641,7 +655,7 @@ const executionRefusal = (
       );
     case "approval_mismatch":
       return refusal(
-        `The approval of ${id} does not match the proposal as it stands now, so it was not run. A person must approve it again.`,
+        `The approval of ${id} does not match the proposal as it stands now, so it was not run. Propose it again.`,
       );
     case "self_approval":
       return refusal(
@@ -969,7 +983,7 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
           written.refused === "not_found"
             ? `No ticket ${ticket_id}. Use search_tickets to find ticket ids.`
             : written.refused === "invalid_arguments"
-              ? `The note was refused: it needs text other than spaces, at most ${String(maxNoteLength)} characters and no NUL character.`
+              ? `The note was refused: it needs visible text, at most ${String(maxNoteLength)} characters and no NUL character.`
               : writeFailureMessage,
         );
       }
@@ -1085,7 +1099,7 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
           ),
         items: z
           .array(
-            z.strictObject({
+            closed("propose_credit items", {
               sku: z
                 .string()
                 .regex(/^KC-[A-Z]{2}-\d{2}$/, {

@@ -484,6 +484,36 @@ describe("errors", () => {
       expect(exchange.text).not.toContain("x".repeat(200));
       expect(text.length).toBeLessThan(maxErrorMessageLength + 100);
     }
+    const agent = asAgent(seedView);
+    for (const [args, pattern] of [
+      [
+        {
+          ticket_id: "T-1007",
+          order_id: "KC-10482",
+          basis: "items",
+          items: [{ sku: "KC-GR-02", quantity: 1, [long]: 1 }],
+          amount_cents: 1800,
+        },
+        /propose_credit items takes only these fields: sku, quantity/,
+      ],
+      [
+        {
+          ticket_id: "T-1007",
+          order_id: "KC-10482",
+          basis: "items",
+          items: [{ sku: "KC-GR-02", quantity: 1 }],
+          amount_cents: 1800,
+          constructor: 1,
+        },
+        /propose_credit takes only these fields: ticket_id, order_id/,
+      ],
+    ] as const) {
+      const exchange = await call("propose_credit", args, agent);
+      const text = errorText(exchange);
+      expect(text).toMatch(pattern);
+      expect(exchange.text).not.toContain("x".repeat(200));
+      expect(text.length).toBeLessThan(maxErrorMessageLength + 100);
+    }
   });
 
   it("an unknown tool is a protocol error that points to tools/list and does not repeat the name", async () => {

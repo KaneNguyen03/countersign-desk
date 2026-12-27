@@ -55,6 +55,9 @@ import {
   customerRead,
   emptyOverlay,
   freshSchema,
+  hiddenByErasure,
+  newerSchema,
+  notUpgraded,
   isRecordId,
   noteProblem,
   wellFormedTraceparent,
@@ -132,6 +135,17 @@ const fromRead = <T>(read: Done<T>): Decision<T> => {
 };
 
 class Refusal extends Error {}
+
+const replyProblemOf = (
+  customer: string,
+  body: string,
+  overlay: Overlay,
+): Decision<never> | null =>
+  isErased(customer, overlay)
+    ? { reason: "customer_erased" }
+    : redactorFor(overlay)(body) !== body
+      ? { reason: "invalid_arguments", why: hiddenByErasure }
+      : null;
 
 const refuse = (reason: string): never => {
   throw new Refusal(reason);
@@ -249,9 +263,7 @@ export class Sandbox extends DurableObject<Env> {
     }
     const version = Number(this.meta("schema_version") ?? 0);
     if (version > schemaVersion) {
-      refuse(
-        `this sandbox's data has schema ${String(version)}, newer than this code; reset it`,
-      );
+      refuse(newerSchema(version));
     }
     if (version < schemaVersion) {
       try {
@@ -259,7 +271,7 @@ export class Sandbox extends DurableObject<Env> {
           this.migrateFrom(version);
         });
       } catch {
-        refuse("this sandbox's data could not be upgraded; reset it");
+        refuse(notUpgraded);
       }
     }
   }
@@ -792,7 +804,7 @@ export class Sandbox extends DurableObject<Env> {
     if (
       earlier === undefined ||
       earlier.customer !== ticket.customer ||
-      (earlier !== ticket && earlier.createdAt >= ticket.createdAt)
+      (given.first_ticket_id !== null && earlier.createdAt >= ticket.createdAt)
     ) {
       return {
         reason: "earlier_ticket_invalid",
@@ -805,9 +817,9 @@ export class Sandbox extends DurableObject<Env> {
       customer: ticket.customer,
       basis: given.basis,
       items: given.items,
-      firstWrote:
-        earlier.messages.find((message) => message.from === "customer")?.at ??
-        earlier.createdAt,
+      wrote: earlier.messages
+        .filter((message) => message.from === "customer")
+        .map((message) => message.at),
       judgedAt: world.meta.asOf,
       credited: merged.credits.some(({ items }) => items === null)
         ? null
@@ -880,9 +892,11 @@ export class Sandbox extends DurableObject<Env> {
         if (problem !== null) {
           return { reason: "invalid_arguments", why: problem };
         }
-        return isErased(ticket.customer, overlay)
-          ? { reason: "customer_erased" }
-          : { body: input["body"] };
+        return (
+          replyProblemOf(ticket.customer, String(input["body"]), overlay) ?? {
+            body: input["body"],
+          }
+        );
       }
       case "close": {
         const closed = overlay.ticketChanges.some(
@@ -959,7 +973,12 @@ export class Sandbox extends DurableObject<Env> {
             inside.entry.principal,
             inside.entry.role,
             now,
-            new Date(inside.nowMs + proposalLifetimeMs).toISOString(),
+            new Date(
+              Math.min(
+                inside.nowMs + proposalLifetimeMs,
+                Date.parse(inside.firstChange) + this.lifetimeMs(),
+              ),
+            ).toISOString(),
           );
           return {
             proposal: this.shown(row ?? refuse("no proposal"), inside),
@@ -991,17 +1010,18 @@ export class Sandbox extends DurableObject<Env> {
     const given = JSON.parse(row.arguments) as Record<string, unknown>;
     switch (row.kind) {
       case "reply":
+        return replyProblemOf(ticket.customer, String(given["body"]), overlay);
+      case "close":
+        return overlay.ticketChanges.some(
+          (change) =>
+            change.ticket_id === ticket.id && change.status === "closed",
+        )
+          ? { reason: "ticket_closed", why: `${ticket.id} is already closed` }
+          : null;
+      case "erase_customer":
         return isErased(ticket.customer, overlay)
           ? { reason: "customer_erased" }
           : null;
-      case "close":
-        return null;
-      case "erase_customer":
-        return given["customer_id"] !== ticket.customer
-          ? { reason: "not_ticket_customer" }
-          : isErased(ticket.customer, overlay)
-            ? { reason: "customer_erased" }
-            : null;
       case "credit": {
         const credit = creditArgumentsOf(row);
         return credit === null
@@ -1232,6 +1252,7 @@ export class Sandbox extends DurableObject<Env> {
               this.readOverlay(),
               this.now(),
             ),
+            proposer: row.proposer,
             hash: proposalHash(this.meta("first_change_at") ?? "", row),
           };
     });

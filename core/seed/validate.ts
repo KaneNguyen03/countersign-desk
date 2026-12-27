@@ -453,7 +453,9 @@ const refundProblems = (
               customer: ticket.customer,
               basis: refund.basis,
               items: refund.items,
-              firstWrote: firstMessage,
+              wrote: ticket.messages
+                .filter((message) => message.from === "customer")
+                .map((message) => message.at),
               judgedAt: ticket.createdAt,
               credited: creditedBefore(order),
               windowDays: policy.refundWindowDays,
