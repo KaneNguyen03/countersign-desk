@@ -575,11 +575,13 @@ export const authHandler =
       );
     }
     const destination = request.headers.get("sec-fetch-dest");
+    const speculative =
+      request.headers.has("sec-purpose") ||
+      (request.headers.get("purpose") ?? "").toLowerCase() === "prefetch";
     if (
       path === "/authorize" &&
       !consentPost &&
-      destination !== null &&
-      destination !== "document"
+      (speculative || (destination !== null && destination !== "document"))
     ) {
       return plain(403, "The sign-in page opens only as a page of its own.");
     }
@@ -698,7 +700,7 @@ export const authHandler =
         503,
         "Busy",
         messagePage(
-          "Another sign-in of this browser is being answered",
+          "Another request for this browser's agent is being answered",
           "Nothing was given to the app yet. Try again in a moment.",
         ),
         { "retry-after": "1" },

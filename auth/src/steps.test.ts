@@ -15,8 +15,10 @@ import {
   sandboxResource,
   signIn,
   startWorkers,
+  testSecret,
   tokenRequest,
 } from "./harness.ts";
+import { identityFrom, principalsOf } from "./identity.ts";
 
 interface QuotaStub {
   spend(at: number, target: string, units: number): Promise<void>;
@@ -347,6 +349,83 @@ describe("the consent form", () => {
       )
     ).text();
     expect(page).toContain("This browser gets one now.");
+  });
+
+  it("answers a prefetch or a prerender of the sign-in address with 403 before it is counted", async () => {
+    const browser = new Browser(workers);
+    const { client_id: clientId } = (await (
+      await register(workers, {}, browser.address)
+    ).json()) as { client_id: string };
+    const url = authorizeUrl({ clientId, challenge: pkce().challenge });
+    for (const purpose of [
+      { "sec-purpose": "prefetch" },
+      { "sec-purpose": "prefetch;prerender" },
+      { purpose: "prefetch" },
+    ]) {
+      for (let index = 0; index < 5; index += 1) {
+        const answer = await browser.fetch(url, {
+          headers: {
+            "sec-fetch-dest": "document",
+            "sec-fetch-site": "cross-site",
+            ...purpose,
+          },
+        });
+        expect(answer.status, JSON.stringify(purpose)).toBe(403);
+      }
+    }
+    const page = await browser.fetch(url, {
+      headers: { "sec-fetch-dest": "document", "sec-fetch-site": "none" },
+    });
+    expect(page.status).toBe(200);
+  });
+
+  it("says, when a request for this browser's agent is in hand, that one is being answered, and signs in once it is free", async () => {
+    const browser = new Browser(workers);
+    const { client_id: clientId } = (await (
+      await register(workers, {}, browser.address)
+    ).json()) as { client_id: string };
+    const page = await (
+      await browser.fetch(
+        authorizeUrl({ clientId, challenge: pkce().challenge }),
+      )
+    ).text();
+    const cookie =
+      /__Host-countersign-identity=([^;]+)/.exec(browser.cookie())?.[1] ?? "";
+    const identity = await identityFrom(
+      testSecret,
+      cookie,
+      Math.floor(Date.now() / 1000),
+    );
+    expect(identity).not.toBeNull();
+    const { agent } = await principalsOf(
+      testSecret,
+      identity ?? { id: "", createdAt: 0 },
+    );
+    const key = createHash("sha256").update(`agent|${agent}`).digest("hex");
+    const stub = await quota();
+    expect(await stub.hold(key, Date.now())).toBe(true);
+    const answer = () =>
+      browser.fetch(`${issuer}/authorize`, {
+        method: "POST",
+        headers: {
+          origin: issuer,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          handle: formValue(page, "handle"),
+          shown: formValue(page, "shown"),
+          decision: "approve",
+        }).toString(),
+      });
+    const busy = await answer();
+    const text = await busy.text();
+    expect(busy.status).toBe(503);
+    expect(busy.headers.get("retry-after")).toBe("1");
+    expect(text).toContain(
+      "<h1>Another request for this browser&#39;s agent is being answered</h1>",
+    );
+    await stub.release(key);
+    expect((await answer()).status).toBe(303);
   });
 
   it("answers a picture, a frame or a script of the sign-in address with 403 before it is counted", async () => {
