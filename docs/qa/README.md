@@ -12,4 +12,5 @@ Test logs, one per plan entry, and one per fix outside the entries. Each entry a
 - [entry-08-writes.md](entry-08-writes.md): plan entry 8, the write tools, the audit log and the `quota` object.
 - [entry-09-proposals.md](entry-09-proposals.md): plan entry 9, proposals and the rules that bind an approval to exactly what a person saw.
 - [entry-10-approval-page.md](entry-10-approval-page.md): plan entry 10, the approval page where a person signs or refuses a proposal, and its session.
+- [entry-11-elicitation.md](entry-11-elicitation.md): plan entry 11, the approval address over MCP: URL elicitation, the pending fallback, and an `accept` that is never an approval.
 - [no-comments-tracked-files.md](no-comments-tracked-files.md): a fix outside the entries: tracked files under paths ESLint ignores, RFC links narrowed, and the credit passage of `docs/data.md`.
