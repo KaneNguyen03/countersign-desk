@@ -1048,6 +1048,9 @@ describe("what a person signs (the second reading)", () => {
     expect(read.text).toContain(
       '<dt>Order total</dt><dd class="mono">17.40 USD</dd><dt>Credited already</dt>',
     );
+    expect(read.text).toContain(
+      "the order's total, shipping included, less what was credited already",
+    );
     expect(read.text).toMatch(
       /KC-EG-01<\/span>[^<]*<\/th><td>1<\/td><td class="mono">12.50 USD<\/td><td>1<\/td>/,
     );
@@ -1159,7 +1162,7 @@ describe("what a person signs (the second reading)", () => {
     );
     expect(noMessage).not.toContain("the first message of the earlier ticket");
     expect(sectionOf(noMessage, "customer")).toContain(
-      "What they wrote on T-1007, the earlier ticket the window counts from",
+      "What they wrote on T-1007, the earlier ticket this credit names",
     );
     expect(sectionOf(noMessage, "customer")).toContain(
       "My grinder arrived broken, order KC-10482.",
@@ -1673,7 +1676,7 @@ describe("the request (the second reading)", () => {
     ] as const) {
       for (const [path, body] of [
         ["/sign-in", "person=supervisor&role=supervisor&return=%2Fapprove"],
-        ["/sign-out", "token=x"],
+        ["/sign-out", `token=${formToken("D".repeat(43), "sign-out")}`],
       ] as const) {
         const answer = await plainPages(
           new Request(`http://localhost${path}`, {
@@ -1834,5 +1837,150 @@ describe("the request (the second reading)", () => {
     ).toBe(`/sign-in?return=%2Fapprove%2F${id}&notice=ended`);
     await other.travel(-(30 * 60 * 1000));
     await other.reset();
+  });
+});
+
+describe("the last reading of #11", () => {
+  it("1: says on a limit page what is true: nothing signed for a refused post, a decision made before stands on a read, and a minute's limit is not the day's share", async () => {
+    const refusing = (limit: "principal_window" | "anonymous_requests") =>
+      handlerFor({
+        signIn: testSignIn,
+        quota: recordingQuota([], () => ({
+          admitted: false,
+          limit,
+          retryAfterSeconds: limit === "principal_window" ? 60 : 3600,
+        })),
+      });
+    const read = await refusing("anonymous_requests")(
+      new Request("http://localhost/approve/P-1", {
+        headers: { host: "localhost", cookie: madeUpCookie("sandbox-agent") },
+      }),
+    );
+    const readText = await read.text();
+    expect(readText).toContain("A decision you made before stands.");
+    expect(readText).not.toContain("Nothing was signed");
+    expect(readText).toContain("The day's share is used up");
+    const post = await refusing("principal_window")(
+      new Request("http://localhost/sign-in", {
+        method: "POST",
+        headers: {
+          host: "localhost",
+          origin: "http://localhost",
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: "person=supervisor&role=supervisor&return=%2Fapprove",
+      }),
+    );
+    const postText = await post.text();
+    expect(postText).toContain("Nothing was signed.");
+    expect(postText).not.toContain("The day's share is used up");
+  });
+
+  it("3 and F6: shows 'You approved' only on an approval that can still run and 'expired' only when nobody decided, and names who signed an approval that expired unused", async () => {
+    const other = sandboxOf("sandbox-other-agent");
+    await other.reset();
+    const token = testTokens.otherAgent.token;
+    const first = await propose(
+      "propose_close",
+      { ticket_id: "T-1064" },
+      token,
+    );
+    const person = await signIn("other-sandbox", "supervisor");
+    await decideOnPage(person, first, "approve");
+    const second = await propose(
+      "propose_close",
+      { ticket_id: "T-1064" },
+      token,
+    );
+    await decideOnPage(person, second, "approve");
+    await run(first, token);
+    const stale = await visit(`/approve/${second}?notice=approved`, {
+      cookie: person,
+    });
+    expect(stale.text).toContain("Approved, can no longer run");
+    expect(stale.text).not.toContain('id="news"');
+    const third = await propose(
+      "propose_close",
+      { ticket_id: "T-1097" },
+      token,
+    );
+    await decideOnPage(person, third, "approve");
+    await other.travel(61 * 60 * 1000);
+    const again = await signIn("other-sandbox", "supervisor");
+    const expired = await visit(`/approve/${third}?notice=expired`, {
+      cookie: again,
+    });
+    expect(expired.text).toContain("Expired");
+    expect(expired.text).not.toContain('id="news"');
+    expect(expired.text).toContain(
+      '<p class="slot-name signed">test-person-other, supervisor</p>',
+    );
+    await other.travel(-(61 * 60 * 1000));
+    await other.reset();
+  });
+
+  it("6 and the erased name: says that an erased customer's name shows as [erased], and hides it in another customer's message", async () => {
+    await sandboxOf("sandbox-agent").eraseCustomer("C-0035");
+    const id = await propose("propose_reply", {
+      ticket_id: "T-1058",
+      body: "Thank you, Lena. We have looked into it.",
+    });
+    const supervisor = await signIn("supervisor", "supervisor");
+    const read = await visit(`/approve/${id}`, { cookie: supervisor });
+    const customer = sectionOf(read.text, "customer");
+    expect(customer).toContain("Lena Iyer");
+    expect(customer).toContain("under the name [erased]");
+    expect(customer).not.toContain("Ivy Qureshi");
+    expect(customer).toContain("shows as [erased]");
+    expect(read.text).toMatch(/<figcaption>[^<]*shows as \[erased\]/);
+  });
+
+  it("7 and the second credit: shows each credit that ran on one order its own before and after, also when both ran in the same millisecond", async () => {
+    const supervisor = await signIn("supervisor", "supervisor");
+    const base = {
+      ticket_id: "T-1074",
+      order_id: "KC-10454",
+      basis: "items",
+      first_ticket_id: "T-1014",
+    };
+    const first = await propose("propose_credit", {
+      ...base,
+      items: [{ sku: "KC-GW-01", quantity: 1 }],
+      amount_cents: 2200,
+    });
+    const second = await propose("propose_credit", {
+      ...base,
+      items: [{ sku: "KC-CM-01", quantity: 2 }],
+      amount_cents: 1800,
+    });
+    await decideOnPage(supervisor, first, "approve");
+    await decideOnPage(supervisor, second, "approve");
+    await run(first);
+    await run(second);
+    const shows = async (id: string) =>
+      (await visit(`/approve/${id}`, { cookie: supervisor })).text;
+    expect(await shows(second)).toContain(
+      '<td class="mono">22.00 USD</td><td class="mono">40.00 USD</td>',
+    );
+    const storage = await main.worker.getDurableObjectStorage("SANDBOX", {
+      name: "sandbox-agent",
+    });
+    await storage.exec(
+      "UPDATE credits SET credited_at = ? WHERE order_id = ?",
+      "2026-12-27T12:00:00.000Z",
+      "KC-10454",
+    );
+    await storage.exec(
+      "UPDATE approvals SET executed_at = ? WHERE proposal_id IN (?, ?)",
+      "2026-12-27T12:00:00.000Z",
+      Number(first.slice(2)),
+      Number(second.slice(2)),
+    );
+    expect(await shows(first)).toContain(
+      '<td class="mono">0.00 USD</td><td class="mono">22.00 USD</td>',
+    );
+    expect(await shows(second)).toContain(
+      '<td class="mono">22.00 USD</td><td class="mono">40.00 USD</td>',
+    );
   });
 });

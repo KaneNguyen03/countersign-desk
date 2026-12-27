@@ -220,13 +220,13 @@ const stateSentence = (item: PageItem, state: ItemState, role: SigningRole) => {
     case "own":
       return item.cannotRun === null
         ? "You proposed this, so you may not decide it: neither approving nor refusing is offered. Somebody else must decide it."
-        : `You proposed this, so you may not decide it, and it can no longer run: ${whyNot(item)}. Its run would be refused; propose again if it is still needed.`;
+        : `You proposed this, so you may not decide it, and it can no longer run: ${whyNot(item)}. Its run would be refused.`;
     case "cannot_run":
-      return `This can no longer run: ${whyNot(item)}. Its run would be refused, so only refusing is offered; the agent can propose again.`;
+      return `This can no longer run: ${whyNot(item)}. Its run would be refused, so only refusing is offered.`;
     case "approved":
       return `Approved at ${utc(proposal.decidedAt)}. It has not run yet: the agent runs it once with execute_proposal, until ${utc(proposal.expiresAt)}.`;
     case "approved_cannot_run":
-      return `Approved at ${utc(proposal.decidedAt)}, but it can no longer run: ${whyNot(item)}. The agent's run will be refused, and it must propose again.`;
+      return `Approved at ${utc(proposal.decidedAt)}, but it can no longer run: ${whyNot(item)}. The agent's run will be refused.`;
     case "ran":
       return `It ran at ${utc(proposal.executedAt)}.`;
     case "refused":
@@ -270,13 +270,13 @@ const noticeFits = (
   const mine = item.approver === session.subject;
   switch (notice) {
     case "approved":
-      return mine && (state === "approved" || state === "approved_cannot_run");
+      return mine && state === "approved";
     case "refused":
       return mine && state === "refused";
     case "already_decided":
       return item.approver !== null;
     case "expired":
-      return state === "expired";
+      return state === "expired" && item.approver === null;
     case "role":
       return state === "above_role";
     case "self":
@@ -377,7 +377,7 @@ const capBar = (item: PageItem) => {
   );
   const at = (cents: number) => `${((cents / scale) * 100).toFixed(1)}%`;
   const words = `${dollars(amount)} against the ${dollars(creditApprovalCapCents)} a supervisor may approve; above it, only an admin may.`;
-  return `<figure class="cap"><svg class="cap-bar" width="100%" height="56" role="img" aria-labelledby="cap-words" focusable="false"><text class="cap-label" x="0" y="12">Supervisor approves</text><text class="cap-label" x="${at(creditApprovalCapCents)}" dx="8" y="12">Admin only</text><rect class="cap-yours" x="0" y="20" width="${at(creditApprovalCapCents)}" height="12" rx="6"></rect><rect class="cap-admin" x="${at(creditApprovalCapCents)}" y="20" width="${at(scale - creditApprovalCapCents)}" height="12"></rect><rect class="cap-fill" x="0" y="20" width="${at(Math.min(amount, scale))}" height="12" rx="6"></rect><rect class="cap-limit" x="${at(creditApprovalCapCents)}" y="16" width="2" height="20"></rect><text class="cap-tick" x="0" y="50">0</text><text class="cap-tick" x="${at(creditApprovalCapCents)}" y="50" text-anchor="middle">${(creditApprovalCapCents / 100).toFixed(2)} cap</text><text class="cap-tick" x="100%" y="50" text-anchor="end">${(scale / 100).toFixed(2)}</text></svg><figcaption id="cap-words">${escaped(words)}</figcaption></figure>`;
+  return `<figure class="cap"><svg class="cap-bar" width="100%" height="56" role="img" aria-labelledby="cap-words" focusable="false"><text class="cap-label" x="0" y="12">Supervisor approves</text><text class="cap-label" x="100%" y="12" text-anchor="end">Admin only</text><rect class="cap-yours" x="0" y="20" width="${at(creditApprovalCapCents)}" height="12" rx="6"></rect><rect class="cap-admin" x="${at(creditApprovalCapCents)}" y="20" width="${at(scale - creditApprovalCapCents)}" height="12"></rect><rect class="cap-fill" x="0" y="20" width="${at(Math.min(amount, scale))}" height="12" rx="6"></rect><rect class="cap-limit" x="${at(creditApprovalCapCents)}" y="16" width="2" height="20"></rect><text class="cap-tick" x="0" y="50">0</text><text class="cap-tick" x="${at(creditApprovalCapCents)}" y="50" text-anchor="middle">${(creditApprovalCapCents / 100).toFixed(2)} cap</text><text class="cap-tick" x="100%" y="50" text-anchor="end">${(scale / 100).toFixed(2)}</text></svg><figcaption id="cap-words">${escaped(words)}</figcaption></figure>`;
 };
 
 const creditChecks = (item: PageItem, items: readonly PageItem[]) => {
@@ -416,8 +416,9 @@ const creditChecks = (item: PageItem, items: readonly PageItem[]) => {
 
 const basisPhrase: Readonly<Record<CreditBasis, string>> = {
   items: "for the items marked below",
-  "lost-parcel": "for the whole parcel, which counts as lost",
-  "cancelled-before-shipping": "for an order cancelled before it shipped",
+  "lost-parcel": "for the whole parcel, asked for as lost",
+  "cancelled-before-shipping":
+    "for the items marked below, cancelled before shipping",
 };
 
 const changeTable = (
@@ -430,7 +431,7 @@ const changeTable = (
   `<table class="change"><caption>${caption}</caption><thead><tr><th scope="col">Record</th><th scope="col">${columns[0]}</th><th scope="col">${columns[1]}</th></tr></thead><tbody><tr><th scope="row">${record}</th>${cells.map((cell) => `<td${mono ? ' class="mono"' : ""}>${cell}</td>`).join("")}</tr></tbody></table>`;
 
 const draftFigure = (proposal: ProposalView) =>
-  `<figure class="draft"><figcaption>The reply exactly as it is stored, written by a caller of the server. Invisible and direction characters are shown as marks in brackets.</figcaption><div class="draft-text" dir="ltr">${proposal.draft === null ? "" : markedDraft(proposal.draft.untrusted)}</div></figure>`;
+  `<figure class="draft"><figcaption>The reply as it is stored, written by a caller of the server, except that the name or address of a customer erased in this sandbox shows as [erased]. Invisible and direction characters are shown as marks in brackets.</figcaption><div class="draft-text" dir="ltr">${proposal.draft === null ? "" : markedDraft(proposal.draft.untrusted)}</div></figure>`;
 
 const canRun = (state: ItemState, item: PageItem) =>
   item.cannotRun === null &&
@@ -515,7 +516,7 @@ const customerBlock = (item: PageItem) => {
       const heading =
         index === 0
           ? `What they wrote on ${escaped(ticket.id)}`
-          : `What they wrote on ${escaped(ticket.id)}, the earlier ticket the window counts from`;
+          : `What they wrote on ${escaped(ticket.id)}, the earlier ticket this credit names`;
       const messages =
         ticket.messages.length === 0
           ? '<p class="empty">No message from the customer on this ticket.</p>'
@@ -523,7 +524,7 @@ const customerBlock = (item: PageItem) => {
       return `<h3>${heading}</h3>${messages}`;
     })
     .join("");
-  return `<section aria-labelledby="customer"><h2 id="customer">The customer</h2><p>${who}</p><p class="note">Their own words, as stored. Invisible and direction characters are shown as marks in brackets.</p>${tickets}</section>`;
+  return `<section aria-labelledby="customer"><h2 id="customer">The customer</h2><p>${who}</p><p class="note">Their own words as stored, except that the name or address of a customer erased in this sandbox shows as [erased]. Invisible and direction characters are shown as marks in brackets.</p>${tickets}</section>`;
 };
 
 const slots = (item: PageItem, state: ItemState) => {

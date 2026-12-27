@@ -262,7 +262,10 @@ export const approvalPages = (config: PageConfig) => {
         )
       : null;
 
-  const refusalOf = (admission: Admission | null): Answer | null => {
+  const refusalOf = (
+    admission: Admission | null,
+    posted: boolean,
+  ): Answer | null => {
     if (admission === null) {
       return page(
         503,
@@ -279,7 +282,7 @@ export const approvalPages = (config: PageConfig) => {
     return page(
       limit.status,
       "Limit reached",
-      `${newsBlock(limit.text, "alert")}<h1>The day's share is used up</h1><p class="lead">Nothing was signed. Try again in ${escaped(String(limit.seconds))} seconds.</p>`,
+      `${newsBlock(limit.text, "alert")}<h1>${admission.limit === "principal_window" ? "Too many requests this minute" : "The day's share is used up"}</h1><p class="lead">${posted ? "Nothing was signed." : "A decision you made before stands."} Try again in ${escaped(String(limit.seconds))} seconds.</p>`,
       "",
       { "retry-after": String(limit.seconds) },
     );
@@ -483,6 +486,7 @@ export const approvalPages = (config: PageConfig) => {
         sandboxRows: estimatedRows.auditedCall,
         outcome: "page",
       }),
+      true,
     );
     if (refused !== null) {
       return refused;
@@ -653,7 +657,7 @@ export const approvalPages = (config: PageConfig) => {
       sandboxRows: signingIn ? estimatedRows.session : 0,
       outcome: signingIn ? "sign_in" : "page",
     });
-    const refused = refusalOf(admission);
+    const refused = refusalOf(admission, request.method === "POST");
     if (refused !== null) {
       return refused;
     }

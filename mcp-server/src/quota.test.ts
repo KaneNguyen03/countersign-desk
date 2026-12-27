@@ -295,6 +295,31 @@ describe("the sign-ins of the approval page", () => {
   });
 });
 
+describe("the rows of a decision on the approval page", () => {
+  it("refuse a page's rows at a full share before the decision, and admit a page that reserves none", () => {
+    const ledger = new Ledger(memoryStore().store);
+    ledger.spend(noon, "rows", dailyCaps.rows - 1);
+    expect(
+      ledger.admit({
+        at: noon,
+        who: subject("person"),
+        toolCall: false,
+        sandboxRows: estimatedRows.auditedCall,
+        outcome: "page",
+      }),
+    ).toMatchObject({ admitted: false, limit: "rows" });
+    expect(
+      ledger.admit({
+        at: noon,
+        who: subject("person"),
+        toolCall: false,
+        sandboxRows: 0,
+        outcome: "page",
+      }),
+    ).toEqual({ admitted: true });
+  });
+});
+
 describe("the limits per principal", () => {
   it("allow 600 requests in 60 seconds, then refuse until the window ends, in memory only", () => {
     const { store } = memoryStore();

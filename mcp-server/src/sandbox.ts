@@ -164,7 +164,8 @@ const creditedBy = (proposal: ProposalView, overlay: Overlay) => {
   const own = credits.find(
     (credit) =>
       proposal.status === "executed" &&
-      credit.credited_at === proposal.executedAt,
+      credit.credited_at === proposal.executedAt &&
+      credit.cents === proposal.credit?.amountCents,
   );
   if (order === undefined || own === undefined) {
     return null;
