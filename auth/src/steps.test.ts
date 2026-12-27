@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   Browser,
@@ -22,6 +22,7 @@ interface QuotaStub {
   spend(at: number, target: string, units: number): Promise<void>;
   report(at: number): Promise<{ used: Record<string, number> }>;
   hold(key: string, at: number): Promise<boolean>;
+  release(key: string): Promise<void>;
 }
 
 let workers: Workers;
@@ -185,31 +186,26 @@ describe("every request to the token address is a counted step", () => {
     expect(revocations[10]).toBe(429);
   });
 
-  it("answers a refresh token sent twice at once with one new pair and one 503 to try again, never invalid_grant", async () => {
+  it("answers a refresh token in use by another request with 503 to try again, never invalid_grant, and lets it through once it is free", async () => {
     const tokens = await signIn(workers);
-    const answers = await Promise.all(
-      [nextAddress(), nextAddress()].map(async (address) => {
-        const answer = await tokenRequest(
-          workers,
-          {
-            grant_type: "refresh_token",
-            refresh_token: tokens.refresh_token,
-            client_id: tokens.clientId,
-          },
-          address,
-        );
-        return {
-          status: answer.status,
-          retryAfter: answer.headers.get("retry-after"),
-          text: await answer.text(),
-        };
-      }),
-    );
-    const statuses = answers.map((answer) => answer.status).sort();
-    expect(statuses).toEqual([200, 503]);
-    const busy = answers.find((answer) => answer.status === 503);
-    expect(busy?.retryAfter).toBe("1");
-    expect(busy?.text).toContain("temporarily_unavailable");
+    const key = createHash("sha256")
+      .update(`refresh_token|${tokens.refresh_token}`)
+      .digest("hex");
+    const stub = await quota();
+    expect(await stub.hold(key, Date.now())).toBe(true);
+    const refresh = () =>
+      tokenRequest(workers, {
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+        client_id: tokens.clientId,
+      });
+    const busy = await refresh();
+    const text = await busy.text();
+    expect(busy.status).toBe(503);
+    expect(busy.headers.get("retry-after")).toBe("1");
+    expect(text).toContain("temporarily_unavailable");
+    await stub.release(key);
+    expect((await refresh()).status).toBe(200);
   });
 
   it("refuses with 503 and writes nothing when the quota object or the hold fails", async () => {
