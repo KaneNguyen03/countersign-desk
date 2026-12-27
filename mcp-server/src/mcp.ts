@@ -575,6 +575,8 @@ export const mcpHandler = (config: McpConfig) => {
     }
   };
   const hostnames = [...config.hostnames];
+  const site =
+    config.resource === null ? null : new URL(config.resource).origin;
   const pages = approvalPages({
     hostnames,
     sandboxes: config.sandboxes,
@@ -679,7 +681,7 @@ export const mcpHandler = (config: McpConfig) => {
       return challenge(refusal, config.resource);
     }
     const view = viewFor(caller, config.sandboxes, call);
-    const handler = createMcpHandler(() => createServer(view, caller), {
+    const handler = createMcpHandler(() => createServer(view, caller, site), {
       allowedHostnames: hostnames,
       allowedOriginHostnames: hostnames,
       legacy: "reject",

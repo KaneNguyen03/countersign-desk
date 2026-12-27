@@ -1,9 +1,14 @@
 import {
+  CLIENT_CAPABILITIES_META_KEY,
   type CallToolResult,
+  type InputRequiredResult,
   McpServer,
   type RegisteredTool,
   ProtocolError,
   ProtocolErrorCode,
+  type ServerContext,
+  inputRequired,
+  inputResponse,
 } from "@modelcontextprotocol/server";
 import {
   type ToolName,
@@ -15,6 +20,7 @@ import {
   world,
 } from "@countersign-desk/core";
 import { type Caller, anonymous, mayUse } from "./caller.ts";
+import { dollars, utc } from "./page.ts";
 import { z } from "zod";
 import {
   type AuditReason,
@@ -251,6 +257,13 @@ const creditItems = z
   .array(z.object({ sku: z.string(), quantity: z.int() }))
   .describe("The items and units the credit covers.");
 
+const approvalUrlField = z
+  .string()
+  .nullable()
+  .describe(
+    "While it waits for a person: the page of this site where a person signs or refuses it, after signing in there. Opening it approves nothing. null once it is decided or ended, or where the site has no configured address.",
+  );
+
 const proposal = z.object({
   id: z.string().describe("The proposal's id in your sandbox, such as P-1."),
   kind: z.enum(proposalKinds),
@@ -305,9 +318,13 @@ const proposal = z.object({
     })
     .nullable()
     .describe("The credit, for a credit."),
+  approval_url: approvalUrlField,
 });
 
-const proposalRecord = (view: ProposalView) => ({
+export const approvalUrlOf = (site: string | null, id: string) =>
+  site === null ? null : `${site}/approve/${id}`;
+
+const proposalRecord = (view: ProposalView, site: string | null) => ({
   id: view.id,
   kind: view.kind,
   ticket: view.ticket,
@@ -334,6 +351,7 @@ const proposalRecord = (view: ProposalView) => ({
           first_ticket_id: view.credit.firstTicketId,
           order_credited_cents: view.credit.orderCreditedCents,
         },
+  approval_url: view.status === "pending" ? approvalUrlOf(site, view.id) : null,
 });
 
 const proposedShape = z.object({
@@ -444,12 +462,18 @@ const fieldsShape = z.object({ priority, team });
 
 const guarded =
   <Args>(
-    work: (args: Args) => Promise<CallToolResult>,
+    work: (
+      args: Args,
+      ctx: ServerContext,
+    ) => Promise<CallToolResult | InputRequiredResult>,
     failure: string = failureMessage,
   ) =>
-  async (args: Args): Promise<CallToolResult> => {
+  async (
+    args: Args,
+    ctx: ServerContext,
+  ): Promise<CallToolResult | InputRequiredResult> => {
     try {
-      return await work(args);
+      return await work(args, ctx);
     } catch (error) {
       console.error(error);
       return refusal(
@@ -596,6 +620,48 @@ export const duplicateChargeRefusal =
 export const pendingMessage =
   "A person has to approve this proposal before it can run: nothing was changed. Ask a supervisor or an admin to review it, then call execute_proposal again, or read it with get_proposal.";
 
+const approvalKey = "approval";
+
+const openedSentences = {
+  accept:
+    "The person agreed to open the approval page, which approves nothing: the proposal still waits for a person's signature, and nothing was changed.",
+  decline:
+    "The person declined to open the approval page: the proposal still waits, and nothing was changed.",
+  cancel:
+    "The approval page was not opened: the proposal still waits, and nothing was changed.",
+} as const;
+
+const declaresUrlElicitation = (ctx: ServerContext) => {
+  const declared = (
+    ctx.mcpReq.envelope as Readonly<Record<string, unknown>> | undefined
+  )?.[CLIENT_CAPABILITIES_META_KEY];
+  const elicitation =
+    typeof declared === "object" && declared !== null
+      ? (declared as { readonly elicitation?: unknown }).elicitation
+      : undefined;
+  const url =
+    typeof elicitation === "object" && elicitation !== null
+      ? (elicitation as { readonly url?: unknown }).url
+      : undefined;
+  return typeof url === "object" && url !== null;
+};
+
+const whatWaits = (proposal: ProposalView) => {
+  switch (proposal.kind) {
+    case "credit":
+      return `a credit of ${dollars(proposal.credit?.amountCents ?? 0)} on order ${proposal.credit?.orderId ?? ""} (ticket ${proposal.ticket})`;
+    case "reply":
+      return `a reply on ticket ${proposal.ticket}`;
+    case "close":
+      return `closing ticket ${proposal.ticket}`;
+    case "erase_customer":
+      return `erasing customer ${proposal.customer ?? ""} (ticket ${proposal.ticket})`;
+  }
+};
+
+export const approvalQuestion = (proposal: ProposalView) =>
+  `${proposal.id} waits for a person's approval: ${whatWaits(proposal)}. It needs ${proposal.approvalNeeds === "admin" ? "an admin" : "a supervisor or an admin"} who did not propose it, until ${utc(proposal.expiresAt)}. Open the page to read it and sign or refuse it there; agreeing to open it approves nothing.`;
+
 const sandboxGone =
   "Your sandbox has reached the end of its 24 hours and is being deleted; nothing was changed. Start again.";
 
@@ -682,15 +748,19 @@ const executionRefusal = (
   }
 };
 
-const proposedAnswer = (written: Done<Proposed>) =>
+const proposedAnswer = (written: Done<Proposed>, site: string | null) =>
   written.done === undefined
     ? null
     : answer({
-        proposal: proposalRecord(written.done.proposal),
+        proposal: proposalRecord(written.done.proposal, site),
         created: written.done.created,
       });
 
-export const createServer = (view: DeskView, caller: Caller = anonymous) => {
+export const createServer = (
+  view: DeskView,
+  caller: Caller = anonymous,
+  site: string | null = null,
+) => {
   const callable = toolNames.filter((name) => mayUse(caller, name));
   const registered: Partial<Record<ToolName, RegisteredTool>> = {};
   const server = new McpServer(
@@ -960,7 +1030,7 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
             read.refused,
             `No proposal ${proposal_id}. Proposals live in the signed-in sandbox that made them; the shared seed that anonymous clients read has none.`,
           )
-        : answer(proposalRecord(read.done));
+        : answer(proposalRecord(read.done, site));
     }),
   );
 
@@ -1059,7 +1129,7 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
   ): Promise<CallToolResult> => {
     const written = await view.propose(input);
     return (
-      proposedAnswer(written) ??
+      proposedAnswer(written, site) ??
       proposalRefusal(
         tool,
         written as Extract<Done<unknown>, { refused: AuditReason }>,
@@ -1230,19 +1300,45 @@ export const createServer = (view: DeskView, caller: Caller = anonymous) => {
           ),
         proposal,
         effect: z.string().describe("What happened, or what has to happen."),
+        approval_url: approvalUrlField,
       }),
       annotations: executing,
     },
-    guarded(async ({ proposal_id }) => {
+    guarded(async ({ proposal_id }, ctx: ServerContext) => {
       const ran = await view.execute(proposal_id);
       if (ran.done === undefined) {
         return executionRefusal(proposal_id, ran);
       }
+      if (ran.done.status === "executed") {
+        return answer({
+          status: "executed",
+          proposal: proposalRecord(ran.done.proposal, site),
+          effect: ran.done.effect,
+          approval_url: null,
+        });
+      }
+      const waiting = ran.done.proposal;
+      const url = approvalUrlOf(site, waiting.id);
+      const replied = inputResponse(ctx.mcpReq.inputResponses, approvalKey);
+      if (
+        url !== null &&
+        replied.kind === "missing" &&
+        declaresUrlElicitation(ctx)
+      ) {
+        return inputRequired({
+          inputRequests: {
+            [approvalKey]: inputRequired.elicitUrl({
+              message: approvalQuestion(waiting),
+              url,
+            }),
+          },
+        });
+      }
       return answer({
-        status: ran.done.status,
-        proposal: proposalRecord(ran.done.proposal),
-        effect:
-          ran.done.status === "executed" ? ran.done.effect : pendingMessage,
+        status: "pending",
+        proposal: proposalRecord(waiting, site),
+        effect: `${replied.kind === "elicit" ? openedSentences[replied.action] : pendingMessage}${url === null ? "" : ` A person signs or refuses it at ${url}, after signing in there; call execute_proposal again once they have.`}`,
+        approval_url: url,
       });
     }, writeFailureMessage),
   );

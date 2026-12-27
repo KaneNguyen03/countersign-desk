@@ -1868,6 +1868,14 @@ describe("the last reading of #11", () => {
     expect(readText).toContain("A decision you made before stands.");
     expect(readText).not.toContain("Nothing was signed");
     expect(readText).toContain("The day's share is used up");
+    const stranger = await refusing("anonymous_requests")(
+      new Request("http://localhost/approve/P-1", {
+        headers: { host: "localhost" },
+      }),
+    );
+    const strangerText = await stranger.text();
+    expect(strangerText).not.toContain("A decision you made before stands.");
+    expect(strangerText).toContain("Nothing was changed.");
     const post = await refusing("principal_window")(
       new Request("http://localhost/sign-in", {
         method: "POST",

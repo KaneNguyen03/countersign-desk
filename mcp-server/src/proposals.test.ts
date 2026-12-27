@@ -33,11 +33,13 @@ const measuredDemo = {
   fieldChange: 2,
   proposeReply: 2,
   proposeCredit: 2,
+  askReply: 1,
+  askCredit: 1,
   approveReply: 2,
   approveCredit: 2,
   runReply: 4,
   runCredit: 4,
-  deletion: 22,
+  deletion: 24,
 };
 
 const start = async () => {
@@ -752,6 +754,8 @@ describe("the rows of the demo path, measured", () => {
     await step("proposeCredit", () =>
       stub.propose(entry("propose_credit"), demoCredit),
     );
+    await step("askReply", () => execute(name, "P-1"));
+    await step("askCredit", () => execute(name, "P-2"));
     let sessionHash = "";
     await step("signIn", async () => {
       sessionHash = await sessionFor(name, "test-supervisor", "supervisor");
@@ -772,14 +776,14 @@ describe("the rows of the demo path, measured", () => {
     expect(steps).toEqual(measuredDemo);
     const reserved =
       estimatedRows.firstCallOfSandbox +
-      9 * estimatedRows.auditedCall +
+      11 * estimatedRows.auditedCall +
       estimatedRows.write +
       2 * estimatedRows.proposal +
       estimatedRows.session +
       2 * estimatedRows.auditedCall +
-      2 * estimatedRows.execution;
+      4 * estimatedRows.execution;
     const written = Object.values(steps).reduce((sum, rows) => sum + rows, 0);
-    expect({ reserved, written }).toEqual({ reserved: 77, written: 75 });
+    expect({ reserved, written }).toEqual({ reserved: 91, written: 79 });
   });
 });
 
@@ -879,9 +883,11 @@ describe("the proposal tools over HTTP", () => {
       { token: testTokens.supervisor.token },
     );
     expect(pending.isError).toBe(false);
+    const address = `${new URL(testTokenAudience).origin}/approve/${id}`;
     expect(pending.structured).toMatchObject({
       status: "pending",
-      effect: pendingMessage,
+      effect: `${pendingMessage} A person signs or refuses it at ${address}, after signing in there; call execute_proposal again once they have.`,
+      approval_url: address,
     });
     const supervisorSandbox = testTokens.supervisor.sandbox;
     expect(
