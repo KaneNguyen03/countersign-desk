@@ -109,10 +109,24 @@ Everything is on Workers Free, on one account shared with Contact Sheet. Each li
 | Workers requests | 100,000/day [S20] | Error 1027 for every Worker [S20] | about 30,000; one WAF rule (Free: 1 rule, by IP, 10 s) [S26] |
 | Durable Object rows written | 100,000/day [S21] | SQLite Durable Objects cannot start [S21] | 20,000, and 12,000 more for the `quota` object's rows for requests without a valid token (*planner, 26 December 2026:* a caller without a token must not spend the rows that signed-in visitors need, so its rows have a share of their own; Countersign Desk may then write 32,000 of the 100,000) |
 | D1 rows written | 100,000/day; each index adds a row [S23] | errors [S19] | 10,000 |
-| KV writes | 1,000/day [S24] | errors [S19] | 30 OAuth grants a day (writes per grant unverified) |
+| KV writes | 1,000/day, and as many deletes and lists [S24] | errors [S19] | 30 OAuth grants a day; *entry 12a, 27 December 2026:* every step that writes is capped in the `quota` object, so a script's worst day is at most 480 writes, 230 deletes and 60 lists (the table below) |
 | Workflows | 3,000 steps/day; 1,024 per instance; 10 ms CPU per step [S16], [S17] | not stated | live runs only |
 | Workers AI | 10,000 Neurons/day [S28] | requests fail on Free [S28] | **4,000** |
 | Turnstile | free; 20 widgets; no stated cap on verifications [S27] | — | live-run gate |
+
+*Entry 12a, 27 December 2026.* KV operations of each sign-in step, measured on local `workerd` with a counting wrapper around `OAUTH_KV` (`auth/src/oauth.test.ts`), and the caps that bound them. A metadata document seen for the first time writes nothing, because the provider keeps no copy of it here (`clientIdMetadataDocumentFallback: false`). Each cap also holds per address.
+
+| Step | Writes | Deletes | Lists | Cap a day (per address) | Worst day: writes, deletes, lists |
+|---|---|---|---|---|---|
+| A registration (Dynamic Client Registration) | 1 | 0 | 0 | 50 (6) | 50, 0, 0 |
+| A consent page shown | 1 | 0 | 0 | 100 (15) | 100, 0, 0 |
+| A consent given (a grant) | 1 | 1 (the page's record) | 1 | 30 (3) | 30, 30, 30 |
+| A code exchanged, or a refresh | 2, and 1 more when it renews a registration past half its 2 days | 0 | 0 | 100 together (20) | 200 + 100, 0, 0 |
+| A revocation | 0 | the grant and each of its tokens | 1 | 30 (10) | 0, 130 (30 grants and at most the 100 tokens of the day), 30 |
+| A page's record deleted by a refusal instead of a consent | 0 | 1 | 0 | the other 70 of the 100 pages | 0, 70, 0 |
+| **The worst day** | | | | | **480 writes, 230 deletes, 60 lists** |
+
+That leaves Contact Sheet at least 520 writes, 770 deletes and 940 lists of the account's 1,000 each, and the visitors who sign in are inside those caps: one sign-in costs 2 to 3 writes before its tokens, and its 24 hours need at most 2 refreshes of 2 writes with tokens of 8 hours. A token's check reads KV once; reads are 100,000 a day, and requests to `/mcp` and `/sandbox/mcp` stop at 30,000.
 
 Kane must confirm the account is on Workers Free: on Paid, Workers AI use above the allowance is billed at 0.011 USD per 1,000 Neurons instead of refused [S28]. Development spends the same allowance: Workers AI has no local simulation and "will incur usage charges even in local development" [S30].
 
@@ -242,7 +256,8 @@ These rules hold from entry 1: one entry per pull request; no code comments; doc
 10. The human approval page (session, CSRF, `frame-ancestors`). It owns the approver's session and its lifetime, and keeps the approval link from leaking: no token in the address, and a `Referrer-Policy`. Verifiable: an agent token is refused on the page; tests pass. Depends on: 9.
 11. URL elicitation with `inputRequired.elicitUrl`, plus the pending fallback. Verifiable: tests show that an `accept` never counts as approval, and that the fallback works when elicitation is unsupported. Depends on: 10.
 12. The demo authorization server (`auth` Worker): Client ID Metadata Documents first, Dynamic Client Registration for compatibility, consent page, KV-backed grants capped at 30 a day, the anonymous read-only endpoint. It issues sandbox IDs that cannot be guessed, caps client registrations, and shows the redirect URI's host name on the consent page. Verifiable: local OAuth flow tests; the grant cap holds. Depends on: 8.
-    - From the review of #8: choose how a client starts a sign-in or a step-up, since `tools/list` hides every tool whose refusal would send one: a second address that always challenges, or a list that shows tools by role and refuses them by scope. Close the four limits in [mcp.md](mcp.md#what-entry-12-must-supply): the expiry's units, a verifier that throws (503 without a challenge), the metadata address's preflight, and a test that `AUTHORIZATION_SERVERS` is not empty and `SITE_HOSTNAMES` holds the resource's host whenever `MCP_RESOURCE` is set.
+    - *Split by the planner on 27 December 2026*, as it is too much for one reading. **12a: an agent's client can sign in:** the `auth` Worker, its consent page, its tokens, the caps on what strangers can make it write, the second address that always asks for a sign-in, and the verifier through which `mcp-server` believes it. **12b, after it: a person can sign in on the approval page** (`SignIn`), with the daily limit on decision posts, the cookie the Worker can check by itself, and what the sessions still leave open. 12a builds the identity that 12b hands to the page, a principal of the person that never equals the agent's, and leaves the page's own resource as an addition ([mcp.md](mcp.md#what-later-entries-will-trip-over)).
+    - From the review of #8: choose how a client starts a sign-in or a step-up, since `tools/list` hides every tool whose refusal would send one: a second address that always challenges, or a list that shows tools by role and refuses them by scope. Close the four limits in [mcp.md](mcp.md#the-verifier): the expiry's units, a verifier that throws (503 without a challenge), the metadata address's preflight, and a test that `AUTHORIZATION_SERVERS` is not empty and `SITE_HOSTNAMES` holds the resource's host whenever `MCP_RESOURCE` is set.
 13. Fault injection (eval sandboxes only), the hostile-client suite, and the external-fetch lint. Verifiable: the suite passes; faults cannot be enabled on a visitor sandbox. Depends on: 11, 12.
     - From the review of #7: ban non-literal `import()` and `require` in `mcp-server` and `agent`; the evaluation import walk follows only literal specifiers.
 14. Golden set v1: 60 cases with the live subset flagged; budgets and subsequences provisional. Verifiable: every case validates against the seed. Depends on: 3, 13.
@@ -311,8 +326,8 @@ These rules hold from entry 1: one entry per pull request; no code comments; doc
 - **Tokens and billing.** Real tokens per run; whether reasoning tokens bill as output; whether binding responses carry usage figures for the meter.
 - **Other models.** Whether granite-4.0-h-micro, gpt-oss, llama-4-scout and mistral-small accept `tools` through the binding; their pages show the badge but no `tools` input.
 - **URL elicitation on Cloudflare.** Whether `agents`' `createMcpHandler`, with its pinned server version, passes `inputRequired.elicitUrl` through [S13]. Also whether the SDK's own handler runs on Workers. *Entry 11, 27 December 2026:* it does, on `workerd`, with `agents`' handler and SDK 2.6.0; the SDK refuses with `-32021` an input request the client did not declare. Whether the SDK's own handler runs on Workers stays open, since entry 11 did not need it.
-- **Clients and `iss`.** Which MCP clients support 2026-07-28 and URL mode. Whether workers-oauth-provider emits the RFC 9207 `iss` parameter.
-- **Account limits.** KV writes per OAuth grant. Whether static-asset requests and requests blocked by the WAF count toward the 100,000. The scope of the Workflows subrequest limit [S17]. Whether the zone's single free WAF rule is still unused.
+- **Clients and `iss`.** Which MCP clients support 2026-07-28 and URL mode. Whether workers-oauth-provider emits the RFC 9207 `iss` parameter. *Entry 12a, 27 December 2026:* it does, on the redirect of a consent and of a refusal (`auth/src/client.test.ts`, `oauth.test.ts`).
+- **Account limits.** KV writes per OAuth grant (*entry 12a:* measured locally, section 3; Cloudflare's own count is not seen before a deploy). Whether static-asset requests and requests blocked by the WAF count toward the 100,000. The scope of the Workflows subrequest limit [S17]. Whether the zone's single free WAF rule is still unused.
 - **Contact Sheet's daily Neuron use.** Not measured: that project was not read for this plan.
 - **Local tests without an account.** Whether Durable Objects, D1 and KV run in local tests with no Cloudflare account, which the order before the gate assumes.
 - **The fictional shop name.** No trademark search has been done for "Kettle & Co.".
