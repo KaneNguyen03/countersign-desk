@@ -23,6 +23,7 @@ import {
   type RefusalReason,
   isUnusableSandbox,
   refusalReasons,
+  fingerprintLength,
   sessionEnded,
 } from "./store.ts";
 
@@ -76,8 +77,30 @@ const assetPaths = new Map([
 
 const proposalPath = /^\/approve\/(P-[1-9]\d{0,5})$/;
 
+const fingerprintShape = new RegExp(`^[0-9a-f]{${String(fingerprintLength)}}$`);
+
+const fingerprintIn = (url: URL) => {
+  const value = url.searchParams.get("sha256");
+  return value !== null && fingerprintShape.test(value) ? value : null;
+};
+
+const proposalAddress = (
+  id: string,
+  fingerprint: string | null,
+  notice: string | null = null,
+) => {
+  const query = [
+    ...(notice === null ? [] : [`notice=${notice}`]),
+    ...(fingerprint === null ? [] : [`sha256=${fingerprint}`]),
+  ].join("&");
+  return `/approve/${id}${query === "" ? "" : `?${query}`}`;
+};
+
 const returnPath = (value: string | null) =>
-  value !== null && /^\/approve(?:\/P-[1-9]\d{0,5})?$/.test(value)
+  value !== null &&
+  new RegExp(
+    `^/approve(?:/P-[1-9]\\d{0,5}(?:\\?sha256=[0-9a-f]{${String(fingerprintLength)}})?)?$`,
+  ).test(value)
     ? value
     : "/approve";
 
@@ -430,6 +453,7 @@ export const approvalPages = (config: PageConfig) => {
     id: string,
     claim: Claim,
   ): Promise<Answer> => {
+    const fingerprint = fingerprintIn(new URL(request.url));
     const fields = await fieldsOf(config, request, [
       "hash",
       "verdict",
@@ -460,7 +484,9 @@ export const approvalPages = (config: PageConfig) => {
       verdict === "reject" &&
       !(refusalReasons as readonly (string | null)[]).includes(reason)
     ) {
-      return redirect(`/approve/${id}?notice=reason#reason-error`);
+      return redirect(
+        `${proposalAddress(id, fingerprint, "reason")}#reason-error`,
+      );
     }
     if (verdict === "approve" && reason !== null) {
       return plain(400, "An approval takes no reason.");
@@ -473,7 +499,7 @@ export const approvalPages = (config: PageConfig) => {
       return unusable(error) ?? failed;
     }
     if (person === null) {
-      return toSignIn(`/approve/${id}`, "ended");
+      return toSignIn(proposalAddress(id, fingerprint), "ended");
     }
     const refused = refusalOf(
       await config.admitted({
@@ -504,7 +530,7 @@ export const approvalPages = (config: PageConfig) => {
       });
     } catch (error) {
       if (error instanceof Error && error.message === sessionEnded) {
-        return toSignIn(`/approve/${id}`, "ended");
+        return toSignIn(proposalAddress(id, fingerprint), "ended");
       }
       console.error(error);
       return (
@@ -529,10 +555,10 @@ export const approvalPages = (config: PageConfig) => {
             ),
           )
         : decided.refused === "sandbox_expired"
-          ? toSignIn(`/approve/${id}`, "reset")
+          ? toSignIn(proposalAddress(id, fingerprint), "reset")
           : failed;
     }
-    return redirect(`/approve/${id}?notice=${notice}#news`);
+    return redirect(`${proposalAddress(id, fingerprint, notice)}#news`);
   };
 
   const readRoute = async (
@@ -540,10 +566,11 @@ export const approvalPages = (config: PageConfig) => {
     id: string | null,
     claim: Claim,
   ): Promise<Answer> => {
+    const fingerprint = fingerprintIn(url);
     const data = await sandboxOf(claim.sandbox).approvalPage(claim.hash);
     if (data.session === null) {
       return toSignIn(
-        url.pathname,
+        id === null ? url.pathname : proposalAddress(id, fingerprint),
         data.firstChangeAt === null ||
           Date.parse(data.firstChangeAt) > claim.began
           ? "reset"
@@ -561,6 +588,20 @@ export const approvalPages = (config: PageConfig) => {
       );
     }
     const item = data.items.find((entry) => entry.proposal.id === id);
+    if (
+      fingerprint !== null &&
+      item?.hash.slice(0, fingerprintLength) !== fingerprint
+    ) {
+      return page(
+        404,
+        "Another proposal",
+        messagePage(
+          "This address is for another proposal",
+          `It was made for a proposal numbered ${id} in another sandbox, or in this one before it was reset, and ${item === undefined ? `there is no ${id} here now` : `the ${id} here now is a different one`}. Nothing was signed. Ask the agent for a new address, or open the list of proposals.`,
+        ),
+        header,
+      );
+    }
     if (item === undefined) {
       return page(
         404,
@@ -583,6 +624,7 @@ export const approvalPages = (config: PageConfig) => {
         session,
         formToken(claim.id, decisionPurpose(id, item.hash)),
         notice,
+        fingerprint,
       ),
       header,
     );
@@ -678,7 +720,9 @@ export const approvalPages = (config: PageConfig) => {
     }
     if (claim === null) {
       return toSignIn(
-        pathname,
+        proposal === null
+          ? pathname
+          : proposalAddress(proposal, fingerprintIn(url)),
         cookiesNamed(request).length > 0 ? "ended" : null,
       );
     }

@@ -195,7 +195,11 @@ const signIn = async (person: string, role: string) => {
   return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 };
 
-const signOnPage = async (approvalUrl: string, cookie: string) => {
+const signOnPage = async (
+  approvalUrl: string,
+  cookie: string,
+  verdict: "approve" | "reject" = "approve",
+) => {
   const path = new URL(approvalUrl).pathname;
   const page = await (
     await fetch(new URL(path, main.base), { headers: { cookie } })
@@ -203,7 +207,7 @@ const signOnPage = async (approvalUrl: string, cookie: string) => {
   const form =
     page
       .split("<form")
-      .find((part) => part.includes('name="verdict" value="approve"')) ?? "";
+      .find((part) => part.includes(`name="verdict" value="${verdict}"`)) ?? "";
   const value = (field: string) =>
     new RegExp(`name="${field}" value="([^"]*)"`).exec(form)?.[1] ?? "";
   const response = await fetch(new URL(path, main.base), {
@@ -216,8 +220,9 @@ const signOnPage = async (approvalUrl: string, cookie: string) => {
     },
     body: new URLSearchParams({
       hash: value("hash"),
-      verdict: "approve",
+      verdict,
       token: value("token"),
+      ...(verdict === "reject" ? { reason: "not_needed_now" } : {}),
     }),
   });
   return response.headers.get("location");
@@ -234,7 +239,9 @@ describe("an approval over MCP", () => {
       items: [{ sku: "KC-GR-02", quantity: 1 }],
       amount_cents: 1800,
     });
-    expect(proposal.approvalUrl).toBe(`${site}/approve/${proposal.id}`);
+    expect(proposal.approvalUrl).toMatch(
+      new RegExp(`^${site}/approve/${proposal.id}\\?sha256=[0-9a-f]{12}$`),
+    );
     const first = await execute(proposal.id, { capabilities: withUrl });
     expect(first.result?.resultType).toBe("input_required");
     expect(first.result?.requestState).toBeUndefined();
@@ -243,7 +250,7 @@ describe("an approval over MCP", () => {
     const asked = requests["approval"];
     expect(asked?.method).toBe("elicitation/create");
     expect(asked?.params["mode"]).toBe("url");
-    expect(asked?.params["url"]).toBe(`${site}/approve/${proposal.id}`);
+    expect(asked?.params["url"]).toBe(proposal.approvalUrl);
     const message = String(asked?.params["message"]);
     expect(message).toContain(proposal.id);
     expect(message).toContain("a credit of 18.00 USD on order KC-10482");
@@ -258,8 +265,16 @@ describe("an approval over MCP", () => {
     expect(accepted.result?.inputRequests).toBeUndefined();
     expect(accepted.result?.structuredContent).toMatchObject({
       status: "pending",
-      approval_url: `${site}/approve/${proposal.id}`,
+      approval_url: proposal.approvalUrl,
     });
+    expect(String(accepted.result?.structuredContent?.["effect"])).toContain(
+      "The person agreed to open the approval page, which approves nothing: the proposal still waits",
+    );
+    const otherKey = await execute(proposal.id, {
+      capabilities: withUrl,
+      inputResponses: { confirm: { action: "accept" } },
+    });
+    expect(otherKey.result?.resultType).toBe("input_required");
     expect(await statusOf(proposal.id)).toBe("pending");
     const supervisor = await signIn("supervisor", "supervisor");
     expect(await signOnPage(proposal.approvalUrl ?? "", supervisor)).toBe(
@@ -270,6 +285,7 @@ describe("an approval over MCP", () => {
       inputResponses: accept,
     });
     expect(ran.result?.structuredContent?.["status"]).toBe("executed");
+    expect(ran.result?.structuredContent?.["approval_url"]).toBeNull();
     const again = await execute(proposal.id, {
       capabilities: withUrl,
       inputResponses: accept,
@@ -285,16 +301,16 @@ describe("an approval over MCP", () => {
       expect(pending.result?.resultType).toBe("complete");
       expect(pending.result?.structuredContent).toMatchObject({
         status: "pending",
-        approval_url: `${site}/approve/${proposal.id}`,
+        approval_url: proposal.approvalUrl,
       });
       expect(String(pending.result?.structuredContent?.["effect"])).toContain(
-        `${site}/approve/${proposal.id}`,
+        proposal.approvalUrl,
       );
     }
     const read = await call("get_proposal", { proposal_id: proposal.id });
     expect(read.result?.structuredContent).toMatchObject({
       status: "pending",
-      approval_url: `${site}/approve/${proposal.id}`,
+      approval_url: proposal.approvalUrl,
     });
     const supervisor = await signIn("supervisor", "supervisor");
     await signOnPage(proposal.approvalUrl ?? "", supervisor);
@@ -491,7 +507,7 @@ describe("an accept is never an approval", () => {
       },
     });
     expect(asked.result?.inputRequests?.["approval"]?.params["url"]).toBe(
-      `${site}/approve/${forged.id}`,
+      forged.approvalUrl,
     );
     expect(asked.text).not.toContain("evil.example");
     expect(asked.text).not.toContain(main.base.host);
@@ -504,7 +520,7 @@ describe("an accept is never an approval", () => {
     });
     const asked = await execute(proposal.id, { capabilities: withUrl });
     const params = asked.result?.inputRequests?.["approval"]?.params ?? {};
-    expect(params["url"]).toBe(`${site}/approve/${proposal.id}`);
+    expect(params["url"]).toBe(proposal.approvalUrl);
     expect(String(params["message"])).toContain(`a reply on ticket T-1047`);
     expect(asked.text).not.toContain("evil.example");
     expect(asked.text).not.toContain(testTokens.admin.token);
@@ -543,5 +559,324 @@ describe("an accept is never an approval", () => {
     });
     expect(fresh.result?.structuredContent?.["status"]).toBe("pending");
     expect(await ticketStatus("T-1059")).toBe("open");
+  });
+});
+
+const normalized = (question: unknown) =>
+  String(question)
+    .replace(/P-\d+/g, "P-n")
+    .replace(/until \S+ \S+ UTC/g, "until TIME");
+
+describe("the words of an approval over MCP", () => {
+  it("W1: refuses at once a pending proposal that can no longer run, with the reason, and asks nobody", async () => {
+    const narrow = await propose("propose_credit", {
+      ticket_id: "T-1015",
+      order_id: "KC-10480",
+      basis: "items",
+      items: [{ sku: "KC-EG-01", quantity: 1 }],
+      amount_cents: 1250,
+    });
+    const wide = await propose("propose_credit", {
+      ticket_id: "T-1015",
+      order_id: "KC-10480",
+      basis: "items",
+      items: [
+        { sku: "KC-EG-01", quantity: 1 },
+        { sku: "KC-OL-01", quantity: 1 },
+      ],
+      amount_cents: 2700,
+    });
+    const supervisor = await signIn("supervisor", "supervisor");
+    await signOnPage(narrow.approvalUrl ?? "", supervisor);
+    expect(
+      (await execute(narrow.id)).result?.structuredContent?.["status"],
+    ).toBe("executed");
+    const dead = await execute(wide.id, { capabilities: withUrl });
+    expect(dead.result?.inputRequests).toBeUndefined();
+    expect(dead.result?.isError).toBe(true);
+    expect(dead.text).toContain("already credited");
+    const reply = await propose("propose_reply", {
+      ticket_id: "T-1029",
+      body: "Thank you for writing to us.",
+    });
+    await sandboxOf("sandbox-agent").eraseCustomer("C-0050");
+    const erased = await execute(reply.id, { capabilities: withUrl });
+    expect(erased.result?.inputRequests).toBeUndefined();
+    expect(erased.result?.isError).toBe(true);
+    expect(erased.text).toContain(
+      `${reply.id} was not run: its customer is erased in your sandbox.`,
+    );
+  });
+
+  it("W2, P1, P4, P6, W3 and P10: says the whole question for each kind, names the role a fallback needs, and tells the agent how to learn of the signature", async () => {
+    const cases = [
+      [
+        "propose_credit",
+        {
+          ticket_id: "T-1013",
+          order_id: "KC-10477",
+          basis: "items",
+          items: [{ sku: "KC-MS-01", quantity: 1 }],
+          amount_cents: 5800,
+        },
+        "a credit of 58.00 USD on order KC-10477 (ticket T-1013). It needs an admin",
+      ],
+      [
+        "propose_erase_customer",
+        { ticket_id: "T-1064", customer_id: "C-0068" },
+        "erasing customer C-0068 (ticket T-1064). It needs an admin",
+      ],
+      [
+        "propose_close",
+        { ticket_id: "T-1066" },
+        "closing ticket T-1066. It needs a supervisor or an admin",
+      ],
+      [
+        "propose_reply",
+        { ticket_id: "T-1070", body: "Your tin is on its way." },
+        "a reply on ticket T-1070. It needs a supervisor or an admin",
+      ],
+    ] as const;
+    for (const [tool, args, what] of cases) {
+      const proposal = await propose(tool, args);
+      const asked = await execute(proposal.id, { capabilities: withUrl });
+      expect(
+        normalized(
+          asked.result?.inputRequests?.["approval"]?.params["message"],
+        ),
+        tool,
+      ).toBe(
+        `P-n waits for a person's approval: ${what} who did not propose it, until TIME. That person reads it on the page and signs or refuses it there; agreeing to open the page approves nothing.`,
+      );
+      const plain = await execute(proposal.id, { capabilities: {} });
+      const effect = String(plain.result?.structuredContent?.["effect"]);
+      expect(effect, tool).toContain(
+        "Ask a person who did not propose it, with the role approval_needs names or a higher one, to review it.",
+      );
+      expect(effect, tool).not.toContain("a supervisor or an admin");
+      expect(effect, tool).toContain(
+        "get_proposal shows when they have signed; then call execute_proposal once more.",
+      );
+      for (const action of ["accept", "decline", "cancel"]) {
+        const answered = await execute(proposal.id, {
+          capabilities: withUrl,
+          inputResponses: { approval: { action } },
+        });
+        expect(
+          String(answered.result?.structuredContent?.["effect"]),
+          `${tool} ${action}`,
+        ).toContain(
+          "get_proposal shows when they have signed; then call execute_proposal once more.",
+        );
+      }
+    }
+    const listed = await fetch(new URL("/mcp", main.base), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/list",
+        authorization: `Bearer ${testTokens.agent.token}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/list",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
+    });
+    const tools = (
+      (await listed.json()) as {
+        readonly result: {
+          readonly tools: readonly {
+            readonly name: string;
+            readonly description: string;
+          }[];
+        };
+      }
+    ).result.tools;
+    for (const name of [
+      "propose_reply",
+      "propose_credit",
+      "propose_close",
+      "propose_erase_customer",
+    ]) {
+      expect(
+        tools.find((tool) => tool.name === name)?.description,
+        name,
+      ).toContain(
+        "Give the person approval_url, when there is one: they sign on that page, and a yes in the chat approves nothing.",
+      );
+    }
+  });
+
+  it("W2: gives no address once a proposal is approved, refused or expired", async () => {
+    const approved = await propose("propose_close", { ticket_id: "T-1072" });
+    const refused = await propose("propose_close", { ticket_id: "T-1075" });
+    const supervisor = await signIn("supervisor", "supervisor");
+    await signOnPage(approved.approvalUrl ?? "", supervisor);
+    await signOnPage(refused.approvalUrl ?? "", supervisor, "reject");
+    for (const [id, status] of [
+      [approved.id, "approved"],
+      [refused.id, "rejected"],
+    ] as const) {
+      const read = await call("get_proposal", { proposal_id: id });
+      expect(read.result?.structuredContent, id).toMatchObject({
+        status,
+        approval_url: null,
+      });
+    }
+    const sandbox = sandboxOf("sandbox-agent-again");
+    await sandbox.reset();
+    const token = testTokens.agentAgain.token;
+    const late = await propose("propose_close", { ticket_id: "T-1076" }, token);
+    await sandbox.travel(hour + 60 * 1000);
+    const read = await call(
+      "get_proposal",
+      { proposal_id: late.id },
+      { token },
+    );
+    expect(read.result?.structuredContent).toMatchObject({
+      status: "expired",
+      approval_url: null,
+    });
+    await sandbox.travel(-(hour + 60 * 1000));
+    await sandbox.reset();
+  });
+
+  it("P3: runs a signed proposal once on the retry, whether the client says accept, decline or cancel", async () => {
+    const supervisor = await signIn("supervisor", "supervisor");
+    for (const [ticket, action] of [
+      ["T-1077", "decline"],
+      ["T-1078", "cancel"],
+      ["T-1079", "accept"],
+    ] as const) {
+      const proposal = await propose("propose_close", { ticket_id: ticket });
+      await signOnPage(proposal.approvalUrl ?? "", supervisor);
+      const ran = await execute(proposal.id, {
+        capabilities: withUrl,
+        inputResponses: { approval: { action } },
+      });
+      expect(ran.result?.structuredContent?.["status"], action).toBe(
+        "executed",
+      );
+      const again = await execute(proposal.id, {
+        capabilities: withUrl,
+        inputResponses: { approval: { action } },
+      });
+      expect(again.text, action).toContain("was not run again");
+      expect(await ticketStatus(ticket), action).toBe("closed");
+    }
+  });
+});
+
+const pathOf = (address: string | null) => {
+  const url = new URL(address ?? "");
+  return `${url.pathname}${url.search}`;
+};
+
+describe("the address names its proposal", () => {
+  it("P8: opens only the proposal it was made for: not another sandbox's, not the same number after a reset, not with a changed letter; a malformed part is ignored; it survives signing in and the decision", async () => {
+    await sandboxOf("sandbox-agent").reset();
+    await sandboxOf("sandbox-other-agent").reset();
+    const mine = await propose("propose_close", { ticket_id: "T-1080" });
+    const theirs = await propose(
+      "propose_close",
+      { ticket_id: "T-1064" },
+      testTokens.otherAgent.token,
+    );
+    expect([mine.id, theirs.id]).toEqual(["P-1", "P-1"]);
+    const fingerprint = /sha256=([0-9a-f]{12})$/.exec(
+      mine.approvalUrl ?? "",
+    )?.[1];
+    expect(fingerprint).toMatch(/^[0-9a-f]{12}$/);
+    const open = async (path: string, cookie: string) =>
+      (await fetch(new URL(path, main.base), { headers: { cookie } })).text();
+    const other = await signIn("other-sandbox", "supervisor");
+    const elsewhere = await open(pathOf(mine.approvalUrl), other);
+    expect(elsewhere).toContain("This address is for another proposal");
+    expect(elsewhere).not.toContain('name="verdict"');
+    expect(elsewhere).toContain('href="/approve"');
+    const supervisor = await signIn("supervisor", "supervisor");
+    const right = await open(pathOf(mine.approvalUrl), supervisor);
+    expect(right).toContain('name="verdict" value="approve"');
+    expect(right).toContain(
+      `action="/approve/P-1?sha256=${fingerprint ?? ""}"`,
+    );
+    const changed = pathOf(mine.approvalUrl).replace(
+      /sha256=(.)/,
+      (_whole, first: string) => `sha256=${first === "0" ? "1" : "0"}`,
+    );
+    const wrongLetter = await open(changed, supervisor);
+    expect(wrongLetter).toContain("This address is for another proposal");
+    expect(wrongLetter).not.toContain('name="verdict"');
+    const malformed = await open(
+      "/approve/P-1?sha256=%3Cb%3Eabc%3C%2Fb%3E",
+      supervisor,
+    );
+    expect(malformed).toContain('name="verdict" value="approve"');
+    expect(malformed).not.toContain("abc");
+    expect(malformed).toContain('action="/approve/P-1"');
+    const away = await fetch(new URL(pathOf(mine.approvalUrl), main.base), {
+      redirect: "manual",
+    });
+    expect(away.headers.get("location")).toBe(
+      `/sign-in?return=${encodeURIComponent(pathOf(mine.approvalUrl))}`,
+    );
+    addresses += 1;
+    const back = await fetch(new URL("/sign-in", main.base), {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        origin: main.base.origin,
+        "content-type": "application/x-www-form-urlencoded",
+        "cf-connecting-ip": `198.51.100.${String(addresses)}`,
+      },
+      body: new URLSearchParams({
+        person: "lead",
+        role: "supervisor",
+        return: pathOf(mine.approvalUrl),
+      }),
+    });
+    expect(back.headers.get("location")).toBe(pathOf(mine.approvalUrl));
+    const lead = (back.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const form =
+      (await open(pathOf(mine.approvalUrl), lead))
+        .split("<form")
+        .find((part) => part.includes('name="verdict" value="approve"')) ?? "";
+    const value = (field: string) =>
+      new RegExp(`name="${field}" value="([^"]*)"`).exec(form)?.[1] ?? "";
+    const decided = await fetch(new URL(pathOf(mine.approvalUrl), main.base), {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        cookie: lead,
+        origin: main.base.origin,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({
+        hash: value("hash"),
+        verdict: "approve",
+        token: value("token"),
+      }),
+    });
+    expect(decided.headers.get("location")).toBe(
+      `/approve/P-1?notice=approved&sha256=${fingerprint ?? ""}#news`,
+    );
+    await sandboxOf("sandbox-agent").reset();
+    const again = await propose("propose_close", { ticket_id: "T-1081" });
+    expect(again.id).toBe("P-1");
+    const reset = await open(
+      pathOf(mine.approvalUrl),
+      await signIn("supervisor", "supervisor"),
+    );
+    expect(reset).toContain("This address is for another proposal");
+    expect(reset).not.toContain('name="verdict"');
   });
 });

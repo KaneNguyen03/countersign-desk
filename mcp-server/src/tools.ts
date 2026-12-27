@@ -321,8 +321,10 @@ const proposal = z.object({
   approval_url: approvalUrlField,
 });
 
-export const approvalUrlOf = (site: string | null, id: string) =>
-  site === null ? null : `${site}/approve/${id}`;
+export const approvalUrlOf = (site: string | null, proposal: ProposalView) =>
+  site === null
+    ? null
+    : `${site}/approve/${proposal.id}?sha256=${proposal.fingerprint}`;
 
 const proposalRecord = (view: ProposalView, site: string | null) => ({
   id: view.id,
@@ -351,7 +353,7 @@ const proposalRecord = (view: ProposalView, site: string | null) => ({
           first_ticket_id: view.credit.firstTicketId,
           order_credited_cents: view.credit.orderCreditedCents,
         },
-  approval_url: view.status === "pending" ? approvalUrlOf(site, view.id) : null,
+  approval_url: view.status === "pending" ? approvalUrlOf(site, view) : null,
 });
 
 const proposedShape = z.object({
@@ -618,7 +620,10 @@ export const duplicateChargeRefusal =
   "propose_credit was refused: a duplicate charge (KB-07) has no basis this server can check, because the records hold no second charge. Hand the ticket to the billing team, who check with the payment provider.";
 
 export const pendingMessage =
-  "A person has to approve this proposal before it can run: nothing was changed. Ask a supervisor or an admin to review it, then call execute_proposal again, or read it with get_proposal.";
+  "A person has to approve this proposal before it can run: nothing was changed. Ask a person who did not propose it, with the role approval_needs names or a higher one, to review it.";
+
+export const pendingTail =
+  "get_proposal shows when they have signed; then call execute_proposal once more.";
 
 const approvalKey = "approval";
 
@@ -660,7 +665,7 @@ const whatWaits = (proposal: ProposalView) => {
 };
 
 export const approvalQuestion = (proposal: ProposalView) =>
-  `${proposal.id} waits for a person's approval: ${whatWaits(proposal)}. It needs ${proposal.approvalNeeds === "admin" ? "an admin" : "a supervisor or an admin"} who did not propose it, until ${utc(proposal.expiresAt)}. Open the page to read it and sign or refuse it there; agreeing to open it approves nothing.`;
+  `${proposal.id} waits for a person's approval: ${whatWaits(proposal)}. It needs ${proposal.approvalNeeds === "admin" ? "an admin" : "a supervisor or an admin"} who did not propose it, until ${utc(proposal.expiresAt)}. That person reads it on the page and signs or refuses it there; agreeing to open the page approves nothing.`;
 
 const sandboxGone =
   "Your sandbox has reached the end of its 24 hours and is being deleted; nothing was changed. Start again.";
@@ -714,6 +719,10 @@ const executionRefusal = (
     case "not_found":
       return refusal(
         `No proposal ${id} in your sandbox. Proposals live in the sandbox that made them, and ids start again after a reset.`,
+      );
+    case "customer_erased":
+      return refusal(
+        `${id} was not run: its customer is erased in your sandbox. Nothing was changed.`,
       );
     case "already_executed":
       return refusal(
@@ -1141,7 +1150,7 @@ export const createServer = (
   };
 
   const proposalNote =
-    "It only makes a proposal: nothing changes until a person with the role it needs, who is not you, approves it, and then execute_proposal runs it once. A proposal expires one hour after it is made. Proposing the same thing again while yours still waits returns that one.";
+    "It only makes a proposal: nothing changes until a person with the role it needs, who is not you, approves it, and then execute_proposal runs it once. A proposal expires one hour after it is made. Proposing the same thing again while yours still waits returns that one. Give the person approval_url, when there is one: they sign on that page, and a yes in the chat approves nothing.";
 
   registered.propose_reply = server.registerTool(
     "propose_reply",
@@ -1290,7 +1299,7 @@ export const createServer = (
     {
       title: "Run an approved proposal",
       description:
-        "Run a proposal in your sandbox that a person has approved: send the reply to the outbox, make the credit, close the ticket or erase the customer. It runs only if a person other than its proposer, with the role it needs, approved exactly what is stored, within the hour, and only once: a second call is refused with the time it ran and changes nothing. A proposal still waiting for a person comes back with status pending and changes nothing. Credits are checked against the policy again when they run.",
+        "Run a proposal in your sandbox that a person has approved: send the reply to the outbox, make the credit, close the ticket or erase the customer. It runs only if a person other than its proposer, with the role it needs, approved exactly what is stored, within the hour, and only once: a second call is refused with the time it ran and changes nothing. A proposal still waiting for a person changes nothing: it comes back with status pending and approval_url, the page where a person signs it, or, for a client that declared URL elicitation, as input_required asking to open that page. One that can no longer run is refused with the reason. Credits are checked against the policy again when they run.",
       inputSchema: closed("execute_proposal", { proposal_id: proposalId }),
       outputSchema: z.object({
         status: z
@@ -1318,7 +1327,7 @@ export const createServer = (
         });
       }
       const waiting = ran.done.proposal;
-      const url = approvalUrlOf(site, waiting.id);
+      const url = approvalUrlOf(site, waiting);
       const replied = inputResponse(ctx.mcpReq.inputResponses, approvalKey);
       if (
         url !== null &&
@@ -1337,7 +1346,7 @@ export const createServer = (
       return answer({
         status: "pending",
         proposal: proposalRecord(waiting, site),
-        effect: `${replied.kind === "elicit" ? openedSentences[replied.action] : pendingMessage}${url === null ? "" : ` A person signs or refuses it at ${url}, after signing in there; call execute_proposal again once they have.`}`,
+        effect: `${replied.kind === "elicit" ? openedSentences[replied.action] : pendingMessage}${url === null ? "" : ` A person signs or refuses it at ${url}, after signing in there.`} ${pendingTail}`,
         approval_url: url,
       });
     }, writeFailureMessage),

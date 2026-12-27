@@ -838,6 +838,7 @@ export class Sandbox extends DurableObject<Env> {
       this.approvalRow(row.id),
       this.readOverlay(),
       inside.nowMs,
+      inside.firstChange,
     );
   }
 
@@ -1162,13 +1163,13 @@ export class Sandbox extends DurableObject<Env> {
       if (approval === undefined) {
         return expired
           ? { reason: "proposal_expired" }
-          : {
+          : (this.effectProblem(row, inside.overlay) ?? {
               reason: "not_approved",
               produce: () => ({
                 status: "pending",
                 proposal: this.shown(row, inside),
               }),
-            };
+            });
       }
       if (approval.decision !== "approved") {
         return { reason: "rejected" };
@@ -1409,7 +1410,13 @@ export class Sandbox extends DurableObject<Env> {
         firstChangeAt: firstChange,
         items: rows.map((row) => {
           const approval = approvals.get(row.id);
-          const proposal = proposalView(row, approval, overlay, nowMs);
+          const proposal = proposalView(
+            row,
+            approval,
+            overlay,
+            nowMs,
+            firstChange,
+          );
           const problem =
             proposal.status === "pending" || proposal.status === "approved"
               ? this.effectProblem(row, overlay)
@@ -1449,6 +1456,7 @@ export class Sandbox extends DurableObject<Env> {
               this.approvalRow(row.id),
               this.readOverlay(),
               this.now(),
+              this.meta("first_change_at") ?? "",
             ),
             proposer: row.proposer,
             hash: proposalHash(this.meta("first_change_at") ?? "", row),

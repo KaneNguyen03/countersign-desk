@@ -22,7 +22,11 @@ import {
   proposalHash,
 } from "./store.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
-import { duplicateChargeRefusal, pendingMessage } from "./tools.ts";
+import {
+  duplicateChargeRefusal,
+  pendingMessage,
+  pendingTail,
+} from "./tools.ts";
 
 const hour = 60 * 60 * 1000;
 
@@ -35,11 +39,13 @@ const measuredDemo = {
   proposeCredit: 2,
   askReply: 1,
   askCredit: 1,
+  retryReply: 1,
+  retryCredit: 1,
   approveReply: 2,
   approveCredit: 2,
   runReply: 4,
   runCredit: 4,
-  deletion: 24,
+  deletion: 26,
 };
 
 const start = async () => {
@@ -756,6 +762,8 @@ describe("the rows of the demo path, measured", () => {
     );
     await step("askReply", () => execute(name, "P-1"));
     await step("askCredit", () => execute(name, "P-2"));
+    await step("retryReply", () => execute(name, "P-1"));
+    await step("retryCredit", () => execute(name, "P-2"));
     let sessionHash = "";
     await step("signIn", async () => {
       sessionHash = await sessionFor(name, "test-supervisor", "supervisor");
@@ -776,14 +784,25 @@ describe("the rows of the demo path, measured", () => {
     expect(steps).toEqual(measuredDemo);
     const reserved =
       estimatedRows.firstCallOfSandbox +
-      11 * estimatedRows.auditedCall +
+      13 * estimatedRows.auditedCall +
       estimatedRows.write +
       2 * estimatedRows.proposal +
       estimatedRows.session +
       2 * estimatedRows.auditedCall +
-      4 * estimatedRows.execution;
+      6 * estimatedRows.execution;
     const written = Object.values(steps).reduce((sum, rows) => sum + rows, 0);
-    expect({ reserved, written }).toEqual({ reserved: 91, written: 79 });
+    const retries = (steps["retryReply"] ?? 0) + (steps["retryCredit"] ?? 0);
+    expect({
+      ordinary: { reserved, written },
+      least: {
+        reserved:
+          reserved - 2 * (estimatedRows.auditedCall + estimatedRows.execution),
+        written: written - 2 * retries,
+      },
+    }).toEqual({
+      ordinary: { reserved: 105, written: 83 },
+      least: { reserved: 91, written: 79 },
+    });
   });
 });
 
@@ -883,11 +902,15 @@ describe("the proposal tools over HTTP", () => {
       { token: testTokens.supervisor.token },
     );
     expect(pending.isError).toBe(false);
-    const address = `${new URL(testTokenAudience).origin}/approve/${id}`;
+    const address = String(pending.structured?.["approval_url"]);
+    expect(address).toMatch(
+      new RegExp(
+        `^${new URL(testTokenAudience).origin}/approve/${id}\\?sha256=[0-9a-f]{12}$`,
+      ),
+    );
     expect(pending.structured).toMatchObject({
       status: "pending",
-      effect: `${pendingMessage} A person signs or refuses it at ${address}, after signing in there; call execute_proposal again once they have.`,
-      approval_url: address,
+      effect: `${pendingMessage} A person signs or refuses it at ${address}, after signing in there. ${pendingTail}`,
     });
     const supervisorSandbox = testTokens.supervisor.sandbox;
     expect(
