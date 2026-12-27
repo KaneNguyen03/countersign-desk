@@ -43,12 +43,12 @@ A client of an older revision gets `400` with `UnsupportedProtocolVersion` (`-32
 Plan entry 7, with the verifier of entry 12a. Every request to `/mcp` or `/sandbox/mcp` becomes a caller in one place, `callerOf` in `mcp-server/src/caller.ts`, after the Host and Origin checks:
 
 1. No `Authorization` header and no `access_token` in the address: the anonymous caller.
-2. One header holding `Bearer` (in any letter case, then one or more spaces) and one token of at most 4,096 characters, of the RFC 6750 `b64token` characters and the colon that `workers-oauth-provider` puts between the parts of its tokens (`userId:grantId:secret`): the configured verifier is asked, with the address's resource identifier and the token, for the token's subject, role, scopes, sandbox, audience and expiry. The verifier is the static test tokens' where they are open, and the `auth` Worker's over the service binding `AUTH` where `AUTHORIZATION_SERVERS` names an issuer ([The verifier](#the-verifier)). Before it is asked, a request with a token from an address that this isolate already refused for its window, or while the site's share of requests is closed, is refused with that limit, so neither reaches the binding.
+2. One header holding `Bearer` (in any letter case, then one or more spaces) and one token of at most 400 characters (an issued token has 99), of the RFC 6750 `b64token` characters and the colon that `workers-oauth-provider` puts between the parts of its tokens (`userId:grantId:secret`): the configured verifier is asked, with the address's resource identifier and the token, for the token's subject, role, scopes, sandbox, audience and expiry. The verifier is the static test tokens' where they are open, and the `auth` Worker's over the service binding `AUTH` where `AUTHORIZATION_SERVERS` names an issuer ([The verifier](#the-verifier)). Before it is asked, a request with a token from an address that this isolate already refused for its window, or while the site's share of requests is closed, is refused with that limit, so neither reaches the binding.
 3. The audience must equal the resource identifier (RFC 8707), the expiry must be a finite number of seconds that lies after the moment the request arrived, the role must be `agent`, `supervisor` or `admin`, the subject a string of 1 to 200 characters, the sandbox a name of 1 to 64 characters from `A-Z`, `a-z`, `0-9`, `_` and `-`, and the scopes a list of strings. Then the caller is signed in with those values, taken from the token and from nowhere else.
 4. Anything else in the header, a token in the address, a token the verifier does not know, or a verified token that fails step 3: refused, never anonymous.
 5. The caller is fixed for the whole request: a token that expires during a call finishes that call, and the next request is refused.
 6. A verifier that throws, or answers something that is not a token's record, refuses the request with 503, `Retry-After: 30`, JSON-RPC `-31503` and no challenge, so a client keeps its good token; the exception goes to the Worker's log only.
-7. At `/sandbox/mcp` a caller without a token is refused too: 401 with all four scopes, `desk:read desk:write desk:propose desk:execute`, and that address's metadata. With a token, both addresses serve the same tools; a token is valid only at the address whose resource it was issued for.
+7. At `/sandbox/mcp` a caller without a token is refused too: 401 with all four scopes, `desk:read desk:write desk:propose desk:execute`, and that address's metadata. With a token, both addresses serve the same tools; a token is valid only at the address whose resource it was issued for. A token there without the scope a tool needs gets 403 `insufficient_scope` naming that address's metadata too, so a client can step up at the address it called.
 
 ### Roles and scopes
 
@@ -413,13 +413,13 @@ Plan rule 8, and the MUST of MCP's tools page: "Servers MUST … Rate limit tool
 
 Since entry 12a the `auth` Worker asks the same object for each of its requests, under the address, so they count in `requests` and `anonymous_requests`, and each step of a sign-in that writes to `OAUTH_KV` has a daily cap and a limit per address ([plan.md](plan.md), section 3, has the writes of each step and the worst day). A refused step writes nothing: each is asked before the write.
 
-| Cap                   | A day | Per address | Counts                                                 |
-| --------------------- | ----- | ----------- | ------------------------------------------------------ |
-| `oauth_consents`      | 100   | 15          | Consent pages shown, each of which stores its request  |
-| `oauth_grants`        | 30    | 3           | Consents given, asked before the page's record is used |
-| `oauth_registrations` | 50    | 6           | Dynamic Client Registrations                           |
-| `oauth_tokens`        | 100   | 20          | Codes exchanged and refreshes                          |
-| `oauth_revocations`   | 30    | 10          | Revocations                                            |
+| Cap                   | A day | Per address | Counts                                                                                                                                     |
+| --------------------- | ----- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `oauth_consents`      | 100   | 15          | Consent pages shown, each of which stores its request                                                                                      |
+| `oauth_grants`        | 30    | 3           | Consents given, asked before the page's record is used                                                                                     |
+| `oauth_registrations` | 50    | 6           | Dynamic Client Registrations                                                                                                               |
+| `oauth_tokens`        | 100   | 20          | Every request to the token address that is not a revocation: codes, refreshes, and kinds the provider refuses after it has read the client |
+| `oauth_revocations`   | 30    | 10          | Revocations, an empty `grant_type` beside a token included                                                                                 |
 
 | Limit per principal                | Value |
 | ---------------------------------- | ----- |
@@ -530,6 +530,8 @@ Entry 12a settled its own list, after the planner split entry 12 on 27 December 
   - A signed-in role the table refuses gets 403 `insufficient_scope`; no cell of today's table does that, so the first entry that adds one should check the answer a client sees.
   - The person's principal is made: `principalsOf` in `auth/src/identity.ts` gives each browser's identity a `person-` principal that never equals its `agent-` one, and nothing gives it out yet. The approval page is on another host than `auth`, so it cannot read the identity's cookie; it can become a client of the `auth` Worker with a resource of its own, as a third entry of the provider's `resources`, so that a token for `/mcp` opens nothing there and a token for the page opens nothing at `/mcp` or `/sandbox/mcp`. Nothing of that is built.
   - The test people still sign in only to their fixed sandboxes, so on a deployed site nobody can sign a proposal of a real sandbox until 12b.
+  - A person cannot take a sign-in back before its 24 hours end: no page revokes a grant, and only the app holds its token. 12b, which signs people in, can list the grants of the browser's agent and revoke one (the provider's `listUserGrants` and `revokeGrant`).
+  - The verifier gives the service binding no time of its own, where the `quota` object has 3 seconds: a slow `auth` Worker holds the request as long as the platform lets it. 12b touches the verifier next; give it a timeout that answers the 503 above.
   - The hold that lets a code, a refresh token or a consent page's handle through once at a time lives in the `quota` object's memory: a restart of the object forgets it, and the provider's own record, read from KV, then decides alone ([security.md](security.md#oauth-codes-and-tokens)).
 - **Entry 18.**
   - The official client throws `SdkHttpError` for 429 and 503: read `data.retry_after_seconds` from the body text, and do not retry a 503 whose wait runs to 00:00 UTC.

@@ -109,24 +109,25 @@ Everything is on Workers Free, on one account shared with Contact Sheet. Each li
 | Workers requests | 100,000/day [S20] | Error 1027 for every Worker [S20] | about 30,000; one WAF rule (Free: 1 rule, by IP, 10 s) [S26] |
 | Durable Object rows written | 100,000/day [S21] | SQLite Durable Objects cannot start [S21] | 20,000, and 12,000 more for the `quota` object's rows for requests without a valid token (*planner, 26 December 2026:* a caller without a token must not spend the rows that signed-in visitors need, so its rows have a share of their own; Countersign Desk may then write 32,000 of the 100,000) |
 | D1 rows written | 100,000/day; each index adds a row [S23] | errors [S19] | 10,000 |
-| KV writes | 1,000/day, and as many deletes and lists [S24] | errors [S19] | 30 OAuth grants a day; *entry 12a, 27 December 2026:* every step that writes is capped in the `quota` object, so a script's worst day is at most 480 writes, 230 deletes and 60 lists (the table below) |
+| KV writes | 1,000/day, and as many deletes and lists [S24] | errors [S19] | 30 OAuth grants a day; *entry 12a, 27 December 2026:* every step that writes is capped in the `quota` object, so a script's worst day is at most 510 writes, 360 deletes and 90 lists (the table below) |
 | Workflows | 3,000 steps/day; 1,024 per instance; 10 ms CPU per step [S16], [S17] | not stated | live runs only |
 | Workers AI | 10,000 Neurons/day [S28] | requests fail on Free [S28] | **4,000** |
 | Turnstile | free; 20 widgets; no stated cap on verifications [S27] | — | live-run gate |
 
-*Entry 12a, 27 December 2026.* KV operations of each sign-in step, measured on local `workerd` with a counting wrapper around `OAUTH_KV` (`auth/src/oauth.test.ts`), and the caps that bound them. A metadata document seen for the first time writes nothing, because the provider keeps no copy of it here (`clientIdMetadataDocumentFallback: false`). Each cap also holds per address.
+*Entry 12a, 27 December 2026, corrected after the reading of #13.* KV operations of each sign-in step, measured on local `workerd` with a counting wrapper around `OAUTH_KV` (`auth/src/oauth.test.ts`, `steps.test.ts`, `deletes.test.ts`), and the caps that bound them. Every request to the token address is a counted step, whatever its grant type, since the provider reads and authenticates the client before it looks at the grant type. A metadata document seen for the first time writes nothing, because the provider keeps no copy of it here (`clientIdMetadataDocumentFallback: false`). Each cap also holds per address. Revocations and approvals for one agent run one at a time (a hold in the `quota` object), so requests sent together cannot each delete the same tokens.
 
 | Step | Writes | Deletes | Lists | Cap a day (per address) | Worst day: writes, deletes, lists |
 |---|---|---|---|---|---|
 | A registration (Dynamic Client Registration) | 1 | 0 | 0 | 50 (6) | 50, 0, 0 |
 | A consent page shown | 1 | 0 | 0 | 100 (15) | 100, 0, 0 |
-| A consent given (a grant) | 1 | 1 (the page's record) | 1 | 30 (3) | 30, 30, 30 |
-| A code exchanged, or a refresh | 2, and 1 more when it renews a registration past half its 2 days | 0 | 0 | 100 together (20) | 200 + 100, 0, 0 |
-| A revocation | 0 | the grant and each of its tokens | 1 | 30 (10) | 0, 130 (30 grants and at most the 100 tokens of the day), 30 |
+| A consent given (a grant) | 1 | 1 (the page's record), and the browser's older grant for the same app with its tokens | 1, and 1 more when it replaces a grant | 30 (3) | 30, 30 + 30 replaced grants, 60 |
+| A request to the token address: a code, a refresh, or a grant type it does not know | 2 for a code or a refresh, and 1 more for a signed request (its replay mark) or for one that renews a registration past half its 2 days | 0 | 0 | 100 together (20) | 200 + 100, 0, 0 |
+| A revocation | 1 for a signed one or one that renews | the grant and each of its tokens | 1 | 30 (10) | 30, 30 grants, 30 |
+| The tokens those grants carry, today's and yesterday's still alive | 0 | 1 each | 0 | 100 a day | 0, 200, 0 |
 | A page's record deleted by a refusal instead of a consent | 0 | 1 | 0 | the other 70 of the 100 pages | 0, 70, 0 |
-| **The worst day** | | | | | **480 writes, 230 deletes, 60 lists** |
+| **The worst day** | | | | | **510 writes, 360 deletes, 90 lists** |
 
-That leaves Contact Sheet at least 520 writes, 770 deletes and 940 lists of the account's 1,000 each, and the visitors who sign in are inside those caps: one sign-in costs 2 to 3 writes before its tokens, and its 24 hours need at most 2 refreshes of 2 writes with tokens of 8 hours. A token's check reads KV once; reads are 100,000 a day, and requests to `/mcp` and `/sandbox/mcp` stop at 30,000.
+The second reader of #13 reached these totals at every cap's end on a stand-in of the platform; the costs of each step were measured here on `workerd`. That leaves Contact Sheet at least 490 writes, 640 deletes and 910 lists of the account's 1,000 each, and the visitors who sign in are inside those caps: one sign-in costs 2 to 3 writes before its tokens, and its 24 hours need at most 2 refreshes of 2 writes with tokens of 8 hours. A token's check reads KV once; reads are 100,000 a day, and requests to `/mcp` and `/sandbox/mcp` stop at 30,000. A request with a bad token is still checked, one read each, after the share without a token is closed, so that it gets its 401; the limit per address and the account's Workers requests bound those reads.
 
 Kane must confirm the account is on Workers Free: on Paid, Workers AI use above the allowance is billed at 0.011 USD per 1,000 Neurons instead of refused [S28]. Development spends the same allowance: Workers AI has no local simulation and "will incur usage charges even in local development" [S30].
 
