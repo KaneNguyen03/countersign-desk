@@ -776,6 +776,7 @@ describe("the rows of the demo path, measured", () => {
       estimatedRows.write +
       2 * estimatedRows.proposal +
       estimatedRows.session +
+      2 * estimatedRows.auditedCall +
       2 * estimatedRows.execution;
     const written = Object.values(steps).reduce((sum, rows) => sum + rows, 0);
     expect({ reserved, written }).toEqual({ reserved: 77, written: 75 });

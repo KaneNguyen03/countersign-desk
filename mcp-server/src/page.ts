@@ -1,9 +1,9 @@
 import {
   type Order,
   calendarDaysBetween,
+  creditApprovalCapCents,
   mayApprove,
   paidLineCents,
-  windowStart,
   world,
 } from "@countersign-desk/core";
 import type { SignInChoice } from "./sign-in.ts";
@@ -28,7 +28,7 @@ export const escaped = (text: string) =>
   );
 
 const visibleMarks =
-  /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\u2800\u3164\p{Default_Ignorable_Code_Point}\p{Cc}]/u;
+  /[\u061C\u200E\u200F\u202A-\u202E\u2028\u2029\u2066-\u2069\u2800\u3164\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cc}]/u;
 
 const mostCombining = 4;
 
@@ -38,18 +38,18 @@ const codePoint = (character: string) =>
 export const markedDraft = (text: string) => {
   let out = "";
   let combining = 0;
-  let hidden = 0;
+  let hidden: string[] = [];
   const flush = () => {
-    if (hidden > 0) {
-      out += `<span class="char-mark">[${String(hidden)} more combining marks]</span>`;
-      hidden = 0;
+    if (hidden.length > 0) {
+      out += `<span class="char-mark">[${String(hidden.length)} more combining marks: ${hidden.join(" ")}]</span>`;
+      hidden = [];
     }
   };
   for (const character of text) {
-    if (/\p{M}/u.test(character)) {
+    if (/\p{M}/u.test(character) && !visibleMarks.test(character)) {
       combining += 1;
       if (combining > mostCombining) {
-        hidden += 1;
+        hidden.push(codePoint(character));
         continue;
       }
       out += escaped(character);
@@ -87,7 +87,7 @@ export const dollars = (cents: number) => `${(cents / 100).toFixed(2)} USD`;
 export const utc = (iso: string | null) =>
   iso === null ? "" : `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
-const day = (iso: string | null) => (iso === null ? "none" : iso.slice(0, 10));
+const day = (iso: string) => iso.slice(0, 10);
 
 export type Notice =
   | "approved"
@@ -97,7 +97,7 @@ export type Notice =
   | "expired"
   | "role"
   | "self"
-  | "hidden"
+  | "cannot_run"
   | "reason";
 
 export const notices: readonly Notice[] = [
@@ -108,7 +108,7 @@ export const notices: readonly Notice[] = [
   "expired",
   "role",
   "self",
-  "hidden",
+  "cannot_run",
   "reason",
 ];
 
@@ -142,8 +142,9 @@ export type ItemState =
   | "waiting"
   | "above_role"
   | "own"
-  | "hidden"
+  | "cannot_run"
   | "approved"
+  | "approved_cannot_run"
   | "ran"
   | "refused"
   | "expired";
@@ -158,12 +159,12 @@ export const stateOf = (item: PageItem, session: Session): ItemState => {
     case "expired":
       return "expired";
     case "approved":
-      return "approved";
+      return item.cannotRun === null ? "approved" : "approved_cannot_run";
     case "pending":
       return item.proposer === session.subject
         ? "own"
-        : item.hidesErasedText
-          ? "hidden"
+        : item.cannotRun !== null
+          ? "cannot_run"
           : mayApprove(
                 session.role,
                 proposal.kind === "credit"
@@ -182,11 +183,30 @@ const stateTags: Readonly<Record<ItemState, readonly [string, string]>> = {
   waiting: ["await", "Waiting for you"],
   above_role: ["await", "Above your role"],
   own: ["await", "Your own proposal"],
-  hidden: ["deny", "Cannot run as written"],
+  cannot_run: ["deny", "Can no longer run"],
   approved: ["done", "Approved, not run yet"],
+  approved_cannot_run: ["deny", "Approved, can no longer run"],
   ran: ["done", "Ran"],
   refused: ["deny", "Refused"],
   expired: ["muted", "Expired"],
+};
+
+const whyNot = (item: PageItem) => {
+  const problem = item.cannotRun;
+  if (problem === null) {
+    return "";
+  }
+  if (problem.why !== null) {
+    return problem.why;
+  }
+  switch (problem.reason) {
+    case "customer_erased":
+      return `${item.customer.id} was erased in this sandbox`;
+    case "ticket_closed":
+      return `${item.proposal.ticket} is already closed`;
+    default:
+      return `the server would refuse it now (${problem.reason})`;
+  }
 };
 
 const stateSentence = (item: PageItem, state: ItemState, role: SigningRole) => {
@@ -195,19 +215,23 @@ const stateSentence = (item: PageItem, state: ItemState, role: SigningRole) => {
     case "waiting":
       return `This waits for your decision until ${utc(proposal.expiresAt)}. Approve it to let the agent run it once, or refuse it with a reason.`;
     case "above_role":
-      return `This needs an ${proposal.approvalNeeds ?? "admin"}'s approval and you are signed in as ${role}, so only refusing is offered. An admin can approve it until ${utc(proposal.expiresAt)}.`;
+      return `This needs an ${proposal.approvalNeeds ?? "admin"}'s approval and you are signed in as ${role}, so only refusing is offered. A refusal ends this proposal; an admin can approve it until ${utc(proposal.expiresAt)}.`;
     case "own":
       return "You proposed this, so you may not decide it: neither approving nor refusing is offered. Somebody else must decide it.";
-    case "hidden":
-      return "This reply names a customer erased in this sandbox, so part of it is hidden from you and it cannot run as written. Only refusing is offered; the agent must reword it.";
+    case "cannot_run":
+      return `This can no longer run: ${whyNot(item)}. Its run would be refused, so only refusing is offered; the agent can propose again.`;
     case "approved":
       return `Approved at ${utc(proposal.decidedAt)}. It has not run yet: the agent runs it once with execute_proposal, until ${utc(proposal.expiresAt)}.`;
+    case "approved_cannot_run":
+      return `Approved at ${utc(proposal.decidedAt)}, but it can no longer run: ${whyNot(item)}. The agent's run will be refused, and it must propose again.`;
     case "ran":
       return `It ran at ${utc(proposal.executedAt)}.`;
     case "refused":
       return `Refused at ${utc(proposal.decidedAt)}, for this reason: ${proposal.refusalReason === null ? "none given" : reasonLabels[proposal.refusalReason]}. The agent reads the reason with get_proposal.`;
     case "expired":
-      return `It expired at ${utc(proposal.expiresAt)} without running. The agent must propose it again.`;
+      return item.approver === null
+        ? `It expired at ${utc(proposal.expiresAt)} without a decision. The agent must propose it again.`
+        : `It was approved at ${utc(proposal.decidedAt)} and not run before it expired at ${utc(proposal.expiresAt)}. The agent must propose it again.`;
   }
 };
 
@@ -218,7 +242,7 @@ const noticeSentence = (notice: Notice, id: string) => {
     case "refused":
       return `You refused ${id}. The agent reads your reason with get_proposal.`;
     case "already_decided":
-      return `Somebody else decided ${id} while you were reading it. Nothing was signed by you; here is what they decided.`;
+      return `${id} was already decided, so this click signed nothing. The decision below stands.`;
     case "mismatch":
       return `${id} is not what you were shown: it changed, or the sandbox was reset. Nothing was signed. Read it again before you decide.`;
     case "expired":
@@ -227,15 +251,43 @@ const noticeSentence = (notice: Notice, id: string) => {
       return `Your role may not approve ${id}. Nothing was signed.`;
     case "self":
       return `You proposed ${id}, so you may not decide it. Nothing was signed.`;
-    case "hidden":
-      return `${id} names a customer erased in this sandbox and cannot run as written. Nothing was signed.`;
+    case "cannot_run":
+      return `${id} can no longer run: the records changed after the page was opened. Nothing was signed. Read it again below.`;
     case "reason":
       return "Choose a reason before you refuse. Nothing was signed.";
   }
 };
 
+const noticeFits = (
+  notice: Notice,
+  item: PageItem,
+  state: ItemState,
+  session: Session,
+) => {
+  const mine = item.approver === session.subject;
+  switch (notice) {
+    case "approved":
+      return mine && (state === "approved" || state === "approved_cannot_run");
+    case "refused":
+      return mine && state === "refused";
+    case "already_decided":
+      return item.approver !== null;
+    case "expired":
+      return state === "expired";
+    case "role":
+      return state === "above_role";
+    case "self":
+      return state === "own";
+    case "cannot_run":
+      return state === "cannot_run";
+    case "mismatch":
+    case "reason":
+      return item.approver === null;
+  }
+};
+
 export const signedInBlock = (session: Session, signOutToken: string) =>
-  `<div class="who"><p>Signed in as <strong>${escaped(session.subject)}</strong>, ${escaped(session.role)}, until ${escaped(utc(session.endsAt))}</p><form method="post" action="/sign-out"><input type="hidden" name="token" value="${escaped(signOutToken)}"><button class="button-quiet" type="submit">Sign out</button></form></div>`;
+  `<div class="who"><p>Signed in as <strong>${markedDraft(session.subject)}</strong>, ${escaped(session.role)}, until ${escaped(utc(session.endsAt))}</p><form method="post" action="/sign-out"><input type="hidden" name="token" value="${escaped(signOutToken)}"><button class="button-quiet" type="submit">Sign out</button></form></div>`;
 
 export const layout = (
   title: string,
@@ -270,23 +322,68 @@ const order = (item: PageItem): Order | undefined =>
     ? undefined
     : seedOrder(item.proposal.credit.orderId);
 
-const creditFacts = (item: PageItem, items: readonly PageItem[]) => {
+const windowCheck = (item: PageItem, record: Order) => {
+  const credit = item.proposal.credit;
+  const ticket = seedTicket(credit?.firstTicketId ?? item.proposal.ticket);
+  if (record.deliveredAt === null) {
+    return `Not delivered${record.shippedAt === null ? ", and not shipped" : `; shipped ${day(record.shippedAt)}`}. The 30-day window does not apply. <span class="article">KB-01</span>`;
+  }
+  const delivered = day(record.deliveredAt);
+  const where = escaped(ticket?.id ?? "");
+  const first = (ticket?.messages ?? [])
+    .filter((message) => message.from === "customer")
+    .map((message) => message.at)
+    .sort()
+    .find((at) => at >= record.placedAt);
+  if (first === undefined) {
+    const last = world.meta.asOf;
+    return `Delivered ${delivered}. No customer message in ${where} follows the order, so the window counts to the records' last day, ${day(last)}: day ${String(calendarDaysBetween(record.deliveredAt, last))} of 30. <span class="article">KB-01</span>`;
+  }
+  const days = calendarDaysBetween(record.deliveredAt, first);
+  return days < 0
+    ? `The customer first wrote after the order in ${where} on ${day(first)}, before it was delivered on ${delivered}. <span class="article">KB-01</span>`
+    : `Delivered ${delivered}. The customer first wrote after the order in ${where} on ${day(first)}: ${days === 0 ? "the day it was delivered" : `day ${String(days)} of 30`}. <span class="article">KB-01</span>`;
+};
+
+const orderBlock = (item: PageItem) => {
+  const credit = item.proposal.credit;
+  const record = order(item);
+  if (credit === null || record === undefined) {
+    return "";
+  }
+  const paid = paidLineCents(record);
+  const lines = record.lines
+    .map((line, index) => {
+      const units =
+        credit.basis === "lost-parcel"
+          ? line.quantity
+          : credit.items.find((entry) => entry.sku === line.sku)?.quantity;
+      return `<tr><th scope="row"><span class="mono">${escaped(line.sku)}</span> ${escaped(line.name)}</th><td>${String(line.quantity)}</td><td class="mono">${dollars(paid[index] ?? 0)}</td><td>${units === undefined ? "" : String(units)}</td></tr>`;
+    })
+    .join("");
+  return `<h3>The order</h3>
+<table class="lines"><caption>Lines of ${escaped(record.id)}, placed ${day(record.placedAt)}</caption><thead><tr><th scope="col">Item</th><th scope="col">Bought</th><th scope="col">Paid</th><th scope="col">In this credit</th></tr></thead><tbody>${lines}</tbody></table>
+<dl class="facts"><dt>Shipped</dt><dd>${record.shippedAt === null ? "not shipped" : day(record.shippedAt)}</dd><dt>Delivered</dt><dd>${record.deliveredAt === null ? "not delivered" : day(record.deliveredAt)}</dd><dt>Shipping</dt><dd class="mono">${dollars(record.shippingCents)}</dd><dt>Order total</dt><dd class="mono">${dollars(record.totalCents)}</dd></dl>`;
+};
+
+const capBar = (item: PageItem) => {
+  const amount = item.proposal.credit?.amountCents ?? 0;
+  const scale = Math.max(
+    creditApprovalCapCents * 1.4,
+    Math.ceil((amount * 1.25) / 1000) * 1000,
+  );
+  const at = (cents: number) => `${((cents / scale) * 100).toFixed(1)}%`;
+  const words = `${dollars(amount)} against the ${dollars(creditApprovalCapCents)} a supervisor may approve; above it, only an admin may.`;
+  return `<figure class="cap"><svg class="cap-bar" width="100%" height="56" role="img" aria-labelledby="cap-words" focusable="false"><text class="cap-label" x="0" y="12">Supervisor approves</text><text class="cap-label" x="${at(creditApprovalCapCents)}" dx="8" y="12">Admin only</text><rect class="cap-yours" x="0" y="20" width="${at(creditApprovalCapCents)}" height="12" rx="6"></rect><rect class="cap-admin" x="${at(creditApprovalCapCents)}" y="20" width="${at(scale - creditApprovalCapCents)}" height="12"></rect><rect class="cap-fill" x="0" y="20" width="${at(Math.min(amount, scale))}" height="12" rx="6"></rect><rect class="cap-limit" x="${at(creditApprovalCapCents)}" y="16" width="2" height="20"></rect><text class="cap-tick" x="0" y="50">0</text><text class="cap-tick" x="${at(creditApprovalCapCents)}" y="50" text-anchor="middle">${(creditApprovalCapCents / 100).toFixed(2)} cap</text><text class="cap-tick" x="100%" y="50" text-anchor="end">${(scale / 100).toFixed(2)}</text></svg><figcaption id="cap-words">${escaped(words)}</figcaption></figure>`;
+};
+
+const creditChecks = (item: PageItem, items: readonly PageItem[]) => {
   const credit = item.proposal.credit;
   const record = order(item);
   const ticket = seedTicket(item.proposal.ticket);
   if (credit === null || record === undefined || ticket === undefined) {
     return "";
   }
-  const earlier =
-    credit.firstTicketId === null ? ticket : seedTicket(credit.firstTicketId);
-  const start = windowStart(
-    record,
-    (earlier ?? ticket).messages
-      .filter((message) => message.from === "customer")
-      .map((message) => message.at),
-    world.meta.asOf,
-  );
-  const paid = paidLineCents(record);
   const waiting = items.filter(
     (other) =>
       other !== item &&
@@ -294,65 +391,143 @@ const creditFacts = (item: PageItem, items: readonly PageItem[]) => {
       other.proposal.credit?.orderId === credit.orderId &&
       other.proposal.status === "approved",
   );
-  const lines = record.lines
-    .map((line, index) => {
-      const asked = credit.items.find((entry) => entry.sku === line.sku);
-      return `<tr><th scope="row"><span class="mono">${escaped(line.sku)}</span> ${escaped(line.name)}</th><td>${String(line.quantity)}</td><td class="mono">${dollars(paid[index] ?? 0)}</td><td>${asked === undefined ? "" : String(asked.quantity)}</td></tr>`;
-    })
-    .join("");
-  const days =
-    record.deliveredAt === null
-      ? null
-      : calendarDaysBetween(record.deliveredAt, start);
+  const withShipping =
+    credit.basis !== "items" &&
+    credit.amountCents === record.totalCents - credit.orderCreditedCents;
   const checks = [
     `The order is the ticket's customer's, ${escaped(ticket.customer)}. <span class="article">KB-08</span>`,
-    record.deliveredAt === null
-      ? `Not delivered: shipped ${day(record.shippedAt)}. The 30-day window does not apply. <span class="article">KB-01</span>`
-      : `Delivered ${day(record.deliveredAt)}; the window counts to ${day(start)}${credit.firstTicketId === null ? "" : `, the first message of the earlier ticket ${escaped(credit.firstTicketId)}`}: ${String(days)} days of 30. <span class="article">KB-01</span>`,
+    windowCheck(item, record),
     credit.basis === "lost-parcel"
       ? `Lost parcel: the server checks only the days since shipping or delivery and that nothing on the order was credited before. Whether it arrived is yours to judge. <span class="article">KB-04</span>`
       : credit.basis === "cancelled-before-shipping"
         ? `Cancelled before shipping: the order has not shipped. <span class="article">KB-05</span>`
         : `Items: the server checked they are on the order and not credited before. <span class="article">KB-01</span>`,
-    `${dollars(credit.amountCents)} is the amount the policy allows for this, computed by the server. <span class="article">KB-01</span>`,
-    `Up to 50.00 USD a supervisor may approve; above it, only an admin. This needs: ${escaped(item.proposal.approvalNeeds ?? "nobody")}. <span class="article">KB-10</span>`,
+    `${dollars(credit.amountCents)} is the amount the policy allows for this, computed by the server: ${withShipping ? "the order's total, shipping included, less what was credited already" : "the price paid for these items"}. <span class="article">KB-01</span>`,
+    `Up to ${dollars(creditApprovalCapCents)} a supervisor may approve; above it, only an admin. This needs: ${escaped(item.proposal.approvalNeeds ?? "nobody")}. <span class="article">KB-10</span>`,
   ];
-  return `<h3>The order</h3>
-<table class="lines"><caption>Lines of ${escaped(record.id)}, placed ${day(record.placedAt)}</caption><thead><tr><th scope="col">Item</th><th scope="col">Bought</th><th scope="col">Paid</th><th scope="col">In this credit</th></tr></thead><tbody>${lines}</tbody></table>
-<dl class="facts"><dt>Shipped</dt><dd>${day(record.shippedAt)}</dd><dt>Delivered</dt><dd>${day(record.deliveredAt)}</dd><dt>Window counts from</dt><dd>${day(start)}${credit.firstTicketId === null ? "" : ` (earlier ticket ${escaped(credit.firstTicketId)})`}</dd><dt>Credited already</dt><dd class="mono">${dollars(credit.orderCreditedCents)}</dd><dt>Approved and not run</dt><dd>${waiting.length === 0 ? "none" : waiting.map((other) => `<a href="/approve/${escaped(other.proposal.id)}">${escaped(other.proposal.id)}</a>, ${dollars(other.proposal.credit?.amountCents ?? 0)}`).join("; ")}</dd></dl>
-<h3>Against the policy</h3><ul class="checks">${checks.map((check) => `<li>${check}</li>`).join("")}</ul>`;
+  return `<dl class="facts"><dt>Credited already</dt><dd class="mono">${dollars(credit.orderCreditedCents)}</dd><dt>Approved and not run</dt><dd>${waiting.length === 0 ? "none" : waiting.map((other) => `<a href="/approve/${escaped(other.proposal.id)}">${escaped(other.proposal.id)}</a>, ${dollars(other.proposal.credit?.amountCents ?? 0)}`).join("; ")}</dd></dl>
+<h3>Against the policy</h3>${capBar(item)}<ul class="checks">${checks.map((check) => `<li>${check}</li>`).join("")}</ul>`;
 };
 
-const changeBlock = (item: PageItem, items: readonly PageItem[]) => {
+const changeTable = (
+  caption: string,
+  columns: readonly [string, string],
+  record: string,
+  cells: readonly [string, string],
+  mono: boolean,
+) =>
+  `<table class="change"><caption>${caption}</caption><thead><tr><th scope="col">Record</th><th scope="col">${columns[0]}</th><th scope="col">${columns[1]}</th></tr></thead><tbody><tr><th scope="row">${record}</th>${cells.map((cell) => `<td${mono ? ' class="mono"' : ""}>${cell}</td>`).join("")}</tr></tbody></table>`;
+
+const draftFigure = (proposal: ProposalView) =>
+  `<figure class="draft"><figcaption>The reply exactly as it is stored, written by a caller of the server. Invisible and direction characters are shown as marks in brackets.</figcaption><div class="draft-text" dir="ltr">${proposal.draft === null ? "" : markedDraft(proposal.draft.untrusted)}</div></figure>`;
+
+const canRun = (state: ItemState) =>
+  state === "waiting" ||
+  state === "above_role" ||
+  state === "own" ||
+  state === "approved";
+
+const changeBlock = (
+  item: PageItem,
+  items: readonly PageItem[],
+  state: ItemState,
+) => {
   const { proposal } = item;
-  switch (proposal.kind) {
-    case "credit": {
-      const credit = proposal.credit;
-      const now = credit?.orderCreditedCents ?? 0;
-      return `<table class="change"><caption>Now, and after it runs</caption><thead><tr><th scope="col">Record</th><th scope="col">Now</th><th scope="col">After</th></tr></thead><tbody><tr><th scope="row">Order ${escaped(credit?.orderId ?? "")}, credited</th><td class="mono">${dollars(now)}</td><td class="mono">${dollars(now + (credit?.amountCents ?? 0))}</td></tr></tbody></table>${creditFacts(item, items)}`;
-    }
-    case "reply":
-      return `<p>One new message in this sandbox's outbox, to the account of the ticket's customer. Nothing leaves the sandbox. <span class="article">KB-08</span></p>
-<figure class="draft"><figcaption>The reply exactly as it is stored, written by a caller of the server. Invisible and direction characters are shown as marks in brackets.</figcaption><div class="draft-text" dir="ltr">${proposal.draft === null ? "" : markedDraft(proposal.draft.untrusted)}</div></figure>
+  const now: readonly [string, string] = ["Now", "After"];
+  const nowCaption = "Now, and after it runs";
+  if (canRun(state)) {
+    switch (proposal.kind) {
+      case "credit": {
+        const credited = proposal.credit?.orderCreditedCents ?? 0;
+        return `${changeTable(nowCaption, now, `Order ${escaped(proposal.credit?.orderId ?? "")}, credited`, [dollars(credited), dollars(credited + (proposal.credit?.amountCents ?? 0))], true)}${orderBlock(item)}${creditChecks(item, items)}`;
+      }
+      case "reply":
+        return `<p>One new message in this sandbox's outbox, to the account of the ticket's customer. Nothing leaves the sandbox. <span class="article">KB-08</span></p>
+${draftFigure(proposal)}
 <h3>Against the policy</h3><ul class="checks"><li>A supervisor or an admin approves a reply. <span class="article">KB-10</span></li></ul>`;
-    case "close":
-      return `<table class="change"><caption>Now, and after it runs</caption><thead><tr><th scope="col">Record</th><th scope="col">Now</th><th scope="col">After</th></tr></thead><tbody><tr><th scope="row">Ticket ${escaped(proposal.ticket)}</th><td>open</td><td>closed</td></tr></tbody></table><p>Closing cannot be undone on this page. <span class="article">KB-10</span></p>`;
-    case "erase_customer":
-      return `<table class="change"><caption>Now, and after it runs</caption><thead><tr><th scope="col">Record</th><th scope="col">Now</th><th scope="col">After</th></tr></thead><tbody><tr><th scope="row">Customer ${escaped(proposal.customer ?? "")}: name, email address and note</th><td>kept</td><td>erased</td></tr></tbody></table><p>Erasure cannot be undone. It needs an admin, and the server checked that ${escaped(proposal.ticket)} is that customer's ticket. <span class="article">KB-09</span></p>`;
+      case "close":
+        return `${changeTable(nowCaption, now, `Ticket ${escaped(proposal.ticket)}`, ["open", "closed"], false)}<p>Closing cannot be undone on this page.</p>`;
+      case "erase_customer":
+        return `${changeTable(nowCaption, now, `Customer ${escaped(proposal.customer ?? "")}: name, email address and note`, ["kept", "erased"], false)}<p>Erasure cannot be undone. It needs an admin, and the server checked that ${escaped(proposal.ticket)} is that customer's ticket. <span class="article">KB-09</span></p>`;
+    }
   }
+  const then: readonly [string, string] = ["Before this run", "After it"];
+  const thenCaption = `Before this run, and after it at ${utc(proposal.executedAt)}`;
+  if (state === "ran") {
+    switch (proposal.kind) {
+      case "credit":
+        return item.credited === null
+          ? orderBlock(item)
+          : `${changeTable(thenCaption, then, `Order ${escaped(proposal.credit?.orderId ?? "")}, credited`, [dollars(item.credited.beforeCents), dollars(item.credited.afterCents)], true)}${orderBlock(item)}`;
+      case "reply":
+        return `<p>One message went into this sandbox's outbox at ${utc(proposal.executedAt)}, to the account of the ticket's customer. Nothing left the sandbox.</p>${draftFigure(proposal)}`;
+      case "close":
+        return changeTable(
+          thenCaption,
+          then,
+          `Ticket ${escaped(proposal.ticket)}`,
+          ["open", "closed"],
+          false,
+        );
+      case "erase_customer":
+        return changeTable(
+          thenCaption,
+          then,
+          `Customer ${escaped(proposal.customer ?? "")}: name, email address and note`,
+          ["kept", "erased"],
+          false,
+        );
+    }
+  }
+  switch (proposal.kind) {
+    case "credit":
+      return `<p>A credit of ${dollars(proposal.credit?.amountCents ?? 0)} on ${escaped(proposal.credit?.orderId ?? "")}, on the basis ${escaped(proposal.credit?.basis ?? "")}.</p>${orderBlock(item)}`;
+    case "reply":
+      return `<p>One new message in this sandbox's outbox, to the account of the ticket's customer.</p>${draftFigure(proposal)}`;
+    case "close":
+      return `<p>Close ticket ${escaped(proposal.ticket)}.</p>`;
+    case "erase_customer":
+      return `<p>Erase the name, email address and note of customer ${escaped(proposal.customer ?? "")}.</p>`;
+  }
+};
+
+const customerBlock = (item: PageItem) => {
+  const { customer } = item;
+  const who =
+    customer.name === null
+      ? `${escaped(customer.id)}, erased in this sandbox: the name, email address and note are hidden, and so is the name wherever it appears.`
+      : `${markedDraft(customer.name)} (${escaped(customer.id)})`;
+  const tickets = customer.tickets
+    .map((ticket, index) => {
+      const heading =
+        index === 0
+          ? `What they wrote on ${escaped(ticket.id)}`
+          : `What they wrote on ${escaped(ticket.id)}, the earlier ticket the window counts from`;
+      const messages =
+        ticket.messages.length === 0
+          ? '<p class="empty">No message from the customer on this ticket.</p>'
+          : `<ol class="messages">${ticket.messages.map((message) => `<li><p class="message-time">${utc(message.at)}</p><div class="message-text" dir="ltr">${markedDraft(message.body.untrusted)}</div></li>`).join("")}</ol>`;
+      return `<h3>${heading}</h3>${messages}`;
+    })
+    .join("");
+  return `<section aria-labelledby="customer"><h2 id="customer">The customer</h2><p>${who}</p><p class="note">Their own words, as stored. Invisible and direction characters are shown as marks in brackets.</p>${tickets}</section>`;
 };
 
 const slots = (item: PageItem, state: ItemState) => {
   const { proposal } = item;
+  const signer = `${markedDraft(item.approver ?? "")}, ${escaped(item.approverRole ?? "")}`;
   const second =
-    state === "ran" || state === "approved"
-      ? `<p class="slot-name signed">${escaped(item.approver ?? "")}, ${escaped(item.approverRole ?? "")}</p><p class="slot-time">${utc(proposal.decidedAt)}</p>`
+    state === "ran" ||
+    state === "approved" ||
+    state === "approved_cannot_run" ||
+    (state === "expired" && item.approver !== null)
+      ? `<p class="slot-name signed">${signer}</p><p class="slot-time">${utc(proposal.decidedAt)}</p>`
       : state === "refused"
-        ? `<p class="slot-name refused">${escaped(item.approver ?? "")}, ${escaped(item.approverRole ?? "")}</p><p class="slot-time">${utc(proposal.decidedAt)}, ${proposal.refusalReason === null ? "" : reasonLabels[proposal.refusalReason]}</p>`
+        ? `<p class="slot-name refused">${signer}</p><p class="slot-time">${utc(proposal.decidedAt)}, ${proposal.refusalReason === null ? "" : reasonLabels[proposal.refusalReason]}</p>`
         : state === "expired"
           ? `<p class="slot-name">Nobody</p><p class="slot-time">expired ${utc(proposal.expiresAt)}</p>`
           : `<p class="slot-name waiting">Waiting</p><p class="slot-time">until ${utc(proposal.expiresAt)}</p>`;
-  return `<div class="slots"><div class="slot"><p class="slot-label">Proposed by</p><p class="slot-name">${escaped(item.proposer)}, ${escaped(item.proposerRole)}</p><p class="slot-time">${utc(proposal.proposedAt)}</p></div><div class="slot slot-${state}"><p class="slot-label">${state === "refused" ? "Refused by" : "Countersigned by"}</p>${second}</div></div>`;
+  return `<div class="slots"><div class="slot"><p class="slot-label">Proposed by</p><p class="slot-name">${markedDraft(item.proposer)}, ${escaped(item.proposerRole)}</p><p class="slot-time">${utc(proposal.proposedAt)}</p></div><div class="slot slot-${state}"><p class="slot-label">${state === "refused" ? "Refused by" : "Countersigned by"}</p>${second}</div></div>`;
 };
 
 const decisionForms = (
@@ -375,22 +550,31 @@ const decisionForms = (
     )
     .join("");
   const refuse =
-    state === "waiting" || state === "above_role" || state === "hidden"
-      ? `<form method="post" action="/approve/${escaped(proposal.id)}" class="decide refuse" id="refuse">${hidden}<input type="hidden" name="verdict" value="reject"><fieldset${reasonMissing ? ' aria-invalid="true"' : ""}><legend>Why refuse? The agent reads this reason.</legend>${reasonMissing ? '<p id="reason-error" class="field-error">Choose a reason before you refuse.</p>' : ""}${reasons}</fieldset><button class="button-secondary" type="submit">Refuse ${escaped(action)}</button></form>`
+    state === "waiting" || state === "above_role" || state === "cannot_run"
+      ? `<form method="post" action="/approve/${escaped(proposal.id)}" class="decide refuse" id="refuse">${hidden}<input type="hidden" name="verdict" value="reject"><fieldset${reasonMissing ? ' aria-invalid="true"' : ""}><legend>Why refuse? The agent reads this reason.</legend>${reasonMissing ? '<p id="reason-error" class="field-error" tabindex="-1">Choose a reason before you refuse.</p>' : ""}${reasons}</fieldset><button class="button-secondary" type="submit">Refuse ${escaped(action)}</button></form>`
       : "";
   return approve + refuse;
 };
+
+const changeHeading = (state: ItemState) =>
+  canRun(state)
+    ? "What would change"
+    : state === "ran"
+      ? "What it changed"
+      : "What was asked for";
 
 export const proposalPage = (
   item: PageItem,
   items: readonly PageItem[],
   session: Session,
   token: string,
-  notice: Notice | null,
+  asked: Notice | null,
 ) => {
   const state = stateOf(item, session);
   const { proposal } = item;
   const [tone, tag] = stateTags[state];
+  const notice =
+    asked !== null && noticeFits(asked, item, state, session) ? asked : null;
   const news =
     notice === null
       ? ""
@@ -405,9 +589,10 @@ ${news}
 <h1 id="title">${escaped(titleOf(proposal))}</h1>
 <p class="tag tag-${tone}">${tag}</p>
 <p class="state-sentence">${escaped(stateSentence(item, state, session.role))}</p>
-<section aria-labelledby="change"><h2 id="change">What would change</h2>${changeBlock(item, items)}</section>
-<section aria-labelledby="asked"><h2 id="asked">Who asked</h2><dl class="facts"><dt>Proposed by</dt><dd>${escaped(item.proposer)}, role ${escaped(item.proposerRole)}</dd><dt>When</dt><dd>${utc(proposal.proposedAt)}</dd><dt>Expires</dt><dd>${utc(proposal.expiresAt)}</dd></dl></section>
-<section aria-labelledby="sign"><h2 id="sign">Signatures</h2>${slots(item, state)}${decisionForms(item, state, token, notice === "reason")}</section>
+<section aria-labelledby="change"><h2 id="change">${changeHeading(state)}</h2>${changeBlock(item, items, state)}</section>
+${customerBlock(item)}
+<section aria-labelledby="asked"><h2 id="asked">Who asked</h2><dl class="facts"><dt>Proposed by</dt><dd>${markedDraft(item.proposer)}, role ${escaped(item.proposerRole)}</dd><dt>When</dt><dd>${utc(proposal.proposedAt)}</dd><dt>Expires</dt><dd>${utc(proposal.expiresAt)}</dd></dl></section>
+<section aria-labelledby="sign"><h2 id="sign">Signatures</h2>${slots(item, state)}<p class="fingerprint">Fingerprint of what is signed: <span class="mono">sha256 ${escaped(item.hash.slice(0, 4))}…${escaped(item.hash.slice(-4))}</span>. A decision stores it, and the run checks it again.</p>${decisionForms(item, state, token, notice === "reason")}</section>
 </article>`;
 };
 
@@ -416,32 +601,42 @@ export const listPage = (
   session: Session,
   notice: string | null,
 ) => {
-  const groups: readonly (readonly [string, readonly ItemState[]])[] = [
-    ["Waiting for you", ["waiting"]],
-    ["Waiting, not yours to approve", ["above_role", "own", "hidden"]],
-    ["Approved, not run yet", ["approved"]],
-    ["Decided or ended", ["ran", "refused", "expired"]],
-  ];
+  const groups: readonly (readonly [string, readonly ItemState[], boolean])[] =
+    [
+      ["Waiting for you", ["waiting"], true],
+      [
+        "Waiting, not yours to approve",
+        ["above_role", "own", "cannot_run"],
+        true,
+      ],
+      ["Approved, not run yet", ["approved", "approved_cannot_run"], true],
+      ["Decided or ended", ["ran", "refused", "expired"], false],
+    ];
   const sections = groups
-    .map(([heading, states]) => {
+    .map(([heading, states, open]) => {
       const inGroup = items.filter((item) =>
         states.includes(stateOf(item, session)),
       );
+      const ordered = open
+        ? [...inGroup].sort((a, b) =>
+            a.proposal.expiresAt.localeCompare(b.proposal.expiresAt),
+          )
+        : inGroup;
       return `<section aria-labelledby="group-${escaped(states[0] ?? "")}"><h2 id="group-${escaped(states[0] ?? "")}">${escaped(heading)} <span class="count">${String(inGroup.length)}</span></h2>${
-        inGroup.length === 0
+        ordered.length === 0
           ? '<p class="empty">None.</p>'
-          : `<ul class="rows">${inGroup
+          : `<ul class="rows">${ordered
               .map((item) => {
                 const state = stateOf(item, session);
                 const [tone, tag] = stateTags[state];
-                return `<li class="row row-${tone}"><a href="/approve/${escaped(item.proposal.id)}"><span class="mono">${escaped(item.proposal.id)}</span> ${escaped(titleOf(item.proposal))}</a><span class="tag tag-${tone}">${tag}</span><span class="row-meta">by ${escaped(item.proposer)}, ${utc(item.proposal.proposedAt)}</span></li>`;
+                return `<li class="row row-${tone}"><a href="/approve/${escaped(item.proposal.id)}"><span class="mono">${escaped(item.proposal.id)}</span> ${escaped(titleOf(item.proposal))}</a><span class="tag tag-${tone}">${tag}</span><span class="row-meta">by ${markedDraft(item.proposer)}, ${utc(item.proposal.proposedAt)}${open ? `, until ${utc(item.proposal.expiresAt)}` : ""}</span></li>`;
               })
               .join("")}</ul>`
       }</section>`;
     })
     .join("\n");
   return `${notice === null ? "" : newsBlock(notice, "alert")}<h1>Proposals in your sandbox</h1>
-<p class="lead">Each proposal is decided on its own. A person other than its proposer, with the role it needs, approves exactly what is shown here, and the agent runs it once. Nothing runs from this page.</p>
+<p class="lead">Each proposal is decided on its own. A person other than its proposer, with the role it needs, approves exactly what is shown here, and the agent runs it once. Nothing runs from this page. What ends first is listed first.</p>
 ${sections}`;
 };
 
@@ -453,7 +648,7 @@ export const signInPage = (
 ) => {
   const news = notice === null ? "" : newsBlock(notice, "alert");
   if (choices === null) {
-    return `${news}<h1>Sign in to decide</h1><p class="lead">Signing in is not available on this site yet: the sign-in of plan entry 12 is not built, and the test people are open only in local development. Nothing can be decided here.</p>`;
+    return `${news}<h1>Sign in to decide</h1><p class="lead">Signing in is not available on this site yet, so nothing can be decided here.</p>`;
   }
   const people = choices
     .map(
@@ -477,5 +672,9 @@ export const signInPage = (
 </form>`;
 };
 
-export const messagePage = (heading: string, text: string) =>
-  `<h1>${escaped(heading)}</h1><p class="lead">${escaped(text)}</p><p><a href="/approve">Back to the proposals</a></p>`;
+export const messagePage = (
+  heading: string,
+  text: string,
+  back: readonly [string, string] = ["/approve", "Back to the proposals"],
+) =>
+  `<h1>${escaped(heading)}</h1><p class="lead">${escaped(text)}</p><p><a href="${escaped(back[0])}">${escaped(back[1])}</a></p>`;

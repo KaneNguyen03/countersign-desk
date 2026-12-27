@@ -422,18 +422,21 @@ export class Ledger {
         persistEvery.requests,
       );
     }
-    if (ticket.outcome === "sign_in") {
-      const signIns = `${principalName(key)}:sign_ins`;
-      const rows = Math.max(0, ticket.sandboxRows);
+    const signIns = `${principalName(key)}:sign_ins`;
+    const signingIn = ticket.outcome === "sign_in";
+    const pageRows = ticket.toolCall ? 0 : Math.max(0, ticket.sandboxRows);
+    if (signingIn) {
       if (!this.room(day, signIns, 1, principalLimits.signInsPerDay)) {
         return this.refused(day, "principal_sign_ins", untilMidnight);
       }
       if (!this.room(day, "sign_ins", 1, dailyCaps.sign_ins)) {
         return this.refused(day, "sign_ins", untilMidnight);
       }
-      if (!this.room(day, "rows", rows, dailyCaps.rows)) {
-        return this.refused(day, "rows", untilMidnight);
-      }
+    }
+    if (pageRows > 0 && !this.room(day, "rows", pageRows, dailyCaps.rows)) {
+      return this.refused(day, "rows", untilMidnight);
+    }
+    if (signingIn) {
       this.reserve(
         day,
         signIns,
@@ -448,7 +451,9 @@ export class Ledger {
         dailyCaps.sign_ins,
         persistEvery.sign_ins,
       );
-      this.reserve(day, "rows", rows, dailyCaps.rows, persistEvery.rows);
+    }
+    if (pageRows > 0) {
+      this.reserve(day, "rows", pageRows, dailyCaps.rows, persistEvery.rows);
     }
     if (!ticket.toolCall) {
       this.countOutcome(day, ticket.outcome, true);

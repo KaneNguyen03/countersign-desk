@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { dailyCaps, persistEvery, principalLimits } from "./caps.ts";
+import {
+  dailyCaps,
+  estimatedRows,
+  persistEvery,
+  principalLimits,
+} from "./caps.ts";
 import { Ledger, type LedgerStore, type Ticket, type Who } from "./quota.ts";
 
 const memoryStore = () => {
@@ -262,6 +267,31 @@ describe("the daily caps", () => {
     expect(
       [...counters.keys()].every((key) => key.startsWith("2026-12-27 ")),
     ).toBe(true);
+  });
+});
+
+describe("the sign-ins of the approval page", () => {
+  it("R7: refuse the site's 301st sign-in of the day, from an address that signed in never, and reserve the rows of each session", () => {
+    const ledger = new Ledger(memoryStore().store);
+    const signIn = (index: number) =>
+      ledger.admit({
+        at: noon,
+        who: address(`198.51.100.${String(Math.floor(index / 20))}`),
+        toolCall: false,
+        sandboxRows: estimatedRows.session,
+        outcome: "sign_in",
+      });
+    for (let index = 0; index < dailyCaps.sign_ins; index += 1) {
+      expect(signIn(index)).toEqual({ admitted: true });
+    }
+    expect(signIn(dailyCaps.sign_ins)).toMatchObject({
+      admitted: false,
+      limit: "sign_ins",
+    });
+    expect(ledger.report(noon).used.sign_ins).toBe(dailyCaps.sign_ins);
+    expect(ledger.report(noon).used.rows).toBe(
+      dailyCaps.sign_ins * estimatedRows.session,
+    );
   });
 });
 

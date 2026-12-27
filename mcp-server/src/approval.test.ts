@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
 import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cookieName } from "./approve.ts";
-import { handlerFor } from "./exchange.fixture.ts";
+import { cookieName, decisionPurpose, formToken } from "./approve.ts";
+import { estimatedRows } from "./caps.ts";
+import { handlerFor, recordingQuota } from "./exchange.fixture.ts";
 import { localHostnames } from "./mcp.ts";
+import { markedDraft, signInPage, signedInBlock } from "./page.ts";
+import type { Ticket } from "./quota.ts";
+import type { Quota } from "./quota-object.ts";
 import type { ClockedSandbox } from "./sandbox.fixture.ts";
 import { testSignIn } from "./sign-in.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
@@ -236,7 +240,7 @@ const expectedSecurity = {
 
 describe("the approval page, its sign-in and its session", () => {
   it("signs a person in with a new session, shows who they are, and signs them out for good", async () => {
-    const fixed = `${cookieName}=v1.c2FuZGJveC1hZ2VudA.dGVzdC1wZXJzb24tbGVhZA.0.${"A".repeat(43)}`;
+    const fixed = `${cookieName}=v1.c2FuZGJveC1hZ2VudA.0.${"A".repeat(43)}`;
     const signed = await visit("/sign-in", {
       cookie: fixed,
       form: { person: "lead", role: "admin", return: "/approve" },
@@ -289,12 +293,10 @@ describe("the approval page, its sign-in and its session", () => {
     const [, value = ""] = cookie.split("=");
     const parts = value.split(".");
     const other = `${cookieName}=${[parts[0], Buffer.from("sandbox-other-agent").toString("base64url"), ...parts.slice(2)].join(".")}`;
-    const madeUp = `${cookieName}=${[...parts.slice(0, 4), "B".repeat(43)].join(".")}`;
-    const anotherSubject = `${cookieName}=${[parts[0], parts[1], Buffer.from("test-person-lead").toString("base64url"), ...parts.slice(3)].join(".")}`;
+    const madeUp = `${cookieName}=${[...parts.slice(0, 3), "B".repeat(43)].join(".")}`;
     for (const attempt of [
       other,
       madeUp,
-      anotherSubject,
       `${cookie}; ${madeUp}`,
       `${cookieName}=${"x".repeat(8192)}`,
       `${cookieName}=${testTokens.supervisor.token}`,
@@ -387,7 +389,7 @@ describe("a decision on the page", () => {
     };
     expect(
       (await visit(`/approve/${id}`, { cookie, form })).headers.get("location"),
-    ).toBe(`/approve/${id}?notice=reason#refuse`);
+    ).toBe(`/approve/${id}?notice=reason#reason-error`);
     expect(
       (
         await visit(`/approve/${id}`, {
@@ -395,7 +397,7 @@ describe("a decision on the page", () => {
           form: { ...form, reason: "rude" },
         })
       ).headers.get("location"),
-    ).toBe(`/approve/${id}?notice=reason#refuse`);
+    ).toBe(`/approve/${id}?notice=reason#reason-error`);
     const error = await visit(`/approve/${id}?notice=reason`, { cookie });
     expect(error.text).toContain('aria-describedby="reason-error"');
     expect(error.text).toContain('<fieldset aria-invalid="true">');
@@ -618,11 +620,12 @@ describe("a decision on the page", () => {
     expect(draft).not.toContain("<b>");
     expect(draft).toContain('<span class="char-mark">[U+202E]</span>02');
     expect(draft).toContain('<span class="char-mark">[U+200B]</span>');
-    expect(draft).toContain("[996 more combining marks]");
+    const cut = /\[996 more combining marks: ([^\]]*)\]/.exec(draft)?.[1] ?? "";
+    expect(cut.split(" ").filter((code) => code === "U+0301").length).toBe(996);
     expect(draft).not.toContain("\u202e");
   });
 
-  it("shows a reply that names an erased customer as one that cannot run, and refuses a forced approval", async () => {
+  it("shows a reply that names an erased customer as one that can no longer run, and refuses a forced approval", async () => {
     const id = await propose("propose_reply", {
       ticket_id: "T-1039",
       body: "Please write to Ivy Qureshi about it.",
@@ -630,7 +633,7 @@ describe("a decision on the page", () => {
     await sandboxOf("sandbox-agent").eraseCustomer("C-0035");
     const cookie = await signIn("supervisor", "supervisor");
     const read = await visit(`/approve/${id}`, { cookie });
-    expect(read.text).toContain("Cannot run as written");
+    expect(read.text).toContain("Can no longer run");
     expect(read.text).toContain("Please write to [erased] about it.");
     expect(read.text).not.toContain('name="verdict" value="approve"');
     const hash = fieldIn(read.text, "reject", "hash") ?? "";
@@ -642,7 +645,7 @@ describe("a decision on the page", () => {
           form: { hash, verdict: "approve", token },
         })
       ).headers.get("location"),
-    ).toBe(`/approve/${id}?notice=hidden#news`);
+    ).toBe(`/approve/${id}?notice=cannot_run#news`);
   });
 
   it("shows a credit's order, delivery, window and the credits on the same order approved and not run", async () => {
@@ -669,7 +672,7 @@ describe("a decision on the page", () => {
     const read = await visit(`/approve/${second}`, { cookie: admin });
     expect(read.text).toContain("<dt>Delivered</dt><dd>2026-11-28</dd>");
     expect(read.text).toContain(
-      "<dt>Window counts from</dt><dd>2026-11-30</dd>",
+      "Delivered 2026-11-28. The customer first wrote after the order in T-1040 on 2026-11-30: day 2 of 30.",
     );
     expect(read.text).toContain(
       `<a href="/approve/${first}">${first}</a>, 14.50 USD`,
@@ -833,5 +836,879 @@ describe("a reset of the sandbox", () => {
     expect(seen.headers.get("location")).toBe(
       `/sign-in?return=%2Fapprove%2F${id}&notice=reset`,
     );
+  });
+});
+
+const sectionOf = (html: string, id: string) => {
+  const from = html.indexOf(`id="${id}"`);
+  return from === -1 ? "" : html.slice(from, html.indexOf("</section>", from));
+};
+
+const mcpStatus = async (token: string) =>
+  (
+    await fetch(new URL("/mcp", main.base), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/list",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/list",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
+    })
+  ).status;
+
+const statusOf = async (id: string) =>
+  (await toolCall("get_proposal", { proposal_id: id }, testTokens.agent.token))
+    .result?.structuredContent?.["status"];
+
+const run = async (id: string, token = testTokens.agent.token) => {
+  const answer = await toolCall("execute_proposal", { proposal_id: id }, token);
+  expect(
+    answer.result?.structuredContent?.["status"],
+    JSON.stringify(answer),
+  ).toBe("executed");
+};
+
+const formFor = async (cookie: string, id: string) => {
+  const read = await visit(`/approve/${id}`, { cookie });
+  return {
+    hash: fieldIn(read.text, "approve", "hash") ?? "",
+    verdict: "approve",
+    token: fieldIn(read.text, "approve", "token") ?? "",
+  };
+};
+
+const oldCookie = (sandbox: string, subject: string) =>
+  `${cookieName}=v1.${Buffer.from(sandbox).toString("base64url")}.${Buffer.from(subject).toString("base64url")}.${Date.now().toString(36)}.${"C".repeat(43)}`;
+
+const madeUpCookie = (sandbox: string, id = "D".repeat(43)) =>
+  `${cookieName}=v1.${Buffer.from(sandbox).toString("base64url")}.${Date.now().toString(36)}.${id}`;
+
+describe("what a person signs (the second reading)", () => {
+  beforeAll(async () => {
+    await sandboxOf("sandbox-agent").reset();
+  });
+
+  it("F1: offers only refusing on a credit whose item another proposal credited, and refuses an approval from a form opened before", async () => {
+    const first = await propose("propose_credit", demoCredit);
+    const supervisor = await signIn("supervisor", "supervisor");
+    await decideOnPage(supervisor, first, "approve");
+    const second = await propose("propose_credit", demoCredit);
+    expect(second).not.toBe(first);
+    const opened = await formFor(supervisor, second);
+    await run(first);
+    const read = await visit(`/approve/${second}`, { cookie: supervisor });
+    expect(read.text).toContain("Can no longer run");
+    expect(read.text).toContain("KC-GR-02: 1 of 1 units were already credited");
+    expect(read.text).not.toContain('name="verdict" value="approve"');
+    expect(read.text).toContain('name="verdict" value="reject"');
+    expect(read.text).not.toContain("Now, and after it runs");
+    expect(read.text).not.toContain("Against the policy");
+    const forced = await visit(`/approve/${second}`, {
+      cookie: supervisor,
+      form: opened,
+    });
+    expect(forced.headers.get("location")).toBe(
+      `/approve/${second}?notice=cannot_run#news`,
+    );
+    expect(await statusOf(second)).toBe("pending");
+    expect(
+      (
+        await visit(`/approve/${second}?notice=cannot_run`, {
+          cookie: supervisor,
+        })
+      ).text,
+    ).toContain(`${second} can no longer run`);
+    expect(
+      (
+        await decideOnPage(supervisor, second, "reject", "not_needed_now")
+      ).headers.get("location"),
+    ).toBe(`/approve/${second}?notice=refused#news`);
+  });
+
+  it("F1: says so of a closed ticket, and of an approved proposal that can no longer run", async () => {
+    const first = await propose("propose_close", { ticket_id: "T-1026" });
+    const supervisor = await signIn("supervisor", "supervisor");
+    const lead = await signIn("lead", "supervisor");
+    await decideOnPage(supervisor, first, "approve");
+    const second = await propose("propose_close", { ticket_id: "T-1026" });
+    await decideOnPage(lead, second, "approve");
+    await run(first);
+    const read = await visit(`/approve/${second}`, { cookie: supervisor });
+    expect(read.text).toContain("Approved, can no longer run");
+    expect(read.text).toContain("T-1026 is already closed");
+    expect(read.text).not.toContain("It has not run yet");
+    expect(read.text).not.toContain("<td>open</td>");
+  });
+
+  it("F1: an erased customer: a second erasure, and the reply that confirms it (KB-09)", async () => {
+    const erase = await propose("propose_erase_customer", {
+      ticket_id: "T-1029",
+      customer_id: "C-0050",
+    });
+    const lead = await signIn("lead", "admin");
+    const supervisor = await signIn("supervisor", "supervisor");
+    await decideOnPage(lead, erase, "approve");
+    const again = await propose("propose_erase_customer", {
+      ticket_id: "T-1029",
+      customer_id: "C-0050",
+    });
+    const reply = await propose("propose_reply", {
+      ticket_id: "T-1029",
+      body: "Your account is erased, as you asked.",
+    });
+    const opened = await formFor(supervisor, reply);
+    await run(erase);
+    for (const id of [again, reply]) {
+      const read = await visit(`/approve/${id}`, { cookie: lead });
+      expect(read.text, id).toContain("Can no longer run");
+      expect(read.text, id).not.toContain('name="verdict" value="approve"');
+      expect(read.text, id).not.toContain("<td>kept</td>");
+    }
+    expect((await visit(`/approve/${reply}`, { cookie: lead })).text).toContain(
+      "Your account is erased, as you asked.",
+    );
+    expect(
+      (
+        await visit(`/approve/${reply}`, { cookie: supervisor, form: opened })
+      ).headers.get("location"),
+    ).toBe(`/approve/${reply}?notice=cannot_run#news`);
+    expect(await statusOf(reply)).toBe("pending");
+  });
+
+  it("K1: a credit that ran says what it changed from the stored credit; a refused proposal says what was asked for", async () => {
+    const supervisor = await signIn("supervisor", "supervisor");
+    const ran = await visit("/approve/P-1", { cookie: supervisor });
+    expect(ran.text).toContain("What it changed");
+    expect(ran.text).toContain(
+      '<td class="mono">0.00 USD</td><td class="mono">18.00 USD</td>',
+    );
+    expect(ran.text).not.toContain("36.00 USD");
+    expect(ran.text).not.toContain("Credited already");
+    expect(ran.text).not.toContain("Now, and after it runs");
+    const refused = await propose("propose_close", { ticket_id: "T-1030" });
+    await decideOnPage(supervisor, refused, "reject", "tone");
+    const read = await visit(`/approve/${refused}`, { cookie: supervisor });
+    expect(read.text).toContain("What was asked for");
+    expect(read.text).not.toContain('<table class="change"');
+    expect(read.text).not.toContain("Against the policy");
+  });
+
+  it("K2: shows who the customer is and their messages on the ticket, and hides an erased customer's name", async () => {
+    const id = await propose("propose_reply", {
+      ticket_id: "T-1007",
+      body: "Your refund is on its way.",
+    });
+    const supervisor = await signIn("supervisor", "supervisor");
+    const read = await visit(`/approve/${id}`, { cookie: supervisor });
+    const customer = sectionOf(read.text, "customer");
+    expect(customer).toContain("Omar Imbert");
+    expect(customer).toContain("C-0061");
+    expect(customer).toContain("2026-11-22 08:14 UTC");
+    expect(customer).toContain("My grinder arrived broken, order KC-10482.");
+    const erased = await visit("/approve/P-7", { cookie: supervisor });
+    expect(erased.text).not.toContain("Julian Wakefield");
+    expect(sectionOf(erased.text, "customer")).toContain("C-0050");
+    expect(sectionOf(erased.text, "customer")).toContain("erased");
+  });
+
+  it("K3 and F8: draws a credit against the 50 USD cap with width attributes, says it in words, and names shipping and the order's total", async () => {
+    const id = await propose("propose_credit", {
+      ticket_id: "T-1001",
+      order_id: "KC-10475",
+      basis: "lost-parcel",
+      amount_cents: 1740,
+    });
+    const supervisor = await signIn("supervisor", "supervisor");
+    const read = await visit(`/approve/${id}`, { cookie: supervisor });
+    expect(read.text).toMatch(/<svg[^>]*role="img"/);
+    expect(read.text).toContain(
+      "17.40 USD against the 50.00 USD a supervisor may approve",
+    );
+    expect(read.text).toMatch(/<rect[^>]*width="[0-9.]+%"/);
+    expect(read.text).not.toMatch(/style=/);
+    expect(read.text).toContain(
+      '<dt>Shipping</dt><dd class="mono">4.90 USD</dd>',
+    );
+    expect(read.text).toContain(
+      '<dt>Order total</dt><dd class="mono">17.40 USD</dd>',
+    );
+    expect(read.text).toMatch(
+      /KC-EG-01<\/span>[^<]*<\/th><td>1<\/td><td class="mono">12.50 USD<\/td><td>1<\/td>/,
+    );
+  });
+
+  it("F3: takes a supervisor's refusal of a proposal above their role", async () => {
+    const id = await propose("propose_credit", {
+      ticket_id: "T-1013",
+      order_id: "KC-10477",
+      basis: "items",
+      items: [{ sku: "KC-MS-01", quantity: 1 }],
+      amount_cents: 5800,
+    });
+    const supervisor = await signIn("supervisor", "supervisor");
+    expect(
+      (await decideOnPage(supervisor, id, "reject", "off_policy")).headers.get(
+        "location",
+      ),
+    ).toBe(`/approve/${id}?notice=refused#news`);
+    expect(await statusOf(id)).toBe("rejected");
+  });
+
+  it("F4: tells a person who clicks twice that it was already decided and that this click signed nothing", async () => {
+    const id = await propose("propose_close", { ticket_id: "T-1040" });
+    const supervisor = await signIn("supervisor", "supervisor");
+    const form = await formFor(supervisor, id);
+    await visit(`/approve/${id}`, { cookie: supervisor, form });
+    const again = await visit(`/approve/${id}`, { cookie: supervisor, form });
+    expect(again.headers.get("location")).toBe(
+      `/approve/${id}?notice=already_decided#news`,
+    );
+    expect(
+      (await visit(`/approve/${id}?notice=approved`, { cookie: supervisor }))
+        .text,
+    ).toContain(
+      '<div id="news" class="news news-done" role="status" tabindex="-1" autofocus>',
+    );
+    const shown = await visit(`/approve/${id}?notice=already_decided`, {
+      cookie: supervisor,
+    });
+    expect(shown.text).toContain(
+      `sha256 ${form.hash.slice(0, 4)}…${form.hash.slice(-4)}`,
+    );
+    expect(shown.text).toContain(
+      `${id} was already decided, so this click signed nothing. The decision below stands.`,
+    );
+    expect(shown.text).not.toContain("Somebody else");
+  });
+
+  it("F5: shows a notice only when the record bears it out", async () => {
+    const waiting = await propose("propose_close", { ticket_id: "T-1045" });
+    const supervisor = await signIn("supervisor", "supervisor");
+    const lead = await signIn("lead", "supervisor");
+    for (const notice of [
+      "approved",
+      "refused",
+      "already_decided",
+      "expired",
+      "role",
+      "self",
+      "cannot_run",
+    ]) {
+      const read = await visit(`/approve/${waiting}?notice=${notice}`, {
+        cookie: supervisor,
+      });
+      expect(read.text, notice).not.toContain('id="news"');
+    }
+    await decideOnPage(lead, waiting, "approve");
+    expect(
+      (
+        await visit(`/approve/${waiting}?notice=approved`, {
+          cookie: supervisor,
+        })
+      ).text,
+    ).not.toContain('id="news"');
+    expect(
+      (await visit(`/approve/${waiting}?notice=approved`, { cookie: lead }))
+        .text,
+    ).toContain('id="news"');
+    expect(
+      (
+        await visit(`/approve/${waiting}?notice=already_decided`, {
+          cookie: supervisor,
+        })
+      ).text,
+    ).toContain('id="news"');
+    expect(
+      (await visit("/sign-in?notice=signed_out", { cookie: supervisor })).text,
+    ).not.toContain('id="news"');
+    expect((await visit("/sign-in?notice=signed_out")).text).toContain(
+      'id="news"',
+    );
+  });
+
+  it("F7: says when the customer first wrote, in which ticket, and the day of 30; before delivery; or that no message follows the order", async () => {
+    const supervisor = await signIn("supervisor", "supervisor");
+    const later = await propose("propose_credit", {
+      ticket_id: "T-1044",
+      order_id: "KC-10515",
+      basis: "items",
+      items: [{ sku: "KC-PU-01", quantity: 1 }],
+      amount_cents: 2100,
+      first_ticket_id: "T-1007",
+    });
+    const noMessage = (await visit(`/approve/${later}`, { cookie: supervisor }))
+      .text;
+    expect(noMessage).toContain(
+      "No customer message in T-1007 follows the order, so the window counts to the records' last day, 2026-12-18: day 17 of 30.",
+    );
+    expect(noMessage).not.toContain("the first message of the earlier ticket");
+    expect(sectionOf(noMessage, "customer")).toContain(
+      "What they wrote on T-1007, the earlier ticket the window counts from",
+    );
+    expect(sectionOf(noMessage, "customer")).toContain(
+      "My grinder arrived broken, order KC-10482.",
+    );
+    const counted = await propose("propose_credit", {
+      ticket_id: "T-1074",
+      order_id: "KC-10454",
+      basis: "items",
+      items: [{ sku: "KC-GW-01", quantity: 1 }],
+      amount_cents: 2200,
+      first_ticket_id: "T-1014",
+    });
+    expect(
+      (await visit(`/approve/${counted}`, { cookie: supervisor })).text,
+    ).toContain(
+      "Delivered 2026-11-05. The customer first wrote after the order in T-1014 on 2026-11-23: day 18 of 30.",
+    );
+    const early = await propose("propose_credit", {
+      ticket_id: "T-1012",
+      order_id: "KC-10505",
+      basis: "items",
+      items: [{ sku: "KC-MT-01", quantity: 1 }],
+      amount_cents: 2400,
+    });
+    const before = (await visit(`/approve/${early}`, { cookie: supervisor }))
+      .text;
+    expect(before).toContain(
+      "The customer first wrote after the order in T-1012 on 2026-11-23, before it was delivered on 2026-11-26.",
+    );
+    expect(before).not.toMatch(/-\d+ days/);
+    const lost = await propose("propose_credit", {
+      ticket_id: "T-1013",
+      order_id: "KC-10520",
+      basis: "lost-parcel",
+      amount_cents: 1740,
+    });
+    const undelivered = (
+      await visit(`/approve/${lost}`, { cookie: supervisor })
+    ).text;
+    expect(undelivered).not.toContain("Window counts from");
+    expect(undelivered).not.toContain("First message after the order");
+    expect(undelivered).not.toMatch(/shipped none|<dd>none<\/dd><dt>Window/);
+    expect(undelivered).toContain("Not delivered");
+  });
+
+  it("F11: lists first what ends first, with its time", async () => {
+    const supervisor = await signIn("supervisor", "supervisor");
+    const list = await visit("/approve", { cookie: supervisor });
+    const ids = [
+      ...sectionOf(list.text, "group-waiting").matchAll(
+        /<span class="mono">P-(\d+)<\/span>/g,
+      ),
+    ].map((found) => Number(found[1]));
+    expect(ids.length).toBeGreaterThan(1);
+    expect(ids).toEqual([...ids].sort((a, b) => a - b));
+    expect(sectionOf(list.text, "group-waiting")).toContain(", until ");
+  });
+
+  it("F12 and Note 2: lets the reason's error take the focus after a refusal without a reason", async () => {
+    const id = await propose("propose_close", { ticket_id: "T-1047" });
+    const supervisor = await signIn("supervisor", "supervisor");
+    const form = {
+      hash:
+        fieldIn(
+          (await visit(`/approve/${id}`, { cookie: supervisor })).text,
+          "reject",
+          "hash",
+        ) ?? "",
+      verdict: "reject",
+      token:
+        fieldIn(
+          (await visit(`/approve/${id}`, { cookie: supervisor })).text,
+          "reject",
+          "token",
+        ) ?? "",
+    };
+    expect(
+      (await visit(`/approve/${id}`, { cookie: supervisor, form })).headers.get(
+        "location",
+      ),
+    ).toBe(`/approve/${id}?notice=reason#reason-error`);
+    const read = await visit(`/approve/${id}?notice=reason`, {
+      cookie: supervisor,
+    });
+    expect(read.text).toContain(
+      '<p id="reason-error" class="field-error" tabindex="-1">Choose a reason before you refuse.</p>',
+    );
+    expect(
+      (await visit(`/approve/${id}`, { cookie: supervisor })).text,
+    ).not.toContain('id="reason-error"');
+  });
+
+  it("F13: shows names of people through the same marks as the draft", async () => {
+    const id = await propose("propose_close", { ticket_id: "T-1052" });
+    await (
+      await main.worker.getDurableObjectStorage("SANDBOX", {
+        name: "sandbox-agent",
+      })
+    ).exec(
+      "UPDATE proposals SET proposer = ? WHERE id = ?",
+      "test\u202eagent\u200b",
+      Number(id.slice(2)),
+    );
+    const supervisor = await signIn("supervisor", "supervisor");
+    for (const path of ["/approve", `/approve/${id}`]) {
+      const { text } = await visit(path, { cookie: supervisor });
+      expect(text, path).toContain(
+        'test<span class="char-mark">[U+202E]</span>agent',
+      );
+      expect(text, path).not.toContain("\u202e");
+    }
+    expect(
+      signedInBlock(
+        {
+          subject: "a\u202eb",
+          role: "supervisor",
+          beganAt: "2026-12-27T10:00:00.000Z",
+          endsAt: "2026-12-27T10:30:00.000Z",
+        },
+        "x",
+      ),
+    ).toContain("[U+202E]");
+    const close = (await visit(`/approve/${id}`, { cookie: supervisor })).text;
+    expect(close).not.toMatch(
+      /cannot be undone on this page\.? <span class="article">KB-10/,
+    );
+  });
+
+  it("F9 and F10: marks variation selectors, the other format characters and the line separators; the closed sign-in names no plan entry", () => {
+    for (const hidden of [
+      "\u034f",
+      "\ufe0f",
+      "\u{e0100}",
+      "\ufff9",
+      "\u2028",
+      "\u2029",
+      "\u00ad",
+    ]) {
+      expect(markedDraft(`a${hidden}b`), hidden).toContain(
+        `[U+${(hidden.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`,
+      );
+    }
+    expect(markedDraft(`e${"\u0301".repeat(6)}`)).toContain(
+      "[2 more combining marks: U+0301 U+0301]",
+    );
+    const closed = signInPage(null, "/approve", null, null);
+    expect(closed).toContain("Signing in is not available on this site yet");
+    expect(closed).not.toMatch(/plan entry|test people/);
+  });
+
+  it("F2: shows the whole reply: the draft box has no height of its own and hides nothing", () => {
+    const css = readFileSync("web/src/styles/approval.css", "utf8");
+    const rules = [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter((found) =>
+      /\.draft-text\b/.test(found[1] ?? ""),
+    );
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, , body = ""] of rules) {
+      expect(body).not.toMatch(/(?:^|[;\s])(?:max-)?height\s*:/);
+      expect(body).not.toMatch(
+        /overflow(?:-[xy])?\s*:\s*(?:auto|hidden|scroll|clip)/,
+      );
+    }
+  });
+});
+
+describe("the request (the second reading)", () => {
+  it("R1 and R2: counts the page and the sign-ins under the address, whatever the cookie says, so a cookie naming the agent never counts against the agent's /mcp", async () => {
+    const tickets: Ticket[] = [];
+    const counting = handlerFor({
+      signIn: testSignIn,
+      quota: recordingQuota(tickets),
+      sandboxes: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          closeSession: async () => undefined,
+          openSession: async () => ({
+            subject: "test-person-supervisor",
+            role: "supervisor",
+            beganAt: new Date().toISOString(),
+            endsAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+          }),
+        }),
+      } as unknown as DurableObjectNamespace<never>,
+    });
+    for (const cookie of [
+      oldCookie("sandbox-agent", "test-agent"),
+      madeUpCookie("sandbox-agent"),
+    ]) {
+      for (const [method, path] of [
+        ["GET", "/approve/assets/tokens.css"],
+        ["POST", "/sign-in"],
+      ] as const) {
+        await counting(
+          new Request(`http://localhost${path}`, {
+            method,
+            headers: {
+              host: "localhost",
+              origin: "http://localhost",
+              cookie,
+              "cf-connecting-ip": "203.0.113.91",
+              "content-type": "application/x-www-form-urlencoded",
+            },
+            ...(method === "POST"
+              ? {
+                  body: "person=supervisor&role=supervisor&return=%2Fapprove",
+                }
+              : {}),
+          }),
+        );
+      }
+    }
+    expect(
+      tickets.map((ticket) => [ticket.outcome, ticket.sandboxRows]),
+    ).toEqual([
+      ["page", 0],
+      ["sign_in", estimatedRows.session],
+      ["page", 0],
+      ["sign_in", estimatedRows.session],
+    ]);
+    expect(tickets.map((ticket) => ticket.who)).toEqual(
+      Array.from({ length: 4 }, () => ({
+        kind: "address",
+        address: "203.0.113.91",
+      })),
+    );
+    const signIns: number[] = [];
+    for (let index = 0; index < 21; index += 1) {
+      signIns.push(
+        (
+          await visit("/sign-in", {
+            cookie:
+              index % 2 === 0
+                ? oldCookie("sandbox-agent", `nobody-${String(index)}`)
+                : madeUpCookie(`sandbox-made-up-${String(index)}`),
+            form: {
+              person: "supervisor",
+              role: "supervisor",
+              return: "/approve",
+            },
+            headers: { "cf-connecting-ip": "203.0.113.92" },
+          })
+        ).status,
+      );
+    }
+    expect(signIns.slice(0, 20).every((status) => status === 303)).toBe(true);
+    expect(signIns[20]).toBe(429);
+    expect(await mcpStatus(testTokens.agent.token)).toBe(200);
+  });
+
+  it("R3: refuses a form from another site before the quota is asked, so it spends none of the person's sign-ins", async () => {
+    const address = "203.0.113.93";
+    for (let index = 0; index < 20; index += 1) {
+      const seen = await visit("/sign-in", {
+        form: { person: "supervisor", role: "supervisor", return: "/approve" },
+        origin: "https://evil.example",
+        headers: {
+          "cf-connecting-ip": address,
+          "sec-fetch-site": "cross-site",
+        },
+      });
+      expect(seen.status).toBe(403);
+    }
+    expect(
+      (
+        await visit("/sign-in", {
+          form: {
+            person: "supervisor",
+            role: "supervisor",
+            return: "/approve",
+          },
+          headers: { "cf-connecting-ip": address },
+        })
+      ).status,
+    ).toBe(303);
+  });
+
+  it("R6: refuses a token with a letter outside ASCII with 403, and answers a throw with a page and its headers", async () => {
+    const cookie = await signIn("supervisor", "supervisor");
+    const seen = await visit("/sign-out", {
+      cookie,
+      form: { token: `\u00e9${"a".repeat(42)}` },
+    });
+    expect(seen.status).toBe(403);
+    expect(securityOf(seen)).toEqual(expectedSecurity);
+    const throwing = handlerFor({
+      assets: {
+        fetch: async () => {
+          throw new Error("assets down");
+        },
+      } as unknown as Fetcher,
+    });
+    const answer = await throwing(
+      new Request("http://localhost/approve/assets/tokens.css", {
+        headers: { host: "localhost" },
+      }),
+    );
+    expect(answer.status).toBe(500);
+    expect(answer.headers.get("content-security-policy")).toBe(
+      expectedSecurity.csp,
+    );
+  });
+
+  it("R4: after an error whose outcome is unknown, says to open the proposal again instead of saying nothing was signed", async () => {
+    const id = "C".repeat(43);
+    const hash = "a".repeat(64);
+    const failing = handlerFor({
+      signIn: testSignIn,
+      sandboxes: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          recordDecision: async () => {
+            throw new Error("lost on the way back");
+          },
+        }),
+      } as unknown as DurableObjectNamespace<never>,
+    });
+    const answer = await failing(
+      new Request("http://localhost/approve/P-1", {
+        method: "POST",
+        headers: {
+          host: "localhost",
+          origin: "http://localhost",
+          cookie: `${cookieName}=v1.${Buffer.from("sandbox-agent").toString("base64url")}.${Date.now().toString(36)}.${id}`,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          hash,
+          verdict: "approve",
+          token: formToken(id, decisionPurpose("P-1", hash)),
+        }).toString(),
+      }),
+    );
+    const text = await answer.text();
+    expect(answer.status).toBe(500);
+    expect(text).not.toContain("Nothing was signed");
+    expect(text).toContain('href="/approve/P-1"');
+    expect(text).toContain("whether your decision was recorded");
+  });
+
+  it("R8: keeps no subject in the cookie, and a cookie in the old shape is no session", async () => {
+    const cookie = await signIn("lead", "admin");
+    const parts = (cookie.split("=")[1] ?? "").split(".");
+    expect(parts.length).toBe(4);
+    expect(cookie).not.toContain(
+      Buffer.from("test-person-lead").toString("base64url"),
+    );
+    const old = `${cookieName}=${[parts[0], parts[1], Buffer.from("test-person-lead").toString("base64url"), parts[2], parts[3]].join(".")}`;
+    expect((await visit("/approve", { cookie: old })).status).toBe(303);
+    expect((await visit("/approve", { cookie })).status).toBe(200);
+  });
+
+  it("R9: answers a form of an earlier sign-in with a page that says nothing was signed, and the way back", async () => {
+    const id = await propose("propose_close", { ticket_id: "T-1055" });
+    const first = await signIn("supervisor", "supervisor");
+    const form = await formFor(first, id);
+    const second = await signIn("supervisor", "supervisor");
+    const seen = await visit(`/approve/${id}`, { cookie: second, form });
+    expect(seen.status).toBe(403);
+    expect(seen.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(seen.text).toContain("Nothing was signed");
+    expect(seen.text).toContain("earlier sign-in");
+    expect(seen.text).toContain('href="/approve');
+    expect(await statusOf(id)).toBe("pending");
+  });
+
+  it("R10: gives the cookie the sandbox's own moment, so a session that ended is not called a reset", async () => {
+    const other = sandboxOf("sandbox-other-agent");
+    await other.reset();
+    await other.travel(2000);
+    const cookie = await signIn("other-sandbox", "supervisor");
+    await other.travel(30 * 60 * 1000);
+    const seen = await visit("/approve", { cookie });
+    expect(seen.headers.get("location")).toBe(
+      "/sign-in?return=%2Fapprove&notice=ended",
+    );
+    await other.travel(-(30 * 60 * 1000 + 2000));
+    await other.reset();
+  });
+
+  it("R7: refuses a sign-in or sign-out whose origin is null, of another scheme or port, or same-site, and a sign-out without its token", async () => {
+    const plainPages = handlerFor({
+      signIn: testSignIn,
+      quota: recordingQuota(),
+    });
+    for (const [label, origin, site] of [
+      ["null", "null", null],
+      ["another scheme", "https://localhost", null],
+      ["another port", "http://localhost:8788", null],
+      ["same-site", "http://localhost", "same-site"],
+    ] as const) {
+      for (const [path, body] of [
+        ["/sign-in", "person=supervisor&role=supervisor&return=%2Fapprove"],
+        ["/sign-out", "token=x"],
+      ] as const) {
+        const answer = await plainPages(
+          new Request(`http://localhost${path}`, {
+            method: "POST",
+            headers: {
+              host: "localhost",
+              origin,
+              cookie: madeUpCookie("sandbox-agent"),
+              "content-type": "application/x-www-form-urlencoded",
+              ...(site === null ? {} : { "sec-fetch-site": site }),
+            },
+            body,
+          }),
+        );
+        expect(answer.status, `${path} ${label}`).toBe(403);
+      }
+    }
+    const cookie = await signIn("supervisor", "supervisor");
+    const token =
+      /action="\/sign-out"><input type="hidden" name="token" value="([^"]+)"/.exec(
+        (await visit("/approve", { cookie })).text,
+      )?.[1] ?? "";
+    expect(
+      (
+        await visit("/sign-out", {
+          cookie,
+          form: { token: `${token.slice(1)}A` },
+        })
+      ).status,
+    ).toBe(403);
+    expect((await visit("/approve", { cookie })).status).toBe(200);
+  });
+
+  it("R7: ends the session the browser had when the person signs in again", async () => {
+    const first = await signIn("supervisor", "supervisor");
+    const again = await visit("/sign-in", {
+      cookie: first,
+      form: { person: "lead", role: "supervisor", return: "/approve" },
+      headers: { "cf-connecting-ip": nextAddress() },
+    });
+    expect(again.status).toBe(303);
+    expect((await visit("/approve", { cookie: first })).status).toBe(303);
+    expect((await visit("/approve", { cookie: cookieOf(again) })).status).toBe(
+      200,
+    );
+  });
+
+  it("R7: ends a session with its sandbox when the sandbox ends first", async () => {
+    const other = sandboxOf("sandbox-other-agent");
+    await other.reset();
+    const first = await signIn("other-sandbox", "supervisor");
+    const began = parseInt((first.split("=")[1] ?? "").split(".")[2] ?? "", 36);
+    await other.travel(24 * hour - 10 * 60 * 1000);
+    const late = await signIn("other-sandbox", "supervisor");
+    const list = await visit("/approve", { cookie: late });
+    const end = new Date(began + 24 * hour).toISOString();
+    expect(list.text).toContain(
+      `until ${end.slice(0, 10)} ${end.slice(11, 16)} UTC`,
+    );
+    await other.travel(-(24 * hour - 10 * 60 * 1000));
+    await other.reset();
+  });
+
+  it("R7: answers only on its own host names, serves only the listed assets, and takes only one form field of each name in a form post", async () => {
+    const foreign = await handlerFor()(
+      new Request("http://localhost/approve", {
+        headers: { host: "evil.example" },
+      }),
+    );
+    expect(foreign.status).toBe(403);
+    expect(foreign.headers.get("content-security-policy")).toBe(
+      expectedSecurity.csp,
+    );
+    expect(foreign.headers.get("x-frame-options")).toBe("DENY");
+    for (const path of [
+      "/approve/assets/fonts/OFL-AtkinsonHyperlegibleMono.txt",
+      "/approve/assets/../tokens.css",
+      "/approve/assets/approval.css.map",
+    ]) {
+      expect((await visit(path)).status, path).toBe(404);
+    }
+    expect(
+      (
+        await visit("/sign-in", {
+          form: "person=supervisor&role=supervisor",
+          headers: {
+            "content-type": "text/plain",
+            "cf-connecting-ip": nextAddress(),
+          },
+        })
+      ).status,
+    ).toBe(415);
+    expect(
+      (
+        await visit("/sign-in", {
+          form: "person=supervisor&person=lead&role=supervisor",
+          headers: { "cf-connecting-ip": nextAddress() },
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it("R7: sends no-store on every page and both cross-origin headers on every answer", async () => {
+    const cookie = await signIn("supervisor", "supervisor");
+    for (const [path, options, stored] of [
+      ["/approve", { cookie }, false],
+      ["/sign-in", {}, false],
+      ["/approve/nothing", {}, false],
+      ["/approve", { method: "DELETE" }, false],
+      ["/approve/assets/tokens.css", {}, true],
+    ] as const) {
+      const seen = await visit(path, options);
+      expect(seen.headers.get("cross-origin-opener-policy"), path).toBe(
+        "same-origin",
+      );
+      expect(seen.headers.get("cross-origin-resource-policy"), path).toBe(
+        "same-origin",
+      );
+      if (!stored) {
+        expect(seen.headers.get("cache-control"), path).toBe("no-store");
+      }
+    }
+  });
+
+  it("V5: reserves the rows of a decision post before the sandbox is asked, so the ledger moves at least as far as the rows written", async () => {
+    const id = await propose("propose_close", { ticket_id: "T-1062" });
+    const supervisor = await signIn("supervisor", "supervisor");
+    const form = await formFor(supervisor, id);
+    await visit(`/approve/${id}`, { cookie: supervisor, form });
+    const quotas = main.env.QUOTA as unknown as DurableObjectNamespace<Quota>;
+    const quota = quotas.get(quotas.idFromName("site"));
+    const ledger = async () => (await quota.report(Date.now())).used.rows;
+    const written = async () =>
+      (await sandboxOf("sandbox-agent").usage()).rowsWritten;
+    const [ledgerBefore, writtenBefore] = [await ledger(), await written()];
+    for (let index = 0; index < 20; index += 1) {
+      await visit(`/approve/${id}`, { cookie: supervisor, form });
+    }
+    const moved = (await ledger()) - ledgerBefore;
+    const wrote = (await written()) - writtenBefore;
+    expect(wrote).toBe(20);
+    expect(moved).toBeGreaterThanOrEqual(wrote);
+  });
+
+  it("Note 1: sends a person whose session ended between reading and deciding to sign in again, back to the same proposal", async () => {
+    const other = sandboxOf("sandbox-other-agent");
+    await other.reset();
+    const id = await propose(
+      "propose_close",
+      { ticket_id: "T-1064" },
+      testTokens.otherAgent.token,
+    );
+    const cookie = await signIn("other-sandbox", "supervisor");
+    const form = await formFor(cookie, id);
+    await other.travel(30 * 60 * 1000);
+    expect(
+      (await visit(`/approve/${id}`, { cookie, form })).headers.get("location"),
+    ).toBe(`/sign-in?return=%2Fapprove%2F${id}&notice=ended`);
+    await other.travel(-(30 * 60 * 1000));
+    await other.reset();
   });
 });

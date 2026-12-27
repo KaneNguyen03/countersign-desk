@@ -31,6 +31,7 @@ import {
   type ProposalView,
   type Proposed,
   type CustomerOrders,
+  type CustomerShown,
   type CustomerView,
   type Done,
   type Fields,
@@ -152,6 +153,55 @@ const replyProblemOf = (
     : redactorFor(overlay)(body) !== body
       ? { reason: "invalid_arguments", why: hiddenByErasure }
       : null;
+
+const creditedBy = (proposal: ProposalView, overlay: Overlay) => {
+  const order =
+    proposal.credit === null ? undefined : seedOrder(proposal.credit.orderId);
+  const credits =
+    order === undefined
+      ? []
+      : overlay.credits.filter((credit) => credit.order_id === order.id);
+  const own = credits.find(
+    (credit) =>
+      proposal.status === "executed" &&
+      credit.credited_at === proposal.executedAt,
+  );
+  if (order === undefined || own === undefined) {
+    return null;
+  }
+  const beforeCents = credits
+    .filter((credit) => credit.id < own.id)
+    .reduce((sum, credit) => sum + credit.cents, order.refundedCents);
+  return { beforeCents, afterCents: beforeCents + own.cents };
+};
+
+const customerShown = (
+  row: ProposalRow,
+  overlay: Overlay,
+  redact: ReturnType<typeof redactorFor>,
+): CustomerShown => {
+  const earlier = creditArgumentsOf(row)?.first_ticket_id ?? null;
+  const tickets = [row.ticket_id, ...(earlier === null ? [] : [earlier])]
+    .map((id) => seedTicket(id))
+    .flatMap((ticket) => (ticket === undefined ? [] : [ticket]));
+  const record =
+    tickets[0] === undefined ? undefined : seedCustomer(tickets[0].customer);
+  const view =
+    record === undefined ? null : mergeCustomer(record, overlay, redact);
+  return {
+    id: tickets[0]?.customer ?? "",
+    name: view?.name ?? null,
+    tickets: tickets.map((ticket) => ({
+      id: ticket.id,
+      messages: mergeTicket(ticket, overlay, redact).messages.flatMap(
+        (message) =>
+          message.from === "customer"
+            ? [{ at: message.at, body: message.body }]
+            : [],
+      ),
+    })),
+  };
+};
 
 const refuse = (reason: string): never => {
   throw new Refusal(reason);
@@ -1235,18 +1285,17 @@ export class Sandbox extends DurableObject<Env> {
       if (person.subject === row.proposer) {
         return { reason: "self_approval" };
       }
-      if (!mayApprove(person.role, policyProposalOf(row))) {
+      if (
+        given.verdict !== "reject" &&
+        !mayApprove(person.role, policyProposalOf(row))
+      ) {
         return { reason: "approval_role_refused" };
       }
       const approved = given.verdict === "approve";
-      if (approved && row.kind === "reply") {
-        const hidden = replyProblemOf(
-          "",
-          String((JSON.parse(row.arguments) as { body?: unknown }).body),
-          inside.overlay,
-        );
-        if (hidden !== null) {
-          return hidden;
+      if (approved) {
+        const problem = this.effectProblem(row, inside.overlay);
+        if (problem !== null) {
+          return problem;
         }
       }
       const reason = given.reason ?? null;
@@ -1343,24 +1392,36 @@ export class Sandbox extends DurableObject<Env> {
       const rows = this.exec<ProposalRow>(
         "SELECT id, kind, ticket_id, arguments, proposer, proposer_role, proposed_at, expires_at FROM proposals ORDER BY id DESC",
       );
+      const approvals = new Map(
+        this.exec<ApprovalRow>(
+          "SELECT proposal_id, decision, hash, first_change_at, approver, approver_role, decided_at, executed_at, executed_by, reason FROM approvals",
+        ).map((approval) => [approval.proposal_id, approval]),
+      );
       const overlay = this.readOverlay();
       const redact = redactorFor(overlay);
       return {
         session,
         firstChangeAt: firstChange,
         items: rows.map((row) => {
-          const approval = this.approvalRow(row.id);
-          const given = JSON.parse(row.arguments) as Record<string, unknown>;
+          const approval = approvals.get(row.id);
+          const proposal = proposalView(row, approval, overlay, nowMs);
+          const problem =
+            proposal.status === "pending" || proposal.status === "approved"
+              ? this.effectProblem(row, overlay)
+              : null;
           return {
-            proposal: proposalView(row, approval, overlay, nowMs),
+            proposal,
             proposer: row.proposer,
             proposerRole: row.proposer_role,
             hash: proposalHash(firstChange, row),
-            hidesErasedText:
-              typeof given["body"] === "string" &&
-              redact(given["body"]) !== given["body"],
             approver: approval?.approver ?? null,
             approverRole: approval?.approver_role ?? null,
+            cannotRun:
+              problem === null
+                ? null
+                : { reason: problem.reason, why: problem.why ?? null },
+            credited: creditedBy(proposal, overlay),
+            customer: customerShown(row, overlay, redact),
           };
         }),
       };

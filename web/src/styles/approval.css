@@ -271,16 +271,70 @@ tbody th {
   margin: var(--space-3) 0;
 }
 
+.messages {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message-time,
+.note {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.cap {
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.cap-bar {
+  display: block;
+  overflow: visible;
+}
+
+.cap-label,
+.cap-tick {
+  fill: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.cap-tick {
+  font-family: var(--font-mono);
+}
+
+.cap-yours {
+  fill: var(--color-sunken);
+  stroke: var(--color-line);
+}
+
+.cap-admin {
+  fill: var(--color-line);
+}
+
+.cap-fill {
+  fill: var(--color-accent);
+}
+
+.cap-limit {
+  fill: var(--color-text);
+}
+
+.cap figcaption {
+  font-size: var(--text-sm);
+}
+
 .draft figcaption {
   margin-bottom: var(--space-2);
   font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
 
-.draft-text {
+.draft-text,
+.message-text {
   padding: var(--space-3) var(--space-4);
-  max-height: 32rem;
-  overflow: auto;
   background: var(--color-sunken);
   border: var(--border-hair) solid var(--color-line);
   border-radius: var(--radius-sm);
@@ -509,4 +563,10 @@ button {
     transition: none;
     animation: none;
   }
+}
+
+.fingerprint {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }

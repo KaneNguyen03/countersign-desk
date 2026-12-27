@@ -119,7 +119,6 @@ const redirect = (location: string, headers = {}): Answer => ({
 
 interface Claim {
   readonly sandbox: string;
-  readonly subject: string;
   readonly began: number;
   readonly id: string;
   readonly hash: string;
@@ -159,15 +158,13 @@ const claimOf = (request: Request): Claim | null => {
   if (value.length > cookieMostBytes) {
     return null;
   }
-  const [version, sandbox, subject, began, id, extra] = value.split(".");
+  const [version, sandbox, began, id, extra] = value.split(".");
   const sandboxName = sandbox === undefined ? null : fromBase64(sandbox);
-  const subjectName = subject === undefined ? null : fromBase64(subject);
   const beganMs = began === undefined ? NaN : parseInt(began, 36);
   if (
     version !== "v1" ||
     extra !== undefined ||
     sandboxName === null ||
-    subjectName === null ||
     !Number.isSafeInteger(beganMs) ||
     id === undefined ||
     !/^[A-Za-z0-9_-]{43}$/.test(id)
@@ -176,7 +173,6 @@ const claimOf = (request: Request): Claim | null => {
   }
   return {
     sandbox: sandboxName,
-    subject: subjectName,
     began: beganMs,
     id,
     hash: hashOf(id),
@@ -184,7 +180,7 @@ const claimOf = (request: Request): Claim | null => {
 };
 
 const cookieFor = (claim: Claim) =>
-  `${cookieName}=v1.${Buffer.from(claim.sandbox).toString("base64url")}.${Buffer.from(claim.subject).toString("base64url")}.${claim.began.toString(36)}.${claim.id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${String(sessionSeconds)}`;
+  `${cookieName}=v1.${Buffer.from(claim.sandbox).toString("base64url")}.${claim.began.toString(36)}.${claim.id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${String(sessionSeconds)}`;
 
 const clearedCookie = `${cookieName}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
 
@@ -196,7 +192,7 @@ export const decisionPurpose = (proposalId: string, hash: string) =>
 
 const sameToken = (given: string | null, expected: string) =>
   given !== null &&
-  given.length === expected.length &&
+  Buffer.byteLength(given) === Buffer.byteLength(expected) &&
   timingSafeEqual(Buffer.from(given), Buffer.from(expected));
 
 const fromThisPage = (request: Request) => {
@@ -233,6 +229,8 @@ const fieldsOf = async (
   return fields;
 };
 
+const unmapped: readonly string[] = ["not_found", "sandbox_expired", "failed"];
+
 const refusalNotice: Readonly<Record<string, Notice>> = {
   already_decided: "already_decided",
   approval_mismatch: "mismatch",
@@ -263,14 +261,24 @@ export const approvalPages = (config: PageConfig) => {
         )
       : null;
 
-  const failed = page(
-    500,
-    "Something failed",
-    messagePage(
-      "This could not be completed",
-      "The server could not read or record this just now. Nothing was signed. Try once more; if it fails again, tell a person.",
-    ),
-  );
+  const failedAt = (back?: readonly [string, string]) =>
+    page(
+      500,
+      "Something failed",
+      messagePage(
+        "This could not be completed",
+        "The server could not read or record this just now. If you were deciding a proposal, open it again before you try once more: it shows whether your decision was recorded. If it fails again, tell a person.",
+        back,
+      ),
+    );
+
+  const failed = failedAt();
+
+  const notFromHere = (
+    heading: string,
+    text: string,
+    back?: readonly [string, string],
+  ) => page(403, heading, messagePage(heading, text, back));
 
   const signInNotices: Readonly<Record<string, string>> = {
     ended: "Your session ended. Sign in again to come back to the same place.",
@@ -292,7 +300,9 @@ export const approvalPages = (config: PageConfig) => {
         signInPage(
           config.signIn?.choices ?? null,
           returnPath(url.searchParams.get("return")),
-          notice !== null && Object.hasOwn(signInNotices, notice)
+          claim === null &&
+            notice !== null &&
+            Object.hasOwn(signInNotices, notice)
             ? (signInNotices[notice] ?? null)
             : null,
           null,
@@ -337,12 +347,14 @@ export const approvalPages = (config: PageConfig) => {
     const id = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
       "base64url",
     );
+    let began: number;
     try {
-      await sandboxOf(person.sandbox).openSession({
+      const session = await sandboxOf(person.sandbox).openSession({
         hash: hashOf(id),
         subject: person.subject,
         role: person.role,
       });
+      began = Date.parse(session.beganAt);
     } catch (error) {
       console.error(error);
       return unusable(error) ?? failed;
@@ -350,8 +362,7 @@ export const approvalPages = (config: PageConfig) => {
     return redirect(back, {
       "set-cookie": cookieFor({
         sandbox: person.sandbox,
-        subject: person.subject,
-        began: config.now(),
+        began,
         id,
         hash: hashOf(id),
       }),
@@ -370,7 +381,10 @@ export const approvalPages = (config: PageConfig) => {
       claim === null ||
       !sameToken(fields.get("token"), formToken(claim.id, "sign-out"))
     ) {
-      return plain(403, "This sign-out did not come from your page.");
+      return notFromHere(
+        "Nothing was changed",
+        "This sign-out form belongs to an earlier sign-in, or it did not come from your page. Sign out from the page you have open now.",
+      );
     }
     try {
       await sandboxOf(claim.sandbox).closeSession(claim.hash);
@@ -407,14 +421,18 @@ export const approvalPages = (config: PageConfig) => {
         formToken(claim.id, decisionPurpose(id, hash)),
       )
     ) {
-      return plain(403, "This decision did not come from your page.");
+      return notFromHere(
+        "Nothing was signed",
+        "This form belongs to an earlier sign-in, or it did not come from your page. Open the proposal again and decide there.",
+        [`/approve/${id}`, `Open ${id} again`],
+      );
     }
     const reason = fields.get("reason");
     if (
       verdict === "reject" &&
       !(refusalReasons as readonly (string | null)[]).includes(reason)
     ) {
-      return redirect(`/approve/${id}?notice=reason#refuse`);
+      return redirect(`/approve/${id}?notice=reason#reason-error`);
     }
     if (verdict === "approve" && reason !== null) {
       return plain(400, "An approval takes no reason.");
@@ -433,16 +451,17 @@ export const approvalPages = (config: PageConfig) => {
         return toSignIn(`/approve/${id}`, "ended");
       }
       console.error(error);
-      return unusable(error) ?? failed;
+      return (
+        unusable(error) ?? failedAt([`/approve/${id}`, `Open ${id} again`])
+      );
     }
     const notice: Notice | null =
       decided.done !== undefined
         ? verdict === "approve"
           ? "approved"
           : "refused"
-        : decided.refused === "invalid_arguments" && decided.why !== undefined
-          ? "hidden"
-          : (refusalNotice[decided.refused] ?? null);
+        : (refusalNotice[decided.refused] ??
+          (unmapped.includes(decided.refused) ? null : "cannot_run"));
     if (notice === null) {
       return decided.refused === "not_found"
         ? page(
@@ -466,7 +485,7 @@ export const approvalPages = (config: PageConfig) => {
     claim: Claim,
   ): Promise<Answer> => {
     const data = await sandboxOf(claim.sandbox).approvalPage(claim.hash);
-    if (data.session === null || data.session.subject !== claim.subject) {
+    if (data.session === null) {
       return toSignIn(
         url.pathname,
         data.firstChangeAt === null ||
@@ -569,19 +588,23 @@ export const approvalPages = (config: PageConfig) => {
         allow: methods.join(", "),
       });
     }
+    if (request.method === "POST" && !fromThisPage(request)) {
+      return plain(403, "This form must be sent from this page on this site.");
+    }
     const claim = claimOf(request);
     const signingIn = pathname === "/sign-in" && request.method === "POST";
     const admission = await config.admitted({
       at: config.now(),
-      who:
-        claim === null
-          ? {
-              kind: "address",
-              address: request.headers.get("cf-connecting-ip"),
-            }
-          : { kind: "subject", subject: claim.subject, sandbox: claim.sandbox },
+      who: {
+        kind: "address",
+        address: request.headers.get("cf-connecting-ip"),
+      },
       toolCall: false,
-      sandboxRows: signingIn ? estimatedRows.session : 0,
+      sandboxRows: signingIn
+        ? estimatedRows.session
+        : request.method === "POST" && proposal !== null
+          ? estimatedRows.auditedCall
+          : 0,
       outcome: signingIn ? "sign_in" : "page",
     });
     if (admission === null) {
@@ -606,9 +629,6 @@ export const approvalPages = (config: PageConfig) => {
     if (asset !== null) {
       return assetRoute(url, asset);
     }
-    if (request.method === "POST" && !fromThisPage(request)) {
-      return plain(403, "This form must be sent from this page on this site.");
-    }
     if (pathname === "/sign-in") {
       return signInRoute(request, url, claim);
     }
@@ -631,5 +651,12 @@ export const approvalPages = (config: PageConfig) => {
     }
   };
 
-  return async (request: Request) => respond(request, await answer(request));
+  return async (request: Request) =>
+    respond(
+      request,
+      await answer(request).catch((error: unknown) => {
+        console.error(error);
+        return unusable(error) ?? failed;
+      }),
+    );
 };

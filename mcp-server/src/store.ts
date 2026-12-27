@@ -883,14 +883,36 @@ export interface Session {
 export const sessionEnded =
   "the session that made this decision has ended; sign in again";
 
+export interface CannotRun {
+  readonly reason: string;
+  readonly why: string | null;
+}
+
+export interface CustomerShown {
+  readonly id: string;
+  readonly name: string | null;
+  readonly tickets: readonly {
+    readonly id: string;
+    readonly messages: readonly {
+      readonly at: IsoDateTime;
+      readonly body: Untrusted;
+    }[];
+  }[];
+}
+
 export interface PageItem {
   readonly proposal: ProposalView;
   readonly proposer: string;
   readonly proposerRole: AuditedRole;
   readonly hash: string;
-  readonly hidesErasedText: boolean;
   readonly approver: string | null;
   readonly approverRole: SigningRole | null;
+  readonly cannotRun: CannotRun | null;
+  readonly credited: {
+    readonly beforeCents: number;
+    readonly afterCents: number;
+  } | null;
+  readonly customer: CustomerShown;
 }
 
 export interface PageData {
