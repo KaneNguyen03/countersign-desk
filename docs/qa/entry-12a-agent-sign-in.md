@@ -184,7 +184,9 @@ Ready: the person's principal, made from the same identity and never equal to th
 
 ## Gates and runs
 
-RUNS_PENDING
+Lint, type-check, build and `npm test` three times in a row ran in a fresh clone of the pull request's head; their ends, as they were, and the CI run are in the pull request's body and its "logs" comment. On `ce4b78e`, the head before this log's last words: CI run 52154038882 passed `lint`, `types` and `test` (713 of 713, 30 files); a fresh clone passed `npm ci` (56 s), lint (81 s), type-check (52 s) and build (2 s), and `npm test` passed 713 of 713 in 378 and 336 s with both conformance runs at `Total: 99 passed, 70 failed` and the baseline unchanged.
+
+Bundles, `wrangler deploy --dry-run` on this head: `mcp-server` 1,757.41 KiB, gzip 316.99 (1,749.69 and 315.17 on `main`); `auth` 512.04 KiB, gzip 99.31 (a placeholder of a few lines on `main`).
 
 ## Not verified
 
