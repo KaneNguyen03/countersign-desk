@@ -42,3 +42,16 @@ Phone screenshots are 390 CSS pixels wide at twice the pixel density; desktop on
 ## Opening the mock-ups
 
 Each page loads `../../../web/src/styles/tokens.css`, which loads the fonts from `web/src/styles/fonts/`. Chromium shows them when a page is opened straight from disk. Some browsers refuse fonts from another folder of the disk; serving the repository root with any static file server that listens only on your own computer avoids that.
+
+## The approval page
+
+Plan entry 10 built the approval card as a real page of `mcp-server`, from this mock-up and the tokens, without the run, the replay and the trace. Its screenshots are in [screenshots/approval-page/](screenshots/approval-page), drawn by the head of that pull request from the running Worker with the same headless shell, flags and widths as above, then re-encoded losslessly with `sharp` (PNG level 9):
+
+1. [The list, phone](screenshots/approval-page/01-list-390-light.png), [desktop](screenshots/approval-page/01-list-1440-light.png) and [desktop, dark](screenshots/approval-page/01-list-1440-dark.png): waiting for you, not yours to approve, approved and not run, decided or ended.
+2. [A waiting credit, phone](screenshots/approval-page/02-credit-waiting-390-light.png), [desktop](screenshots/approval-page/02-credit-waiting-1440-light.png) and [desktop, dark](screenshots/approval-page/02-credit-waiting-1440-dark.png): now and after, the order's lines, delivery and window, each check with its article, who asked, the two slots, and the buttons that say what they do.
+3. [A waiting reply with a marked character, phone](screenshots/approval-page/03-reply-marked-390-light.png), [phone, dark](screenshots/approval-page/03-reply-marked-390-dark.png) and [desktop](screenshots/approval-page/03-reply-marked-1440-light.png): the text as stored, with a zero-width space shown as `[U+200B]`.
+4. [Above your role, phone](screenshots/approval-page/04-above-role-390-light.png) and [desktop](screenshots/approval-page/04-above-role-1440-light.png): a credit of 58.00 USD for a supervisor; only refusing is offered.
+5. [Refused with a reason, phone](screenshots/approval-page/05-refused-390-light.png) and [desktop](screenshots/approval-page/05-refused-1440-light.png).
+6. [Ran, phone](screenshots/approval-page/06-ran-390-light.png) and [desktop](screenshots/approval-page/06-ran-1440-light.png).
+7. [Expired, phone](screenshots/approval-page/07-expired-390-light.png) and [desktop](screenshots/approval-page/07-expired-1440-light.png).
+8. [Signing in, phone](screenshots/approval-page/08-sign-in-390-light.png) and [desktop](screenshots/approval-page/08-sign-in-1440-light.png).
