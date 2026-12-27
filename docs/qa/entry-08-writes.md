@@ -201,3 +201,16 @@ The demo's figure in `writes.test.ts` depended on the days the test file had use
 **record-3, the dearest day again.** 300 sandboxes, 3,000 calls tried 20 seconds apart, every later call a change, with a probe that was not kept: in memory 2,362 calls admitted, 2,152 rows in the object and 15,448 sandbox rows with their deletions; leaving memory between calls 1,883, 5,184 and 13,532, as on `b8fb2d0`. 602 and 601 of the object's rows remain for the next day to delete.
 
 **record-4 to record-7 and counters-5** are words: security.md's flood sentence, the test's title `writes no row of tool calls for a flood past that cap`, the four summaries of the audit log, a `tools/call` without an `id` under **No row**, the 15-second lifetime, and the bound of a ticket stamped yesterday.
+
+## The last points of #9
+
+The reading of `f414025` found no fault in the code; this commit adds one test and five sentences, and changes no behaviour.
+
+The refusal of a caller without a token once `anonymous_rows` is full had no test: with the condition taken out of `decide`, all 27 tests of `quota.test.ts` stayed green. The test `refuse a caller without a token once the anonymous row share is spent, admit a signed-in tool call, and refuse again after a restart` spends the whole share at noon. With the condition taken out it fails, 1 failed and 27 passed: `expected { admitted: true } to deeply equal { admitted: false, …(2) }`. With the condition back, 28 of 28 pass.
+
+security.md now gives the 12,000 rows beside the 20,000. mcp.md now names four more things:
+
+- the tool calls that callers without a token can still take on a busy day;
+- the 503 an expired token gets while the anonymous share is closed;
+- the deletion that the first request of a day pays for;
+- the row of a `spend` on a principal.

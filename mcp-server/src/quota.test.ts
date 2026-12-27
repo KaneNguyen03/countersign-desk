@@ -203,6 +203,28 @@ describe("the daily caps", () => {
     ).toMatchObject({ admitted: false, limit: "rows" });
   });
 
+  it("refuse a caller without a token once the anonymous row share is spent, admit a signed-in tool call, and refuse again after a restart", () => {
+    const { store } = memoryStore();
+    const ledger = new Ledger(lifetime(store));
+    ledger.spend(noon, "anonymous_rows", dailyCaps.anonymous_rows);
+    const refusal = {
+      admitted: false,
+      limit: "anonymous_requests",
+      retryAfterSeconds: secondsToMidnight,
+    };
+    expect(ledger.admit(ticket(address("203.0.113.60"), noon, false))).toEqual(
+      refusal,
+    );
+    expect(
+      ledger.admit(ticket(subject("signed", "signed-sandbox"), noon, true, 2)),
+    ).toEqual({ admitted: true });
+    expect(
+      new Ledger(lifetime(store)).admit(
+        ticket(address("203.0.113.61"), noon, false),
+      ),
+    ).toEqual(refusal);
+  });
+
   it("refuse a call whose rows would pass the row share", () => {
     const ledger = new Ledger(memoryStore().store);
     ledger.spend(noon, "rows", dailyCaps.rows - 1);
