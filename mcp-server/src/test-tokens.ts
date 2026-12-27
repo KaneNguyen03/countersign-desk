@@ -16,6 +16,15 @@ export const testTokens = Object.freeze({
     audience: testTokenAudience,
     expiresAt: inTheYear2100,
   },
+  agentAgain: {
+    token: "cd-test-agent-again-4d2b",
+    subject: "test-agent",
+    role: "agent",
+    scopes: allScopes,
+    sandbox: "sandbox-agent-again",
+    audience: testTokenAudience,
+    expiresAt: inTheYear2100,
+  },
   otherAgent: {
     token: "cd-test-other-agent-2e9a",
     subject: "test-other-agent",

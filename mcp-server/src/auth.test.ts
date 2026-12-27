@@ -2,11 +2,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createMcpHandler } from "agents/mcp/server";
 import { type Caller, anonymous } from "./caller.ts";
-import { createServer, readToolNames } from "./tools.ts";
+import type { Ticket } from "./quota.ts";
+import { builtToolNames, createServer, readToolNames } from "./tools.ts";
 import {
   type Exchange,
   call,
   configFor,
+  type SandboxCall,
+  fakeQuotas,
+  recordingQuota,
   fakeSandboxes,
   handlerFor,
   listTools,
@@ -15,7 +19,12 @@ import {
   send,
 } from "./exchange.fixture.ts";
 import {
+  type QuotaGate,
+  callContextOf,
   forwardedRequest,
+  quotaUnavailableSeconds,
+  rateLimitedCode,
+  unavailableCode,
   mcpHandler,
   testTokensAllowed,
   viewFor,
@@ -23,7 +32,7 @@ import {
 } from "./mcp.ts";
 import {
   type Overlay,
-  type ReadView,
+  type DeskView,
   emptyOverlay,
   sandboxView,
   seedView,
@@ -60,20 +69,22 @@ const otherOverlay: Overlay = {
   notes: [note("Written in the other agent's sandbox.")],
 };
 
-const sandboxViews: Readonly<Record<string, ReadView>> = {
+const sandboxViews: Readonly<Record<string, DeskView>> = {
   "sandbox-agent": viewOf(agentOverlay),
   "sandbox-other-agent": viewOf(otherOverlay),
 };
 
 const tenancy = () => {
   const touched: string[] = [];
+  const calls: SandboxCall[] = [];
   const handler = handlerFor({
     sandboxes: fakeSandboxes(
       (sandbox) => sandboxViews[sandbox] ?? seedView,
       touched,
+      calls,
     ),
   });
-  return { handler, touched };
+  return { handler, touched, calls };
 };
 
 const noteOf = (exchange: Exchange) => {
@@ -97,10 +108,10 @@ describe("a refusal by the specification", () => {
     );
     expect(exchange.body.error).toBeUndefined();
     expect(exchange.body.error_description).toBe(
-      "add_internal_note needs a signed-in caller with the scope desk:write. It is not available yet.",
+      "add_internal_note needs a signed-in caller with the scope desk:write.",
     );
     expect(exchange.headers.get("access-control-expose-headers")).toBe(
-      "WWW-Authenticate",
+      "WWW-Authenticate, Retry-After",
     );
   });
 
@@ -143,7 +154,7 @@ describe("a refusal by the specification", () => {
     );
     expect(write.status).toBe(403);
     expect(challengeOf(write)).toBe(
-      `Bearer realm="countersign-desk", resource_metadata="${metadataUrl}", scope="desk:write", error="insufficient_scope", error_description="add_internal_note needs the scope desk:write. It is not available yet."`,
+      `Bearer realm="countersign-desk", resource_metadata="${metadataUrl}", scope="desk:write", error="insufficient_scope", error_description="add_internal_note needs the scope desk:write."`,
     );
     const read = await call(
       "get_ticket",
@@ -248,7 +259,7 @@ describe("tools/list", () => {
         (tool) => tool.name,
       );
     expect(await names()).toEqual(readToolNames);
-    expect(await names(testTokens.agent.token)).toEqual(readToolNames);
+    expect(await names(testTokens.agent.token)).toEqual(builtToolNames);
     expect(await names(testTokens.readOnly.token)).toEqual(readToolNames);
     expect(await names(testTokens.noScope.token)).toEqual([]);
     for (const token of [undefined, testTokens.agent.token]) {
@@ -418,10 +429,11 @@ describe("tenancy", () => {
     expect(viewFor(anonymous, sandboxes)).toBe(seedView);
     expect(seedView.principal).toBeNull();
     expect(
-      sandboxView(sandboxes, {
-        sandbox: "sandbox-x",
-        principal: "subject-y",
-      }).principal,
+      sandboxView(
+        sandboxes,
+        { sandbox: "sandbox-x", principal: "subject-y", role: "agent" },
+        callContextOf(null),
+      ).principal,
     ).toBe("subject-y");
   });
 
@@ -477,8 +489,8 @@ describe("tenancy", () => {
     expect(otherProposal).toEqual(ownProposal);
   });
 
-  it("never reaches a Durable Object for a refused request", async () => {
-    const { handler, touched } = tenancy();
+  it("reaches no sandbox for a request without a valid token, and only the caller's own sandbox, once, for a signed-in call it refuses", async () => {
+    const { handler, touched, calls } = tenancy();
     const refused = [
       await call(
         "get_ticket",
@@ -519,7 +531,39 @@ describe("tenancy", () => {
     expect(refused.map((exchange) => exchange.status)).toEqual([
       401, 401, 401, 403, 403, 401, 401,
     ]);
-    expect(touched).toEqual([]);
+    expect(touched).toEqual([
+      "idFromName sandbox-no-scope",
+      "get sandbox-no-scope",
+      "idFromName sandbox-read-only",
+      "get sandbox-read-only",
+    ]);
+    expect(
+      calls.map(({ sandbox, method, entry, reason }) => [
+        sandbox,
+        method,
+        entry.principal,
+        entry.tool,
+        entry.record,
+        reason,
+      ]),
+    ).toEqual([
+      [
+        "sandbox-no-scope",
+        "refuseCall",
+        "test-no-scope",
+        "get_ticket",
+        "T-1007",
+        "insufficient_scope",
+      ],
+      [
+        "sandbox-read-only",
+        "refuseCall",
+        "test-read-only",
+        "add_internal_note",
+        "T-1007",
+        "insufficient_scope",
+      ],
+    ]);
   });
 });
 
@@ -536,6 +580,7 @@ describe("what the request cannot set", () => {
       TEST_TOKENS: testTokensSetting,
       SANDBOX_LIFETIME_SECONDS: 86400,
       SANDBOX: fakeSandboxes(() => seedView, touched),
+      QUOTA: fakeQuotas(),
     }) as unknown as Env;
 
   const throughWorker = (
@@ -659,9 +704,9 @@ describe("a clock that crosses the expiry during a call", () => {
   it("lets the call finish as the caller it started as, and refuses the next one", async () => {
     const expiresAt = Date.UTC(2030, 0, 1) / 1000;
     let clock = expiresAt * 1000 - 1;
-    const view: ReadView = {
+    const view: DeskView = {
       ...seedView,
-      ticket: (id) => {
+      ticket: (id: string) => {
         clock = expiresAt * 1000 + 1;
         return seedView.ticket(id);
       },
@@ -781,5 +826,220 @@ describe("the gate's own limits", () => {
       headers: { origin: "https://evil.example" },
     });
     expect(metadata.status).toBe(403);
+  });
+});
+
+describe("the quota gate", () => {
+  const silently = async <T>(work: () => Promise<T>) => {
+    const silenced = console.error;
+    console.error = () => undefined;
+    try {
+      return await work();
+    } finally {
+      console.error = silenced;
+    }
+  };
+
+  it("refuses when the quota object throws, never answers, or answers nonsense", async () => {
+    const gates: QuotaGate[] = [
+      { admit: () => Promise.reject(new Error("the object could not start")) },
+      { admit: () => new Promise<never>(() => undefined) },
+      { admit: async () => ({ admitted: "yes" }) as never },
+    ];
+    for (const quota of gates) {
+      const exchange = await silently(() =>
+        call(
+          "get_ticket",
+          { ticket_id: "T-1007" },
+          { handler: handlerFor({ quota, quotaTimeoutMs: 20 }) },
+        ),
+      );
+      expect(exchange.status).toBe(503);
+      expect(exchange.headers.get("retry-after")).toBe(
+        String(quotaUnavailableSeconds),
+      );
+      expect(exchange.body.error).toMatchObject({
+        code: unavailableCode,
+        data: { limit: "unavailable", retry_after_seconds: 30 },
+      });
+    }
+  });
+
+  it("answers a limit with its status, Retry-After, code and text, and asks the object no more until it passes", async () => {
+    const tickets: Ticket[] = [];
+    let clock = Date.UTC(2026, 11, 26, 12);
+    const handler = handlerFor({
+      now: () => clock,
+      quota: recordingQuota(tickets, () => ({
+        admitted: false,
+        limit: "principal_window",
+        retryAfterSeconds: 30,
+      })),
+    });
+    const first = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler },
+    );
+    expect(first.status).toBe(429);
+    expect(first.headers.get("retry-after")).toBe("30");
+    expect(first.body).toMatchObject({
+      id: 1,
+      error: {
+        code: rateLimitedCode,
+        message:
+          "Too many requests from you: at most 600 in 60 seconds. Try again in 30 seconds.",
+        data: { limit: "principal_window", retry_after_seconds: 30 },
+      },
+    });
+    clock += 10_000;
+    const second = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler },
+    );
+    expect(second.status).toBe(429);
+    expect(second.headers.get("retry-after")).toBe("20");
+    expect(tickets).toHaveLength(1);
+    clock += 21_000;
+    await call("get_ticket", { ticket_id: "T-1007" }, { handler });
+    expect(tickets).toHaveLength(2);
+  });
+
+  it("asks the object again for an anonymous read after a signed-in call was refused at the row share", async () => {
+    const tickets: Ticket[] = [];
+    const handler = handlerFor({
+      quota: recordingQuota(tickets, (ticket) =>
+        ticket.sandboxRows > 0
+          ? { admitted: false, limit: "rows", retryAfterSeconds: 43_200 }
+          : { admitted: true },
+      ),
+    });
+    const signedIn = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler, token: testTokens.agent.token },
+    );
+    expect(signedIn.status).toBe(503);
+    const anonymousRead = await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler },
+    );
+    expect(anonymousRead.status).toBe(200);
+    expect(tickets).toHaveLength(2);
+    expect(
+      (
+        await call(
+          "get_ticket",
+          { ticket_id: "T-1007" },
+          { handler, token: testTokens.otherAgent.token },
+        )
+      ).status,
+    ).toBe(503);
+    expect(tickets).toHaveLength(2);
+  });
+
+  it("remembers a refusal for the whole /64 of an IPv6 address", async () => {
+    const tickets: Ticket[] = [];
+    const handler = handlerFor({
+      quota: recordingQuota(tickets, () => ({
+        admitted: false,
+        limit: "principal_window",
+        retryAfterSeconds: 30,
+      })),
+    });
+    for (const address of ["2001:db8:5:6::1", "2001:DB8:5:6:ffff:0:0:2"]) {
+      const exchange = await call(
+        "get_ticket",
+        { ticket_id: "T-1007" },
+        { handler, headers: { "cf-connecting-ip": address } },
+      );
+      expect(exchange.status).toBe(429);
+    }
+    expect(tickets).toHaveLength(1);
+  });
+
+  it("sends the object one ticket per request, with the subject or the address and nothing the client may forge", async () => {
+    const tickets: Ticket[] = [];
+    const handler = handlerFor({ quota: recordingQuota(tickets) });
+    await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      {
+        handler,
+        headers: {
+          "cf-connecting-ip": "203.0.113.8",
+          "x-forwarded-for": "198.51.100.9",
+        },
+      },
+    );
+    await call(
+      "add_internal_note",
+      { ticket_id: "T-1007", body: "x" },
+      { handler, token: testTokens.agent.token },
+    );
+    await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler, token: testTokens.readOnly.token },
+    );
+    await call(
+      "add_internal_note",
+      { ticket_id: "T-1007", body: "x" },
+      { handler, token: testTokens.readOnly.token },
+    );
+    await call(
+      "add_internal_note",
+      { ticket_id: "T-1007", body: "x" },
+      { handler },
+    );
+    await call(
+      "get_ticket",
+      { ticket_id: "T-1007" },
+      { handler, token: "cd-test-nobody" },
+    );
+    await listTools({ handler });
+    await send({ handler, body: "x".repeat(20 * 1024) });
+    expect(
+      tickets.map(({ who, toolCall, sandboxRows, outcome }) => [
+        who,
+        toolCall,
+        sandboxRows,
+        outcome,
+      ]),
+    ).toEqual([
+      [{ kind: "address", address: "203.0.113.8" }, true, 0, "admitted"],
+      [
+        { kind: "subject", subject: "test-agent", sandbox: "sandbox-agent" },
+        true,
+        4,
+        "admitted",
+      ],
+      [
+        {
+          kind: "subject",
+          subject: "test-read-only",
+          sandbox: "sandbox-read-only",
+        },
+        true,
+        2,
+        "admitted",
+      ],
+      [
+        {
+          kind: "subject",
+          subject: "test-read-only",
+          sandbox: "sandbox-read-only",
+        },
+        true,
+        2,
+        "insufficient_scope",
+      ],
+      [{ kind: "address", address: null }, true, 0, "needs_sign_in"],
+      [{ kind: "address", address: null }, false, 0, "no_valid_token"],
+      [{ kind: "address", address: null }, false, 0, "admitted"],
+      [{ kind: "address", address: null }, false, 0, "too_large"],
+    ]);
   });
 });

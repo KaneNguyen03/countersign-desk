@@ -36,8 +36,8 @@ const expected: readonly (readonly [
     "tool error",
     "tool error",
   ],
-  ["add_internal_note", "401", "not built", "not built", "not built", "403"],
-  ["set_ticket_fields", "401", "not built", "not built", "not built", "403"],
+  ["add_internal_note", "401", "answer", "answer", "answer", "403"],
+  ["set_ticket_fields", "401", "answer", "answer", "answer", "403"],
   ["propose_reply", "401", "not built", "not built", "not built", "403"],
   ["propose_credit", "401", "not built", "not built", "not built", "403"],
   ["propose_close", "401", "not built", "not built", "not built", "403"],
@@ -71,6 +71,8 @@ const argumentsFor: Readonly<Record<string, unknown>> = {
   list_orders: { customer_id: "C-0061" },
   search_kb: { query: "refund" },
   get_proposal: { proposal_id: "P-1" },
+  add_internal_note: { ticket_id: "T-1007", body: "Checked by the matrix." },
+  set_ticket_fields: { ticket_id: "T-1007", priority: "high" },
 };
 
 const headerValue = (name: string) =>

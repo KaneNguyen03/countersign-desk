@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { dailyCaps, principalLimits } from "./caps.ts";
 import { localHostnames } from "./mcp.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
 
@@ -202,6 +203,22 @@ describe("the local Worker", () => {
       }
     },
   );
+
+  it("leaves both conformance runs well inside every limit", async () => {
+    const env = await server.getWorker<Env>().getEnv();
+    const report = await env.QUOTA.get(env.QUOTA.idFromName("site")).report(
+      Date.now(),
+    );
+    expect(report.busiestWindow).toBeLessThanOrEqual(
+      principalLimits.requestsPerWindow / 3,
+    );
+    expect(report.used.anonymous_tool_calls).toBeLessThanOrEqual(
+      principalLimits.anonymousToolCallsPerDay / 3,
+    );
+    expect(report.used.tool_calls).toBeLessThanOrEqual(
+      dailyCaps.tool_calls / 10,
+    );
+  });
 
   it("gives each signed-in caller its own Durable Object sandbox, and an anonymous caller the seed", async () => {
     const env = await server.getWorker<Env>().getEnv();

@@ -1,6 +1,21 @@
-import { type McpConfig, mcpHandler } from "./mcp.ts";
+import {
+  type McpConfig,
+  type QuotaGate,
+  RefusalCache,
+  mcpHandler,
+} from "./mcp.ts";
+import type { Quota } from "./quota-object.ts";
+import type { Admission, Ticket } from "./quota.ts";
 import type { Sandbox } from "./sandbox.ts";
-import { type ReadView, seedView } from "./store.ts";
+import {
+  type AuditEntry,
+  type AuditReason,
+  type DeskView,
+  type FieldChange,
+  type GateReason,
+  type RecordedReason,
+  seedView,
+} from "./store.ts";
 import { staticTestTokens, testTokenAudience } from "./test-tokens.ts";
 
 export const protocolVersion = "2026-07-28";
@@ -63,9 +78,70 @@ export interface Exchange {
 
 export type Handler = ReturnType<typeof mcpHandler>;
 
+export interface SandboxCall {
+  readonly sandbox: string;
+  readonly method: string;
+  readonly entry: AuditEntry;
+  readonly reason?: AuditReason;
+}
+
+const stubOf = (sandbox: string, view: DeskView, calls: SandboxCall[]) => {
+  const noted = (method: string, entry: AuditEntry, reason?: AuditReason) => {
+    calls.push(
+      reason === undefined
+        ? { sandbox, method, entry }
+        : { sandbox, method, entry, reason },
+    );
+  };
+  return {
+    readTickets: (entry: AuditEntry) => {
+      noted("readTickets", entry);
+      return view.tickets();
+    },
+    readTicket: (entry: AuditEntry, id: string) => {
+      noted("readTicket", entry);
+      return view.ticket(id);
+    },
+    readCustomer: (entry: AuditEntry, id: string) => {
+      noted("readCustomer", entry);
+      return view.customer(id);
+    },
+    readCustomerOrders: (
+      entry: AuditEntry,
+      customerId: string,
+      orderId?: string,
+    ) => {
+      noted("readCustomerOrders", entry);
+      return view.customerOrders(customerId, orderId);
+    },
+    recordCall: (entry: AuditEntry, reason: RecordedReason) => {
+      noted("recordCall", entry, reason);
+      return view.record(reason);
+    },
+    refuseCall: async (entry: AuditEntry, reason: GateReason) => {
+      noted("refuseCall", entry, reason);
+      await view.refuse(reason);
+      return { refused: reason };
+    },
+    writeNote: (entry: AuditEntry, ticketId: string, body: string) => {
+      noted("writeNote", entry);
+      return view.addNote(ticketId, body);
+    },
+    writeTicketFields: (
+      entry: AuditEntry,
+      ticketId: string,
+      fields: FieldChange,
+    ) => {
+      noted("writeTicketFields", entry);
+      return view.setTicketFields(ticketId, fields);
+    },
+  };
+};
+
 export const fakeSandboxes = (
-  viewFor: (sandbox: string) => ReadView,
+  viewFor: (sandbox: string) => DeskView,
   touched: string[] = [],
+  calls: SandboxCall[] = [],
 ) =>
   ({
     idFromName: (name: string) => {
@@ -74,9 +150,25 @@ export const fakeSandboxes = (
     },
     get: (id: string) => {
       touched.push(`get ${id}`);
-      return viewFor(id);
+      return stubOf(id, viewFor(id), calls);
     },
   }) as unknown as DurableObjectNamespace<Sandbox>;
+
+export const recordingQuota = (
+  tickets: Ticket[] = [],
+  answer: (ticket: Ticket) => Admission = () => ({ admitted: true }),
+): QuotaGate => ({
+  admit: async (ticket) => {
+    tickets.push(ticket);
+    return answer(ticket);
+  },
+});
+
+export const fakeQuotas = (tickets: Ticket[] = []) =>
+  ({
+    idFromName: (name: string) => name,
+    get: () => recordingQuota(tickets),
+  }) as unknown as DurableObjectNamespace<Quota>;
 
 export const configFor = (overrides: Partial<McpConfig> = {}): McpConfig => ({
   hostnames: ["localhost"],
@@ -84,6 +176,8 @@ export const configFor = (overrides: Partial<McpConfig> = {}): McpConfig => ({
   authorizationServers: [],
   verify: staticTestTokens,
   sandboxes: fakeSandboxes(() => seedView),
+  quota: recordingQuota(),
+  refusals: new RefusalCache(),
   ...overrides,
 });
 

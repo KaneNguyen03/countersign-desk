@@ -7,8 +7,10 @@ import {
   type Subscription,
   type Team,
   type Ticket,
+  type ToolName,
   deepFrozen,
   paidLineCents,
+  toolNames,
   world,
 } from "@countersign-desk/core";
 import type { Sandbox } from "./sandbox.ts";
@@ -97,6 +99,116 @@ export const teams: readonly Team[] = deepFrozen([
 const quoted = (values: readonly string[]) =>
   values.map((value) => `'${value}'`).join(", ");
 
+export const maxNoteLength = 2000;
+
+export const characters = (text: string) => [...text].length;
+
+export const noteProblem = (body: unknown): string | null =>
+  typeof body !== "string" || body.trim() === ""
+    ? "a note needs text"
+    : characters(body) > maxNoteLength
+      ? `a note is at most ${String(maxNoteLength)} characters`
+      : body.includes("\u0000")
+        ? "a note cannot contain a NUL character"
+        : null;
+
+const recordPattern = /^(?:T-\d{4}|C-\d{4}|KC-\d{5}|P-\d{1,6})$/;
+
+const traceparentPattern =
+  /^(?!ff)[0-9a-f]{2}-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$/;
+
+export const wellFormedTraceparent = (value: unknown): value is string =>
+  typeof value === "string" && traceparentPattern.test(value);
+
+export const isRecordId = (value: unknown): value is string =>
+  typeof value === "string" && recordPattern.test(value);
+
+export const auditReasons = deepFrozen([
+  "done",
+  "unchanged",
+  "not_found",
+  "order_not_found",
+  "invalid_arguments",
+  "insufficient_scope",
+  "role_refused",
+  "not_available",
+  "unknown_tool",
+  "failed",
+] as const);
+
+export type AuditReason = (typeof auditReasons)[number];
+
+export type GateReason = Exclude<
+  AuditReason,
+  "done" | "unchanged" | "not_found" | "order_not_found" | "failed"
+>;
+
+export type AuditOutcome = "ok" | "refused" | "failed";
+
+export type RecordedReason = "done" | "not_found";
+
+export const outcomeOf = (reason: AuditReason): AuditOutcome =>
+  reason === "done" || reason === "unchanged"
+    ? "ok"
+    : reason === "failed"
+      ? "failed"
+      : "refused";
+
+export type AuditedRole = "agent" | "supervisor" | "admin";
+
+export interface CallContext {
+  readonly tool: ToolName | "unknown";
+  readonly record: string | null;
+  readonly traceparent: string | null;
+}
+
+export interface AuditEntry extends CallContext {
+  readonly principal: string;
+  readonly role: AuditedRole;
+}
+
+export interface AuditRow extends AuditEntry {
+  readonly id: number;
+  readonly at: IsoDateTime;
+  readonly outcome: AuditOutcome;
+  readonly reason: AuditReason;
+}
+
+export interface AuditPage {
+  readonly entries: readonly AuditRow[];
+  readonly nextBefore: number | null;
+}
+
+export type Done<T> =
+  | { readonly done: T; readonly refused?: undefined }
+  | { readonly refused: AuditReason; readonly done?: undefined };
+
+export interface Fields {
+  readonly priority: Priority | null;
+  readonly team: Team | null;
+}
+
+export interface FieldChange {
+  readonly priority?: Priority | null;
+  readonly team?: Team | null;
+}
+
+export interface FieldsSet {
+  readonly before: Fields;
+  readonly after: Fields;
+  readonly changed: boolean;
+}
+
+export interface NoteWritten {
+  readonly note: NoteView;
+  readonly created: boolean;
+}
+
+export interface CustomerOrders {
+  readonly customer: CustomerView;
+  readonly orders: readonly OrderView[];
+}
+
 export const migrations: readonly (readonly string[])[] = deepFrozen([
   [
     "CREATE TABLE overlay_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID",
@@ -109,10 +221,15 @@ export const migrations: readonly (readonly string[])[] = deepFrozen([
     "CREATE TABLE credit_items (credit_id INTEGER NOT NULL, sku TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0), PRIMARY KEY (credit_id, sku)) WITHOUT ROWID",
     "CREATE TABLE charge_days (customer_id TEXT PRIMARY KEY, day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 28), changed_at TEXT NOT NULL) WITHOUT ROWID",
   ],
+  [
+    "ALTER TABLE notes ADD COLUMN author TEXT CHECK (author IS NULL OR length(author) BETWEEN 1 AND 200)",
+    `CREATE TABLE audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, principal TEXT NOT NULL CHECK (length(principal) BETWEEN 1 AND 200), role TEXT NOT NULL CHECK (role IN ('agent', 'supervisor', 'admin')), tool TEXT NOT NULL CHECK (tool IN (${quoted([...toolNames, "unknown"])})), record TEXT CHECK (record IS NULL OR (length(record) BETWEEN 3 AND 8 AND record GLOB '[A-Z]*-[0-9]*')), outcome TEXT NOT NULL CHECK (outcome IN ('ok', 'refused', 'failed')), reason TEXT NOT NULL CHECK (reason IN (${quoted(auditReasons)})), traceparent TEXT CHECK (traceparent IS NULL OR length(traceparent) = 55))`,
+  ],
 ]);
 export const schemaVersion = migrations.length;
 
 export const overlayTables = deepFrozen([
+  "audit_log",
   "overlay_meta",
   "ticket_changes",
   "notes",
@@ -330,47 +447,123 @@ export const mergeOrder = (order: Order, overlay: Overlay): OrderView => {
   };
 };
 
-export interface ReadView {
+export interface DeskView {
   readonly principal: string | null;
-  tickets(): Promise<readonly TicketView[]>;
-  ticket(id: string): Promise<TicketView | null>;
-  customer(id: string): Promise<CustomerView | null>;
-  orders(): Promise<readonly OrderView[]>;
+  tickets(): Promise<Done<readonly TicketView[]>>;
+  ticket(id: string): Promise<Done<TicketView>>;
+  customer(id: string): Promise<Done<CustomerView>>;
+  customerOrders(
+    customerId: string,
+    orderId?: string,
+  ): Promise<Done<CustomerOrders>>;
+  record(reason: RecordedReason): Promise<Done<null>>;
+  refuse(reason: GateReason): Promise<void>;
+  addNote(ticketId: string, body: string): Promise<Done<NoteWritten>>;
+  setTicketFields(
+    ticketId: string,
+    fields: FieldChange,
+  ): Promise<Done<FieldsSet>>;
+  calls(): number;
 }
 
-export const viewOf = (overlay: Overlay): ReadView => {
-  const redact = redactorFor(overlay);
-  return {
-    principal: null,
-    tickets: async () =>
-      world.tickets.map((ticket) => mergeTicket(ticket, overlay, redact)),
-    ticket: async (id) => {
-      const ticket = seedTicket(id);
-      return ticket === undefined ? null : mergeTicket(ticket, overlay, redact);
-    },
-    customer: async (id) => {
-      const customer = seedCustomer(id);
-      return customer === undefined
-        ? null
-        : mergeCustomer(customer, overlay, redact);
-    },
-    orders: async () => world.orders.map((order) => mergeOrder(order, overlay)),
-  };
+const found = <T>(value: T | null | undefined): Done<T> =>
+  value === null || value === undefined
+    ? { refused: "not_found" }
+    : { done: value };
+
+export const ticketRead = (overlay: Overlay, id: string) => {
+  const ticket = seedTicket(id);
+  return found(
+    ticket === undefined
+      ? null
+      : mergeTicket(ticket, overlay, redactorFor(overlay)),
+  );
 };
 
-export const seedView: ReadView = deepFrozen(viewOf(emptyOverlay));
+export const customerRead = (overlay: Overlay, id: string) => {
+  const customer = seedCustomer(id);
+  return found(
+    customer === undefined
+      ? null
+      : mergeCustomer(customer, overlay, redactorFor(overlay)),
+  );
+};
+
+export const customerOrdersRead = (
+  overlay: Overlay,
+  customerId: string,
+  orderId?: string,
+): Done<CustomerOrders> => {
+  const customer = customerRead(overlay, customerId);
+  if (customer.done === undefined) {
+    return customer;
+  }
+  const orders = world.orders
+    .filter((order) => order.customer === customerId)
+    .map((order) => mergeOrder(order, overlay));
+  return orderId !== undefined && !orders.some((order) => order.id === orderId)
+    ? { refused: "order_not_found" }
+    : { done: { customer: customer.done, orders } };
+};
+
+export const ticketsRead = (overlay: Overlay) => {
+  const redact = redactorFor(overlay);
+  return world.tickets.map((ticket) => mergeTicket(ticket, overlay, redact));
+};
+
+export const viewOf = (overlay: Overlay): DeskView => ({
+  principal: null,
+  tickets: async () => ({ done: ticketsRead(overlay) }),
+  ticket: async (id) => ticketRead(overlay, id),
+  customer: async (id) => customerRead(overlay, id),
+  customerOrders: async (customerId, orderId) =>
+    customerOrdersRead(overlay, customerId, orderId),
+  record: async (reason) =>
+    reason === "done" ? { done: null } : { refused: "not_found" },
+  refuse: async () => undefined,
+  addNote: async () => ({ refused: "role_refused" }),
+  setTicketFields: async () => ({ refused: "role_refused" }),
+  calls: () => 0,
+});
+
+export const seedView: DeskView = deepFrozen(viewOf(emptyOverlay));
+
+export interface SandboxOwner {
+  readonly sandbox: string;
+  readonly principal: string;
+  readonly role: AuditedRole;
+}
 
 export const sandboxView = (
   sandboxes: DurableObjectNamespace<Sandbox>,
-  owner: { readonly sandbox: string; readonly principal: string },
-): ReadView => {
-  const stub = () => sandboxes.get(sandboxes.idFromName(owner.sandbox));
+  owner: SandboxOwner,
+  call: CallContext,
+): DeskView => {
+  let calls = 0;
+  const entry: AuditEntry = {
+    principal: owner.principal,
+    role: owner.role,
+    ...call,
+  };
+  const stub = () => {
+    calls += 1;
+    return sandboxes.get(sandboxes.idFromName(owner.sandbox));
+  };
   return {
     principal: owner.principal,
-    tickets: () => stub().tickets(),
-    ticket: (id) => stub().ticket(id),
-    customer: (id) => stub().customer(id),
-    orders: () => stub().orders(),
+    tickets: () => stub().readTickets(entry),
+    ticket: (id) => stub().readTicket(entry, id),
+    customer: (id) => stub().readCustomer(entry, id),
+    customerOrders: (customerId, orderId) =>
+      stub().readCustomerOrders(entry, customerId, orderId),
+    record: (reason) => stub().recordCall(entry, reason),
+    refuse: async (reason) => {
+      await stub().refuseCall(entry, reason);
+    },
+    addNote: (ticketId, body) => stub().writeNote(entry, ticketId, body),
+    setTicketFields: (ticketId, fields) =>
+      stub().writeTicketFields(entry, ticketId, fields),
+    calls: () => calls,
   };
 };
 
