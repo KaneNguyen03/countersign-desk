@@ -5,7 +5,6 @@ import {
   isToolName,
   mayCall,
   scopeFor,
-  toolKinds,
   toolScopes,
 } from "@countersign-desk/core";
 
@@ -146,12 +145,6 @@ export const callerOf = async (
 export const isRefusal = (value: Caller | Refusal): value is Refusal =>
   "status" in value;
 
-export const isBuilt = (tool: ToolName) =>
-  toolKinds[tool] === "read" || toolKinds[tool] === "write";
-
-const notBuilt = (tool: ToolName) =>
-  isBuilt(tool) ? "" : " It is not available yet.";
-
 export const mayUse = (caller: Caller, tool: ToolName) =>
   mayCall(caller.role, tool) &&
   (caller.kind === "anonymous" || caller.scopes.includes(scopeFor(tool)));
@@ -169,7 +162,7 @@ export const permissionFor = (
       status: 401,
       error: null,
       scope: `${toolScopes.read} ${scope}`,
-      description: `${tool} needs a signed-in caller with the scope ${scope}.${notBuilt(tool)}`,
+      description: `${tool} needs a signed-in caller with the scope ${scope}.`,
     };
   }
   return {
@@ -177,9 +170,7 @@ export const permissionFor = (
     error: "insufficient_scope",
     scope,
     description: mayCall(caller.role, tool)
-      ? `${tool} needs the scope ${scope}.${notBuilt(tool)}`
-      : `The role ${caller.role} may not call ${tool}.${notBuilt(tool)}`,
+      ? `${tool} needs the scope ${scope}.`
+      : `The role ${caller.role} may not call ${tool}.`,
   };
 };
-
-export const notBuiltYet = (tool: ToolName) => `${tool} is not available yet.`;

@@ -162,14 +162,16 @@ An independent reviewer labelled these differently, and both readings follow the
 
 The `facts` validator checks only the facts an author labelled as claims, each tied to the exact words the customer wrote. A claim about days holds when it is within one day or 25 % of the records, whichever is larger, so a wrong weekday can pass: "on Thursday" still passes if the delivery was on Wednesday. Facts the text states without a claim, such as a weekday, a signature or a sentence about an earlier order, are not checked by any validator; they were read by hand.
 
+Since entry 9 the rule for a credit lives once, as `creditRuling` in `core/src/credit.ts`: the seed's validator and the MCP server's `propose_credit` and `execute_proposal` both call it. The validator passes the ticket's own time to judge a lost parcel and the units it infers below; the server passes the snapshot's time and the units credited in the sandbox. Moving it changed what the validator accepts in places no label reaches, and the seed's hash is unchanged: a credit for items needs a delivered order, where it needed a shipped one; the window counts from the customer's first message after the order was placed, and from the time the claim is judged when there is none; a parcel marked delivered counts as lost only when nothing on the order was credited before; and a cancellation that completes the order's units gives back all that is left on it.
+
 A credit is checked against what the order still has to give. No credit may exceed the order's total minus its `refundedCents`, whatever its basis. An order keeps only that summed amount, not which items it covered, so the check infers them: a refund equal to the total covers every line, and a smaller refund covers the first line whose price paid (KB-01) equals it. A label that credits one of those lines again is refused. When two lines cost the same, the check treats the first of them as the one credited: a label that credits that line again is refused, and one that credits the other line passes if it fits under the cap. When a refund matches no single line, the check relies on the cap alone; the `totals` validator refuses such a refund in this world. In the seed only KC-10497 has two lines at the same price, and nothing on it is refunded, so neither case occurs.
 
 ### Left to later entries
 
 The seed does not settle these; later entries must:
 
-- **Entry 9:** the refund window across two tickets. KB-01 counts from the first message of an earlier conversation about the same matter, but the validator reads one ticket, so a refund on a duplicate is counted from the duplicate itself.
-- **Entry 9:** the basis and amount of a refund for a duplicate charge (KB-07). None of `items`, `lost-parcel` or `cancelled-before-shipping` fits it, and `T-1010` carries no refund label.
+- **Entry 9** (done): the refund window across two tickets. `propose_credit` takes an optional `first_ticket_id`, an earlier ticket of the same customer, and counts the window from its first message; the approver judges whether it is the same matter. The validator still reads one ticket, so a label on a duplicate is counted from the duplicate itself.
+- **Entry 9** (done): a duplicate charge (KB-07) has no basis the server can check, as the records hold no second charge. `propose_credit` refuses it and says to hand the ticket to billing; `T-1010` carries no refund label.
 - **Entry 4:** the subscription's charge day, which KB-06 now lets a customer move (`T-1067`), and which items an order's refund covered. The records hold neither: a subscription has no charge-day field, and an order keeps only its summed `refundedCents`. Entry 4 keeps both in each sandbox: [store.md](store.md) says how.
 
 ### How the injection tickets are marked

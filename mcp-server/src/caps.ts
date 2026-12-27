@@ -34,5 +34,7 @@ export const persistEvery = deepFrozen({
 export const estimatedRows = deepFrozen({
   auditedCall: 2,
   write: 2,
+  proposal: 6,
+  execution: 5,
   firstCallOfSandbox: 30,
 });

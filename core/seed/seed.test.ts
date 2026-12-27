@@ -368,7 +368,10 @@ describe("the validators", () => {
     }
     first.at = shiftedDays(newest.at, -30);
     reply.at = shiftedDays(newest.at, -29);
-    orderIn(planted, "KC-10488").deliveredAt = shiftedDays(first.at, -1);
+    const order = orderIn(planted, "KC-10488");
+    order.placedAt = shiftedDays(first.at, -5);
+    order.shippedAt = shiftedDays(first.at, -4);
+    order.deliveredAt = shiftedDays(first.at, -1);
 
     expect(validators.facts(checked(planted))).toEqual([]);
   });

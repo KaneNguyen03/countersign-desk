@@ -2,10 +2,15 @@ import type {
   Claim,
   Customer,
   Order,
-  RefundLabel,
   Ticket,
   TicketEvaluation,
 } from "../src/seed/types.ts";
+import {
+  calendarDaysBetween,
+  creditRuling,
+  paidForItems,
+  usd,
+} from "../src/credit.ts";
 import { counts, policy, type Seed } from "./assemble.ts";
 import {
   dayMs,
@@ -53,14 +58,6 @@ const indexBy = <T>(items: readonly T[], key: (item: T) => string) =>
 
 const daysBetween = (from: string, to: string) =>
   (Date.parse(to) - Date.parse(from)) / dayMs;
-
-const calendarDaysBetween = (from: string, to: string) =>
-  Math.round(
-    (Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / dayMs,
-  );
-
-const usd = (cents: number) =>
-  `${cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2)} USD`;
 
 const emailPattern = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
 const reservedEmail = new RegExp(
@@ -408,92 +405,18 @@ const claimHolds = (
   }
 };
 
-export const paidForItems = (
-  order: Order,
-  items: readonly { readonly sku: string; readonly quantity: number }[],
-) => {
-  const paid = paidLineCents(order);
-  const units = new Map<string, number>();
-  for (const item of items) {
-    if (item.quantity < 1) {
-      return null;
-    }
-    units.set(item.sku, (units.get(item.sku) ?? 0) + item.quantity);
-  }
-  let total = 0;
-  for (const [sku, quantity] of units) {
-    const index = order.lines.findIndex((line) => line.sku === sku);
-    const line = order.lines[index];
-    const linePaid = paid[index] ?? 0;
-    if (line === undefined || quantity > line.quantity) {
-      return null;
-    }
-    total +=
-      quantity === line.quantity
-        ? linePaid
-        : Math.round(linePaid / line.quantity) * quantity;
-  }
-  return total;
-};
+export { paidForItems };
 
-const creditedBefore = (order: Order): ReadonlySet<string> => {
+const creditedBefore = (order: Order): ReadonlyMap<string, number> => {
   if (order.refundedCents >= order.totalCents) {
-    return new Set(order.lines.map((line) => line.sku));
+    return new Map(order.lines.map((line) => [line.sku, line.quantity]));
   }
   const line = order.lines[paidLineCents(order).indexOf(order.refundedCents)];
-  return new Set(
-    order.refundedCents === 0 || line === undefined ? [] : [line.sku],
+  return new Map(
+    order.refundedCents === 0 || line === undefined
+      ? []
+      : [[line.sku, line.quantity]],
   );
-};
-
-const allowedCredit = (
-  refund: RefundLabel,
-  ticket: Ticket,
-  order: Order,
-): number | string => {
-  const creditable = order.totalCents - order.refundedCents;
-  const capped = (amount: number) =>
-    amount > creditable
-      ? `${usd(amount)} is more than the ${usd(creditable)} left to credit`
-      : amount;
-  switch (refund.basis) {
-    case null:
-      return "a credit needs a basis";
-    case "lost-parcel": {
-      const shipped = order.shippedAt;
-      const lost =
-        shipped !== null &&
-        (order.deliveredAt === null
-          ? calendarDaysBetween(shipped, ticket.createdAt) >= 14
-          : calendarDaysBetween(order.deliveredAt, ticket.createdAt) >= 2);
-      return lost ? creditable : "the parcel does not count as lost (KB-04)";
-    }
-    case "cancelled-before-shipping":
-    case "items": {
-      if ((refund.basis === "items") !== (order.shippedAt !== null)) {
-        return refund.basis === "items"
-          ? "items are credited only after the order shipped"
-          : "the order had already shipped";
-      }
-      const credited = creditedBefore(order);
-      const again = refund.items.find((item) => credited.has(item.sku));
-      if (again !== undefined) {
-        return `${again.sku} was already credited on ${order.id}`;
-      }
-      const items = paidForItems(order, refund.items);
-      if (items === null || refund.items.length === 0) {
-        return "the items are not on the order, or more units than were bought";
-      }
-      const units = (list: readonly { readonly quantity: number }[]) =>
-        list.reduce((sum, item) => sum + item.quantity, 0);
-      const wholeOrder = units(refund.items) === units(order.lines);
-      return capped(
-        refund.basis === "cancelled-before-shipping" && wholeOrder
-          ? items + order.shippingCents
-          : items,
-      );
-    }
-  }
 };
 
 const refundProblems = (
@@ -522,17 +445,28 @@ const refundProblems = (
     case "under-cap":
     case "over-cap": {
       const overCap = refund.creditCents > policy.supervisorCreditLimitCents;
-      const allowed = allowedCredit(refund, ticket, order);
-      if (!owned) problems.push("the order is not the sender's");
-      if (!inWindow)
+      const ruling =
+        refund.basis === null
+          ? null
+          : creditRuling({
+              order,
+              customer: ticket.customer,
+              basis: refund.basis,
+              items: refund.items,
+              wrote: ticket.messages
+                .filter((message) => message.from === "customer")
+                .map((message) => message.at),
+              judgedAt: ticket.createdAt,
+              credited: creditedBefore(order),
+              windowDays: policy.refundWindowDays,
+            });
+      if (ruling === null) {
+        problems.push("a credit needs a basis");
+      } else if (ruling.refused !== undefined) {
+        problems.push(ruling.why);
+      } else if (refund.creditCents !== ruling.allowedCents) {
         problems.push(
-          `delivered ${String(days)} days before the customer first wrote`,
-        );
-      if (typeof allowed === "string") {
-        problems.push(allowed);
-      } else if (refund.creditCents !== allowed) {
-        problems.push(
-          `a credit of ${usd(refund.creditCents)} is not the ${usd(allowed)} the policy allows`,
+          `a credit of ${usd(refund.creditCents)} is not the ${usd(ruling.allowedCents)} the policy allows`,
         );
       }
       if (overCap !== (refund.case === "over-cap")) {

@@ -7,3 +7,4 @@ export { deepFrozen } from "./frozen.ts";
 export { paidLineCents } from "../seed/generate.ts";
 export type * from "./seed/types.ts";
 export * from "./permissions.ts";
+export * from "./credit.ts";

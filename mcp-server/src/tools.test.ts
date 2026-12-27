@@ -102,32 +102,70 @@ describe("the read tools", () => {
     }
   });
 
-  it("are followed, for a signed-in agent, by the plan's two write tools, closed, bounded, described, and annotated as the specification defines: a note is additive, a field change replaces values", async () => {
+  it("are followed, for a signed-in agent, by the plan's two write tools, four proposal tools and execute_proposal, closed, bounded, described, and annotated as the specification and the plan's table define", async () => {
     const tools = (await listTools(asAgent(seedView))).filter(
       (tool) => !planReadTools.includes(tool.name),
     );
     expect(tools.map((tool) => tool.name)).toEqual([
       "add_internal_note",
       "set_ticket_fields",
+      "propose_reply",
+      "propose_credit",
+      "propose_close",
+      "propose_erase_customer",
+      "execute_proposal",
     ]);
+    const writing = {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+    };
+    const annotations: Readonly<Record<string, unknown>> = {
+      add_internal_note: { ...writing, idempotentHint: true },
+      set_ticket_fields: {
+        ...writing,
+        destructiveHint: true,
+        idempotentHint: true,
+      },
+      propose_reply: writing,
+      propose_credit: writing,
+      propose_close: writing,
+      propose_erase_customer: writing,
+      execute_proposal: { ...writing, destructiveHint: true },
+    };
     for (const tool of tools) {
       expect(tool.title).toBeTruthy();
       expect(tool.description?.length ?? 0).toBeGreaterThan(150);
-      expect(tool.annotations).toEqual({
-        readOnlyHint: false,
-        destructiveHint: tool.name === "set_ticket_fields",
-        idempotentHint: true,
-        openWorldHint: false,
-      });
+      expect(tool.annotations, tool.name).toEqual(annotations[tool.name]);
       expect(tool.inputSchema.additionalProperties).toBe(false);
       expect(tool.outputSchema?.type).toBe("object");
     }
-    expect(tools[0]?.inputSchema.properties?.["body"]?.maxLength).toBe(2000);
-    expect(Object.keys(tools[1]?.inputSchema.properties ?? {})).toEqual([
+    const byName = new Map(tools.map((tool) => [tool.name, tool]));
+    expect(
+      byName.get("add_internal_note")?.inputSchema.properties?.["body"]
+        ?.maxLength,
+    ).toBe(2000);
+    expect(
+      byName.get("propose_reply")?.inputSchema.properties?.["body"]?.maxLength,
+    ).toBe(2000);
+    expect(
+      Object.keys(
+        byName.get("set_ticket_fields")?.inputSchema.properties ?? {},
+      ),
+    ).toEqual(["ticket_id", "priority", "team"]);
+    expect(
+      Object.keys(byName.get("propose_credit")?.inputSchema.properties ?? {}),
+    ).toEqual([
       "ticket_id",
-      "priority",
-      "team",
+      "order_id",
+      "basis",
+      "items",
+      "amount_cents",
+      "first_ticket_id",
     ]);
+    expect(
+      Object.keys(byName.get("execute_proposal")?.inputSchema.properties ?? {}),
+    ).toEqual(["proposal_id"]);
   });
 
   it("answer one real call each", async () => {
@@ -446,13 +484,45 @@ describe("errors", () => {
       expect(exchange.text).not.toContain("x".repeat(200));
       expect(text.length).toBeLessThan(maxErrorMessageLength + 100);
     }
+    const agent = asAgent(seedView);
+    for (const [args, pattern] of [
+      [
+        {
+          ticket_id: "T-1007",
+          order_id: "KC-10482",
+          basis: "items",
+          items: [{ sku: "KC-GR-02", quantity: 1, [long]: 1 }],
+          amount_cents: 1800,
+        },
+        /propose_credit items takes only these fields: sku, quantity/,
+      ],
+      [
+        {
+          ticket_id: "T-1007",
+          order_id: "KC-10482",
+          basis: "items",
+          items: [{ sku: "KC-GR-02", quantity: 1 }],
+          amount_cents: 1800,
+          constructor: 1,
+        },
+        /propose_credit takes only these fields: ticket_id, order_id/,
+      ],
+    ] as const) {
+      const exchange = await call("propose_credit", args, agent);
+      const text = errorText(exchange);
+      expect(text).toMatch(pattern);
+      expect(exchange.text).not.toContain("x".repeat(200));
+      expect(text.length).toBeLessThan(maxErrorMessageLength + 100);
+    }
   });
 
-  it("an unknown tool is a protocol error that lists the tools and does not repeat the name", async () => {
+  it("an unknown tool is a protocol error that points to tools/list and does not repeat the name", async () => {
     const name = `delete_everything_${"y".repeat(3000)}`;
     const exchange = await call(name, {});
     expect(rpcError(exchange)?.code).toBe(-32602);
-    expect(rpcError(exchange)?.message).toMatch(/Unknown tool.*search_tickets/);
+    expect(rpcError(exchange)?.message).toBe(
+      "Unknown tool. Call tools/list to see the tools you may call.",
+    );
     expect(exchange.text).not.toContain("delete_everything");
   });
 

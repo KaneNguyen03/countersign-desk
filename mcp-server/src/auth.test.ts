@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createMcpHandler } from "agents/mcp/server";
 import { type Caller, anonymous } from "./caller.ts";
 import type { Ticket } from "./quota.ts";
-import { builtToolNames, createServer, readToolNames } from "./tools.ts";
+import { toolNames } from "@countersign-desk/core";
+import { createServer, readToolNames } from "./tools.ts";
 import {
   type Exchange,
   call,
@@ -259,7 +260,7 @@ describe("tools/list", () => {
         (tool) => tool.name,
       );
     expect(await names()).toEqual(readToolNames);
-    expect(await names(testTokens.agent.token)).toEqual(builtToolNames);
+    expect(await names(testTokens.agent.token)).toEqual(toolNames);
     expect(await names(testTokens.readOnly.token)).toEqual(readToolNames);
     expect(await names(testTokens.noScope.token)).toEqual([]);
     for (const token of [undefined, testTokens.agent.token]) {
@@ -484,7 +485,7 @@ describe("tenancy", () => {
     });
     expect(ownProposal?.isError).toBe(true);
     expect(ownProposal?.content?.[0]?.text).toBe(
-      "No proposal P-1. Proposals are made in a signed-in sandbox, and the tools that make them are not available yet.",
+      "No proposal P-1. Proposals live in the signed-in sandbox that made them; the shared seed that anonymous clients read has none.",
     );
     expect(otherProposal).toEqual(ownProposal);
   });
@@ -795,7 +796,7 @@ describe("the check inside the server, behind the gate", () => {
     });
     expect(rpcError(exchange)).toMatchObject({
       code: -32602,
-      message: "Unknown tool. Your tools are: none.",
+      message: "Unknown tool. Call tools/list to see the tools you may call.",
     });
     expect(
       await listTools({ handler: (request) => inner.fetch(request) }),
