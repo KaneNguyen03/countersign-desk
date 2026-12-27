@@ -7,7 +7,6 @@ import {
   type ToolName,
   creditBases,
   creditRuling,
-  isAccessRole,
   mayApprove,
   toolNames,
   usd,
@@ -21,6 +20,9 @@ import {
   type AuditRow,
   type CreditArguments,
   type DecisionRequest,
+  type PageData,
+  type Session,
+  type SessionOpening,
   type Executed,
   type OutboxRow,
   type ProposalInput,
@@ -29,6 +31,7 @@ import {
   type ProposalView,
   type Proposed,
   type CustomerOrders,
+  type CustomerShown,
   type CustomerView,
   type Done,
   type Fields,
@@ -56,6 +59,10 @@ import {
   emptyOverlay,
   freshSchema,
   hiddenByErasure,
+  refusalReasons,
+  sessionEnded,
+  sessionLifetimeMs,
+  signingRoles,
   newerSchema,
   notUpgraded,
   isRecordId,
@@ -146,6 +153,56 @@ const replyProblemOf = (
     : redactorFor(overlay)(body) !== body
       ? { reason: "invalid_arguments", why: hiddenByErasure }
       : null;
+
+const creditedBy = (proposal: ProposalView, overlay: Overlay) => {
+  const order =
+    proposal.credit === null ? undefined : seedOrder(proposal.credit.orderId);
+  const credits =
+    order === undefined
+      ? []
+      : overlay.credits.filter((credit) => credit.order_id === order.id);
+  const own = credits.find(
+    (credit) =>
+      proposal.status === "executed" &&
+      credit.credited_at === proposal.executedAt &&
+      credit.cents === proposal.credit?.amountCents,
+  );
+  if (order === undefined || own === undefined) {
+    return null;
+  }
+  const beforeCents = credits
+    .filter((credit) => credit.id < own.id)
+    .reduce((sum, credit) => sum + credit.cents, order.refundedCents);
+  return { beforeCents, afterCents: beforeCents + own.cents };
+};
+
+const customerShown = (
+  row: ProposalRow,
+  overlay: Overlay,
+  redact: ReturnType<typeof redactorFor>,
+): CustomerShown => {
+  const earlier = creditArgumentsOf(row)?.first_ticket_id ?? null;
+  const tickets = [row.ticket_id, ...(earlier === null ? [] : [earlier])]
+    .map((id) => seedTicket(id))
+    .flatMap((ticket) => (ticket === undefined ? [] : [ticket]));
+  const record =
+    tickets[0] === undefined ? undefined : seedCustomer(tickets[0].customer);
+  const view =
+    record === undefined ? null : mergeCustomer(record, overlay, redact);
+  return {
+    id: tickets[0]?.customer ?? "",
+    name: view?.name ?? null,
+    tickets: tickets.map((ticket) => ({
+      id: ticket.id,
+      messages: mergeTicket(ticket, overlay, redact).messages.flatMap(
+        (message) =>
+          message.from === "customer"
+            ? [{ at: message.at, body: message.body }]
+            : [],
+      ),
+    })),
+  };
+};
 
 const refuse = (reason: string): never => {
   throw new Refusal(reason);
@@ -770,7 +827,7 @@ export class Sandbox extends DurableObject<Env> {
 
   private approvalRow(id: number): ApprovalRow | undefined {
     return this.exec<ApprovalRow>(
-      "SELECT proposal_id, decision, hash, first_change_at, approver, approver_role, decided_at, executed_at, executed_by FROM approvals WHERE proposal_id = ?",
+      "SELECT proposal_id, decision, hash, first_change_at, approver, approver_role, decided_at, executed_at, executed_by, reason FROM approvals WHERE proposal_id = ?",
       id,
     )[0];
   }
@@ -1155,32 +1212,57 @@ export class Sandbox extends DurableObject<Env> {
     });
   }
 
-  recordDecision(request: DecisionRequest): Promise<Done<ProposalView>> {
+  private liveSession(hash: unknown, nowMs: number): Session | undefined {
+    if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) {
+      return undefined;
+    }
+    const [row] = this.exec<{
+      subject: string;
+      role: Session["role"];
+      began_at: string;
+      ends_at: string;
+    }>(
+      "SELECT subject, role, began_at, ends_at FROM sessions WHERE id_hash = ?",
+      hash,
+    );
+    return row === undefined || nowMs >= Date.parse(row.ends_at)
+      ? undefined
+      : {
+          subject: row.subject,
+          role: row.role,
+          beganAt: row.began_at,
+          endsAt: row.ends_at,
+        };
+  }
+
+  async sessionOf(hash: string): Promise<Session | null> {
+    return (await this.sessionNow(hash)) ?? null;
+  }
+
+  private async sessionNow(hash: unknown): Promise<Session | undefined> {
+    try {
+      await this.prepare();
+      return this.hasOverlay() ? this.liveSession(hash, this.now()) : undefined;
+    } catch (error) {
+      throw new Error(
+        error instanceof Refusal
+          ? error.message
+          : "the sandbox could not complete this request",
+      );
+    }
+  }
+
+  async recordDecision(request: DecisionRequest): Promise<Done<ProposalView>> {
     const given: Partial<DecisionRequest> =
       typeof request === "object" && request !== null ? request : {};
-    const approver: Partial<DecisionRequest["approver"]> =
-      typeof given.approver === "object" && given.approver !== null
-        ? given.approver
-        : {};
-    const subject = approver.subject;
-    const role: unknown = approver.role;
-    if (
-      approver.session !== "approval_page" ||
-      typeof subject !== "string" ||
-      subject.length < 1 ||
-      subject.length > 200 ||
-      !isAccessRole(role)
-    ) {
-      return Promise.reject(
-        new Error(
-          "a decision needs a person signed in on the approval page, with a subject and a role",
-        ),
-      );
+    const person = await this.sessionNow(given.sessionHash);
+    if (person === undefined) {
+      throw new Error(sessionEnded);
     }
     const number = proposalNumber(given.proposalId);
     const entry: AuditSubject = {
-      principal: subject,
-      role,
+      principal: person.subject,
+      role: person.role,
       tool: decisionAction,
       record: number === null ? null : proposalIdOf(number),
       traceparent: null,
@@ -1205,32 +1287,148 @@ export class Sandbox extends DurableObject<Env> {
       ) {
         return { reason: "approval_mismatch" };
       }
-      if (subject === row.proposer) {
+      if (person.subject === row.proposer) {
         return { reason: "self_approval" };
       }
-      if (!mayApprove(role, policyProposalOf(row))) {
+      if (
+        given.verdict !== "reject" &&
+        !mayApprove(person.role, policyProposalOf(row))
+      ) {
         return { reason: "approval_role_refused" };
       }
-      if (given.verdict !== "approve" && given.verdict !== "reject") {
+      const approved = given.verdict === "approve";
+      if (approved) {
+        const problem = this.effectProblem(row, inside.overlay);
+        if (problem !== null) {
+          return problem;
+        }
+      }
+      const reason = given.reason ?? null;
+      if (
+        (given.verdict !== "approve" && given.verdict !== "reject") ||
+        (approved
+          ? reason !== null
+          : !(refusalReasons as readonly unknown[]).includes(reason))
+      ) {
         return { reason: "invalid_arguments" };
       }
       const shownHash = given.shownHash;
-      const approved = given.verdict === "approve";
       return {
         reason: approved ? "approved" : "declined",
         produce: (now) => {
           this.exec(
-            "INSERT INTO approvals (proposal_id, decision, hash, first_change_at, approver, approver_role, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO approvals (proposal_id, decision, hash, first_change_at, approver, approver_role, decided_at, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             row.id,
             approved ? "approved" : "rejected",
             shownHash,
             inside.firstChange,
-            subject,
-            role,
+            person.subject,
+            person.role,
             now,
+            reason,
           );
           return this.shown(row, inside);
         },
+      };
+    });
+  }
+
+  openSession(opening: SessionOpening): Promise<Session> {
+    return this.guarded(async () => {
+      const given: Partial<SessionOpening> =
+        typeof opening === "object" && opening !== null ? opening : {};
+      if (
+        typeof given.hash !== "string" ||
+        !/^[0-9a-f]{64}$/.test(given.hash) ||
+        typeof given.subject !== "string" ||
+        given.subject.length < 1 ||
+        given.subject.length > 200 ||
+        !given.subject.isWellFormed() ||
+        !(signingRoles as readonly unknown[]).includes(given.role)
+      ) {
+        refuse("a session needs a hash, a subject and a role that may sign");
+      }
+      const hash = given.hash as string;
+      const subject = given.subject as string;
+      const role = given.role as Session["role"];
+      let session: Session | undefined;
+      await this.write((now, nowMs, firstChange) => {
+        const endsAt = new Date(
+          Math.min(
+            nowMs + sessionLifetimeMs,
+            Date.parse(firstChange) + this.lifetimeMs(),
+          ),
+        ).toISOString();
+        this.exec(
+          "INSERT INTO sessions (id_hash, subject, role, began_at, ends_at) VALUES (?, ?, ?, ?, ?)",
+          hash,
+          subject,
+          role,
+          now,
+          endsAt,
+        );
+        session = { subject, role, beganAt: now, endsAt };
+      });
+      return session ?? refuse("the session could not be opened");
+    });
+  }
+
+  closeSession(hash: string): Promise<void> {
+    return this.guarded(async () => {
+      await this.prepare();
+      if (this.hasOverlay() && typeof hash === "string") {
+        this.exec("DELETE FROM sessions WHERE id_hash = ?", hash);
+      }
+    });
+  }
+
+  approvalPage(sessionHash: string): Promise<PageData> {
+    return this.guarded(async () => {
+      await this.prepare();
+      if (!this.hasOverlay()) {
+        return { session: null, firstChangeAt: null, items: [] };
+      }
+      const nowMs = this.now();
+      const firstChange = this.meta("first_change_at") ?? "";
+      const session = this.liveSession(sessionHash, nowMs) ?? null;
+      if (session === null) {
+        return { session, firstChangeAt: firstChange, items: [] };
+      }
+      const rows = this.exec<ProposalRow>(
+        "SELECT id, kind, ticket_id, arguments, proposer, proposer_role, proposed_at, expires_at FROM proposals ORDER BY id DESC",
+      );
+      const approvals = new Map(
+        this.exec<ApprovalRow>(
+          "SELECT proposal_id, decision, hash, first_change_at, approver, approver_role, decided_at, executed_at, executed_by, reason FROM approvals",
+        ).map((approval) => [approval.proposal_id, approval]),
+      );
+      const overlay = this.readOverlay();
+      const redact = redactorFor(overlay);
+      return {
+        session,
+        firstChangeAt: firstChange,
+        items: rows.map((row) => {
+          const approval = approvals.get(row.id);
+          const proposal = proposalView(row, approval, overlay, nowMs);
+          const problem =
+            proposal.status === "pending" || proposal.status === "approved"
+              ? this.effectProblem(row, overlay)
+              : null;
+          return {
+            proposal,
+            proposer: row.proposer,
+            proposerRole: row.proposer_role,
+            hash: proposalHash(firstChange, row),
+            approver: approval?.approver ?? null,
+            approverRole: approval?.approver_role ?? null,
+            cannotRun:
+              problem === null
+                ? null
+                : { reason: problem.reason, why: problem.why ?? null },
+            credited: creditedBy(proposal, overlay),
+            customer: customerShown(row, overlay, redact),
+          };
+        }),
       };
     });
   }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -26,7 +27,8 @@ import { duplicateChargeRefusal, pendingMessage } from "./tools.ts";
 const hour = 60 * 60 * 1000;
 
 const measuredDemo = {
-  firstRead: 28,
+  firstRead: 31,
+  signIn: 1,
   threeReads: 3,
   fieldChange: 2,
   proposeReply: 2,
@@ -35,7 +37,7 @@ const measuredDemo = {
   approveCredit: 2,
   runReply: 4,
   runCredit: 4,
-  deletion: 21,
+  deletion: 22,
 };
 
 const start = async () => {
@@ -149,11 +151,24 @@ const proposed = async (name: string, input: ProposalInput = demoCredit) => {
 const review = async (name: string, id: string) =>
   plain<ProposalReview | null>(sandboxOf(name).reviewProposal(id));
 
-const person = (subject: string, role: AccessRole) => ({
-  session: "approval_page" as const,
-  subject,
-  role,
-});
+let sessions = 0;
+
+const sessionFor = async (
+  name: string,
+  subject: string,
+  role: AccessRole,
+): Promise<string> => {
+  sessions += 1;
+  const hash = createHash("sha256")
+    .update(`${name} ${subject} ${role} ${String(sessions)}`)
+    .digest("hex");
+  await sandboxOf(name).openSession({
+    hash,
+    subject,
+    role: role as "supervisor",
+  });
+  return hash;
+};
 
 const decide = async (
   name: string,
@@ -167,13 +182,15 @@ const decide = async (
 ) =>
   plain<Done<ProposalView>>(
     sandboxOf(name).recordDecision({
-      proposalId: id,
-      shownHash: options.hash ?? (await review(name, id))?.hash ?? "",
-      verdict: options.verdict ?? "approve",
-      approver: person(
+      sessionHash: await sessionFor(
+        name,
         options.subject ?? "test-supervisor",
         options.role ?? "supervisor",
       ),
+      proposalId: id,
+      shownHash: options.hash ?? (await review(name, id))?.hash ?? "",
+      verdict: options.verdict ?? "approve",
+      reason: options.verdict === "reject" ? "wrong_facts" : null,
     }),
   );
 
@@ -289,7 +306,7 @@ describe("a proposal, through the sandbox's own methods", () => {
     expect(await creditsOf(name)).toEqual([]);
   });
 
-  it("refuses a decision by the proposer, in any role, and by a role that may not approve the proposal", async () => {
+  it("refuses a decision by the proposer, in either role it signs in with, and by a role that may not approve the proposal", async () => {
     const name = "who-decides";
     await proposed(name);
     await proposed(name, overCapCredit);
@@ -298,17 +315,11 @@ describe("a proposal, through the sandbox's own methods", () => {
       ticketId: "T-1007",
       customerId: "C-0061",
     });
-    for (const role of ["agent", "supervisor", "admin"] as const) {
+    for (const role of ["supervisor", "admin"] as const) {
       expect(
         await decide(name, "P-1", { subject: "test-agent", role }),
       ).toEqual({ refused: "self_approval" });
     }
-    expect(
-      await decide(name, "P-1", { subject: "an-agent", role: "agent" }),
-    ).toEqual({ refused: "approval_role_refused" });
-    expect(
-      await decide(name, "P-1", { subject: "nobody", role: "anonymous" }),
-    ).toEqual({ refused: "approval_role_refused" });
     expect(await decide(name, "P-2")).toEqual({
       refused: "approval_role_refused",
     });
@@ -323,7 +334,7 @@ describe("a proposal, through the sandbox's own methods", () => {
     ).toMatchObject({ done: { status: "approved" } });
     expect(
       (await auditOf(name)).filter((row) => row.tool === "approval").length,
-    ).toBe(9);
+    ).toBe(6);
   });
 
   it("refuses an approval of a hash that is not the stored proposal's: another proposal's, or one taken before a reset for the same id", async () => {
@@ -566,21 +577,21 @@ describe("a proposal, through the sandbox's own methods", () => {
         !file.includes(".test.") &&
         !file.includes(".fixture."),
     );
-    for (const method of [
-      "recordDecision",
-      "recordCredit",
-      "closeTicket",
-      "eraseCustomer",
-    ]) {
+    for (const [method, callers] of [
+      ["recordDecision", ["approve.ts", "sandbox.ts"]],
+      ["openSession", ["approve.ts", "sandbox.ts"]],
+      ["recordCredit", ["sandbox.ts"]],
+      ["closeTicket", ["sandbox.ts"]],
+      ["eraseCustomer", ["sandbox.ts"]],
+    ] as const) {
       expect(
         sources.filter((file) =>
           readFileSync(`mcp-server/src/${file}`, "utf8").includes(method),
         ),
         method,
-      ).toEqual(["sandbox.ts"]);
+      ).toEqual(callers);
     }
     for (const path of [
-      "/approve",
       "/proposals/P-1/approve",
       "/mcp/approve",
       "/api/approve",
@@ -595,24 +606,29 @@ describe("a proposal, through the sandbox's own methods", () => {
     }
   });
 
-  it("refuses a decision without a person of the approval page", async () => {
+  it("refuses a decision without a live session of the approval page, and a session for a role that may not sign", async () => {
     const name = "no-person";
     await proposed(name);
     const hash = (await review(name, "P-1"))?.hash ?? "";
-    for (const approver of [
-      { subject: "test-supervisor", role: "supervisor" },
-      { session: "mcp", subject: "test-supervisor", role: "supervisor" },
-      { session: "approval_page", subject: "", role: "supervisor" },
-      { session: "approval_page", subject: "test-supervisor", role: "boss" },
-    ]) {
+    const closed = await sessionFor(name, "test-supervisor", "supervisor");
+    await sandboxOf(name).closeSession(closed);
+    const ended = await sessionFor(name, "test-supervisor", "supervisor");
+    await sandboxOf(name).travel(30 * 60 * 1000);
+    for (const sessionHash of ["0".repeat(64), closed, ended, "not a hash"]) {
       await expect(
         sandboxOf(name).recordDecision({
+          sessionHash,
           proposalId: "P-1",
           shownHash: hash,
           verdict: "approve",
-          approver: approver as never,
+          reason: null,
         }),
-      ).rejects.toThrow(/a person signed in on the approval page/);
+      ).rejects.toThrow(/session that made this decision has ended/);
+    }
+    for (const role of ["agent", "anonymous", "boss"] as const) {
+      await expect(
+        sessionFor(name, "someone", role as AccessRole),
+      ).rejects.toThrow(/a subject and a role that may sign/);
     }
     expect((await review(name, "P-1"))?.proposal.status).toBe("pending");
   });
@@ -736,8 +752,20 @@ describe("the rows of the demo path, measured", () => {
     await step("proposeCredit", () =>
       stub.propose(entry("propose_credit"), demoCredit),
     );
-    await step("approveReply", () => decide(name, "P-1"));
-    await step("approveCredit", () => decide(name, "P-2"));
+    let sessionHash = "";
+    await step("signIn", async () => {
+      sessionHash = await sessionFor(name, "test-supervisor", "supervisor");
+    });
+    const approve = async (id: string) =>
+      sandboxOf(name).recordDecision({
+        sessionHash,
+        proposalId: id,
+        shownHash: (await review(name, id))?.hash ?? "",
+        verdict: "approve",
+        reason: null,
+      });
+    await step("approveReply", () => approve("P-1"));
+    await step("approveCredit", () => approve("P-2"));
     await step("runReply", () => execute(name, "P-1"));
     await step("runCredit", () => execute(name, "P-2"));
     await step("deletion", () => stub.reset());
@@ -747,9 +775,11 @@ describe("the rows of the demo path, measured", () => {
       9 * estimatedRows.auditedCall +
       estimatedRows.write +
       2 * estimatedRows.proposal +
+      estimatedRows.session +
+      2 * estimatedRows.auditedCall +
       2 * estimatedRows.execution;
     const written = Object.values(steps).reduce((sum, rows) => sum + rows, 0);
-    expect({ reserved, written }).toEqual({ reserved: 72, written: 70 });
+    expect({ reserved, written }).toEqual({ reserved: 77, written: 75 });
   });
 });
 
@@ -1256,15 +1286,23 @@ describe("the closing reading of #10", () => {
       ticketId: "T-1007",
       body: "Please send the parcel back to Ivy Qureshi, ivy.qureshi94@example.com, not to us.",
     });
+    const unseen = await proposed(name, {
+      kind: "reply",
+      ticketId: "T-1007",
+      body: "Ivy Qureshi will call you.",
+    });
+    await decide(name, reply.id);
     await sandboxOf(name).eraseCustomer("C-0035");
     expect((await review(name, reply.id))?.proposal.draft?.untrusted).toBe(
       "Please send the parcel back to [erased], [erased], not to us.",
     );
-    await decide(name, reply.id);
     const ran = await execute(name, reply.id);
     expect(ran.refused).toBe("invalid_arguments");
     expect(ran.why).toMatch(hiddenByErasure);
     expect(await plain<OutboxRow[]>(sandboxOf(name).outbox())).toEqual([]);
+    const decided = await decide(name, unseen.id);
+    expect(decided.refused).toBe("invalid_arguments");
+    expect(decided.why).toMatch(hiddenByErasure);
     await sandboxOf(name).eraseCustomer("C-0030");
     const word = await propose(name, {
       kind: "reply",
@@ -1351,23 +1389,34 @@ describe("the closing reading of #10", () => {
     ).not.toContain("proposer");
   });
 
-  it("refuses a decision past the sandbox's 24 hours, and a verdict that is neither approve nor reject", async () => {
+  it("refuses a decision past its session's end, a verdict that is neither approve nor reject, and a refusal without a reason of the list", async () => {
     const name = "decision-guards";
     await proposed(name);
     const hash = (await review(name, "P-1"))?.hash ?? "";
-    const decision = (verdict: string) =>
+    const sessionHash = await sessionFor(name, "test-supervisor", "supervisor");
+    const decision = (verdict: string, reason: string | null = null) =>
       plain<Done<ProposalView>>(
         sandboxOf(name).recordDecision({
+          sessionHash,
           proposalId: "P-1",
           shownHash: hash,
           verdict: verdict as "approve",
-          approver: person("test-supervisor", "supervisor"),
+          reason: reason as null,
         }),
       );
     expect(await decision("maybe")).toEqual({ refused: "invalid_arguments" });
+    expect(await decision("reject")).toEqual({ refused: "invalid_arguments" });
+    expect(await decision("reject", "rude")).toEqual({
+      refused: "invalid_arguments",
+    });
+    expect(await decision("approve", "tone")).toEqual({
+      refused: "invalid_arguments",
+    });
     expect((await review(name, "P-1"))?.proposal.status).toBe("pending");
     await sandboxOf(name).travelAfterNextReading(25 * hour);
-    expect(await decision("approve")).toEqual({ refused: "sandbox_expired" });
+    await expect(decision("approve")).rejects.toThrow(
+      /session that made this decision has ended/,
+    );
   });
 
   it("changes the hash with each field it covers", () => {

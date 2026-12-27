@@ -5,6 +5,7 @@ import { type Caller, anonymous } from "./caller.ts";
 import type { Ticket } from "./quota.ts";
 import { toolNames } from "@countersign-desk/core";
 import { createServer, readToolNames } from "./tools.ts";
+import { testSignIn } from "./sign-in.ts";
 import {
   type Exchange,
   call,
@@ -16,6 +17,7 @@ import {
   handlerFor,
   listTools,
   metaFor,
+  protocolVersion,
   rpcError,
   send,
 } from "./exchange.fixture.ts";
@@ -26,6 +28,7 @@ import {
   quotaUnavailableSeconds,
   rateLimitedCode,
   unavailableCode,
+  maxRequestBytes,
   mcpHandler,
   testTokensAllowed,
   viewFor,
@@ -811,6 +814,73 @@ describe("the gate's own limits", () => {
       body: "x".repeat(17 * 1024),
     });
     expect(exchange.status).toBe(413);
+  });
+
+  it("answers 413 on /mcp and on the approval page once a body is over the limit, whatever cancelling the rest does; a body that breaks before the limit stays a failure", async () => {
+    const brokenBody = (
+      breaks: "on cancel" | "after the limit" | "before the limit",
+    ) => {
+      let sent = 0;
+      return new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            if (breaks === "before the limit" && sent >= maxRequestBytes / 2) {
+              controller.error(new Error("the connection broke"));
+              return;
+            }
+            const chunk = new Uint8Array(4096).fill(120);
+            sent += chunk.byteLength;
+            controller.enqueue(chunk);
+            if (breaks === "after the limit" && sent > maxRequestBytes) {
+              controller.error(new Error("the connection broke"));
+            }
+          },
+          cancel() {
+            if (breaks === "on cancel") {
+              throw new Error("cancelling failed");
+            }
+          },
+        },
+        { highWaterMark: 0 },
+      );
+    };
+    const handler = handlerFor({ signIn: testSignIn });
+    const post = (
+      path: "/mcp" | "/sign-in",
+      body: ReadableStream<Uint8Array>,
+    ) =>
+      handler(
+        new Request(`http://localhost${path}`, {
+          method: "POST",
+          duplex: "half",
+          headers:
+            path === "/mcp"
+              ? {
+                  host: "localhost",
+                  "content-type": "application/json",
+                  accept: "application/json, text/event-stream",
+                  "mcp-protocol-version": protocolVersion,
+                }
+              : {
+                  host: "localhost",
+                  origin: "http://localhost",
+                  "content-type": "application/x-www-form-urlencoded",
+                },
+          body,
+        } as RequestInit),
+      );
+    for (const breaks of ["on cancel", "after the limit"] as const) {
+      for (const path of ["/mcp", "/sign-in"] as const) {
+        const answer = await post(path, brokenBody(breaks));
+        expect(answer.status, `${path} ${breaks}`).toBe(413);
+      }
+    }
+    const page = await post("/sign-in", brokenBody("before the limit"));
+    expect(page.status).toBe(500);
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
+    await expect(post("/mcp", brokenBody("before the limit"))).rejects.toThrow(
+      "the connection broke",
+    );
   });
 
   it("refuses another site's Origin before any challenge or metadata", async () => {

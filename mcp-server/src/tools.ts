@@ -38,6 +38,7 @@ import {
   priorities,
   proposalKinds,
   proposalStatuses,
+  refusalReasons,
   seedOrder,
   teams,
 } from "./store.ts";
@@ -267,6 +268,12 @@ const proposal = z.object({
     .nullable()
     .describe("When a person approved or rejected it."),
   executed_at: isoDateTime.nullable().describe("When it ran, once it has."),
+  refusal_reason: z
+    .enum(refusalReasons)
+    .nullable()
+    .describe(
+      "Why the person refused it, from a fixed list, once refused: wrong_facts, off_policy, tone or not_needed_now. Propose again with that in mind.",
+    ),
   approval_needs: z
     .enum(["supervisor", "admin"])
     .nullable()
@@ -309,6 +316,7 @@ const proposalRecord = (view: ProposalView) => ({
   expires_at: view.expiresAt,
   decided_at: view.decidedAt,
   executed_at: view.executedAt,
+  refusal_reason: view.refusalReason,
   approval_needs: view.approvalNeeds,
   draft: view.draft === null ? null : marked(view.draft),
   customer: view.customer,

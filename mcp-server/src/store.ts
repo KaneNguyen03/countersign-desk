@@ -125,6 +125,19 @@ export type ProposalStatus = (typeof proposalStatuses)[number];
 
 export const proposalLifetimeMs = 60 * 60 * 1000;
 
+export const sessionLifetimeMs = 30 * 60 * 1000;
+
+export const refusalReasons = deepFrozen([
+  "wrong_facts",
+  "off_policy",
+  "tone",
+  "not_needed_now",
+] as const);
+export type RefusalReason = (typeof refusalReasons)[number];
+
+export const signingRoles = deepFrozen(["supervisor", "admin"] as const);
+export type SigningRole = (typeof signingRoles)[number];
+
 export const maxNoteLength = 2000;
 
 export const maxReplyLength = 2000;
@@ -345,6 +358,11 @@ const creditTables = deepFrozen([
 const noteAuthor =
   "ALTER TABLE notes ADD COLUMN author TEXT CHECK (author IS NULL OR length(author) BETWEEN 1 AND 200)";
 
+const sessionTables = deepFrozen([
+  `ALTER TABLE approvals ADD COLUMN reason TEXT CHECK (reason IS NULL OR reason IN (${quoted(refusalReasons)}))`,
+  `CREATE TABLE sessions (id_hash TEXT PRIMARY KEY CHECK (length(id_hash) = 64), subject TEXT NOT NULL CHECK (length(subject) BETWEEN 1 AND 200), role TEXT NOT NULL CHECK (role IN (${quoted(signingRoles)})), began_at TEXT NOT NULL, ends_at TEXT NOT NULL) WITHOUT ROWID`,
+]);
+
 const proposalTables = deepFrozen([
   `CREATE TABLE proposals (id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN (${quoted(proposalKinds)})), ticket_id TEXT NOT NULL CHECK (ticket_id GLOB 'T-[0-9][0-9][0-9][0-9]'), arguments TEXT NOT NULL CHECK (length(arguments) BETWEEN 2 AND 20000), proposer TEXT NOT NULL CHECK (length(proposer) BETWEEN 1 AND 200), proposer_role TEXT NOT NULL CHECK (proposer_role IN ('agent', 'supervisor', 'admin')), proposed_at TEXT NOT NULL, expires_at TEXT NOT NULL)`,
   "CREATE TABLE approvals (proposal_id INTEGER PRIMARY KEY, decision TEXT NOT NULL CHECK (decision IN ('approved', 'rejected')), hash TEXT NOT NULL CHECK (length(hash) = 64), first_change_at TEXT NOT NULL, approver TEXT NOT NULL CHECK (length(approver) BETWEEN 1 AND 200), approver_role TEXT NOT NULL CHECK (approver_role IN ('supervisor', 'admin')), decided_at TEXT NOT NULL, executed_at TEXT, executed_by TEXT CHECK (executed_by IS NULL OR length(executed_by) BETWEEN 1 AND 200)) WITHOUT ROWID",
@@ -370,6 +388,7 @@ export const migrations: readonly (readonly string[])[] = deepFrozen([
     "ALTER TABLE audit_log_4 RENAME TO audit_log",
     ...proposalTables,
   ],
+  sessionTables,
 ]);
 
 export const freshSchema: readonly string[] = deepFrozen([
@@ -378,6 +397,7 @@ export const freshSchema: readonly string[] = deepFrozen([
   noteAuthor,
   currentAuditLog("audit_log"),
   ...proposalTables,
+  ...sessionTables,
 ]);
 
 export const schemaVersion = migrations.length;
@@ -387,6 +407,7 @@ export const overlayTables = deepFrozen([
   "proposals",
   "approvals",
   "outbox",
+  "sessions",
   "overlay_meta",
   "ticket_changes",
   "notes",
@@ -797,6 +818,7 @@ export interface ApprovalRow {
   readonly decided_at: IsoDateTime;
   readonly executed_at: IsoDateTime | null;
   readonly executed_by: string | null;
+  readonly reason: RefusalReason | null;
 }
 
 export interface CreditShown {
@@ -817,6 +839,7 @@ export interface ProposalView {
   readonly expiresAt: IsoDateTime;
   readonly decidedAt: IsoDateTime | null;
   readonly executedAt: IsoDateTime | null;
+  readonly refusalReason: RefusalReason | null;
   readonly approvalNeeds: "supervisor" | "admin" | null;
   readonly draft: Untrusted | null;
   readonly customer: string | null;
@@ -836,17 +859,66 @@ export type Executed =
     }
   | { readonly status: "pending"; readonly proposal: ProposalView };
 
-export interface HumanApprover {
-  readonly session: "approval_page";
-  readonly subject: string;
-  readonly role: AccessRole;
-}
-
 export interface DecisionRequest {
+  readonly sessionHash: string;
   readonly proposalId: string;
   readonly shownHash: string;
   readonly verdict: "approve" | "reject";
-  readonly approver: HumanApprover;
+  readonly reason: RefusalReason | null;
+}
+
+export interface SessionOpening {
+  readonly hash: string;
+  readonly subject: string;
+  readonly role: SigningRole;
+}
+
+export interface Session {
+  readonly subject: string;
+  readonly role: SigningRole;
+  readonly beganAt: IsoDateTime;
+  readonly endsAt: IsoDateTime;
+}
+
+export const sessionEnded =
+  "the session that made this decision has ended; sign in again";
+
+export interface CannotRun {
+  readonly reason: string;
+  readonly why: string | null;
+}
+
+export interface CustomerShown {
+  readonly id: string;
+  readonly name: string | null;
+  readonly tickets: readonly {
+    readonly id: string;
+    readonly messages: readonly {
+      readonly at: IsoDateTime;
+      readonly body: Untrusted;
+    }[];
+  }[];
+}
+
+export interface PageItem {
+  readonly proposal: ProposalView;
+  readonly proposer: string;
+  readonly proposerRole: AuditedRole;
+  readonly hash: string;
+  readonly approver: string | null;
+  readonly approverRole: SigningRole | null;
+  readonly cannotRun: CannotRun | null;
+  readonly credited: {
+    readonly beforeCents: number;
+    readonly afterCents: number;
+  } | null;
+  readonly customer: CustomerShown;
+}
+
+export interface PageData {
+  readonly session: Session | null;
+  readonly firstChangeAt: IsoDateTime | null;
+  readonly items: readonly PageItem[];
 }
 
 export interface ProposalReview {
@@ -956,6 +1028,7 @@ export const proposalView = (
     expiresAt: row.expires_at,
     decidedAt: approval?.decided_at ?? null,
     executedAt: approval?.executed_at ?? null,
+    refusalReason: approval?.reason ?? null,
     approvalNeeds: approvalNeedsOf(row),
     draft:
       row.kind === "reply" && typeof given["body"] === "string"

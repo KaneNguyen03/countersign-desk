@@ -16,6 +16,8 @@ export const admissionOutcomes = [
   "needs_sign_in",
   "insufficient_scope",
   "role_refused",
+  "page",
+  "sign_in",
 ] as const;
 
 export type AdmissionOutcome = (typeof admissionOutcomes)[number];
@@ -44,7 +46,9 @@ export type Limit =
   | "anonymous_requests"
   | "requests"
   | "rows"
-  | "sandboxes";
+  | "sandboxes"
+  | "sign_ins"
+  | "principal_sign_ins";
 
 export type Admission =
   | { readonly admitted: true }
@@ -180,6 +184,7 @@ const siteBlocks = {
   rows: persistEvery.rows,
   anonymous_rows: persistEvery.rows,
   sandboxes: 1,
+  sign_ins: persistEvery.sign_ins,
 } as const;
 
 type SiteCounter = keyof typeof siteBlocks;
@@ -417,6 +422,39 @@ export class Ledger {
         persistEvery.requests,
       );
     }
+    const signIns = `${principalName(key)}:sign_ins`;
+    const signingIn = ticket.outcome === "sign_in";
+    const pageRows = ticket.toolCall ? 0 : Math.max(0, ticket.sandboxRows);
+    if (signingIn) {
+      if (!this.room(day, signIns, 1, principalLimits.signInsPerDay)) {
+        return this.refused(day, "principal_sign_ins", untilMidnight);
+      }
+      if (!this.room(day, "sign_ins", 1, dailyCaps.sign_ins)) {
+        return this.refused(day, "sign_ins", untilMidnight);
+      }
+    }
+    if (pageRows > 0 && !this.room(day, "rows", pageRows, dailyCaps.rows)) {
+      return this.refused(day, "rows", untilMidnight);
+    }
+    if (signingIn) {
+      this.reserve(
+        day,
+        signIns,
+        1,
+        principalLimits.signInsPerDay,
+        persistEvery.principal,
+      );
+      this.reserve(
+        day,
+        "sign_ins",
+        1,
+        dailyCaps.sign_ins,
+        persistEvery.sign_ins,
+      );
+    }
+    if (pageRows > 0) {
+      this.reserve(day, "rows", pageRows, dailyCaps.rows, persistEvery.rows);
+    }
     if (!ticket.toolCall) {
       this.countOutcome(day, ticket.outcome, true);
       return { admitted: true };
@@ -543,6 +581,7 @@ export class Ledger {
         sandboxes: used("sandboxes"),
         requests: used("requests"),
         rows: used("rows"),
+        sign_ins: used("sign_ins"),
       },
       persisted,
       outcomes,
