@@ -323,4 +323,29 @@ The review on `workerd` passed `035dacf` with conditions, and the two attackers 
 - A sign-in that fails after the person was checked has already ended the old session.
 - Two credits of the same amount on one order that run in the same millisecond share one before and after.
 
-Once, in a full run of the three suites, the 1 MB body got 500 instead of 413. Alone it passed twice. Cancelling a large upload's stream can fail on this loaded machine, and the handler answers that with 500. The pull request's body reports whether it came back in the three runs on the final head.
+Once, in a full run of the three suites, the 1 MB body got 500 instead of 413. Its cause is in the next section.
+
+## The body of 1 MB
+
+The coordinator would not let a test that failed once reach `main` with a guess, and a client that sends too much should read the plain 413, on `/mcp` as well, since both paths read the body with `bodyBytes`. Run on 27 December 2026.
+
+**The cause in our code.** In `bodyBytes`, `await reader.cancel()` stood before `return tooLarge`. A cancel that rejects, or a stream that broke right after the chunk that passed the limit, threw the decided 413 away: the page answered 500 ("This could not be completed"), and `/mcp` threw out of the handler, which the runtime answers with 500. The test in `auth.test.ts`, "answers 413 on /mcp and on the approval page once a body is over the limit …", builds such bodies (a `cancel` that throws; a stream with a high-water mark of 0 that errors right after the chunk past the limit, so the reader holds that chunk when it breaks). On `950d857`: `Error: cancelling failed`; a probe of all six cases gave `/mcp` "threw" and the page 500 in all four over-limit cases. The fix: once the size is over the limit, cancelling is started and its failure caught, and the answer is 413 without waiting for it. On the new head all four are 413.
+
+**A body that breaks before the limit** stays what it is today: the page answers 500 with its headers ("This could not be completed"), and `/mcp` throws, which the runtime answers with 500. The same test holds both.
+
+**200 requests of 1 MB on `workerd`, to `/sign-in` and to `/mcp`,** through `wrangler`'s test harness, with a load average of 7 to 12 from the machine's other work:
+
+| Code                                                    | Runs | Page: 413 / 500 / socket closed | `/mcp`: 413 / 500 / socket closed |
+| ------------------------------------------------------- | ---- | ------------------------------- | --------------------------------- |
+| `950d857`                                               | 8    | 1,597 / 2 / 1                   | 1,591 / 6 / 3                     |
+| The fix                                                 | 3    | 597 / 3 / 0                     | 590 / 6 / 4                       |
+| No cancel at all (experiment)                           | 2    | 398 / 1 / 1                     | 397 / 2 / 1                       |
+| The rest of the body read before answering (experiment) | 2    | 400 / 0 / 0                     | 400 / 0 / 0                       |
+
+**So a 500 came back, and it has another cause:** wrangler's local proxy in front of the Worker. Miniflare's entry worker forwards each request with `await service.fetch(request)` (`node_modules/miniflare/dist/src/workers/core/entry.worker.js`, line 5900). When the Worker answers 413 before the 1 MB upload is read, that forwarding sometimes rejects with "Network connection lost.", and the proxy answers 500 with its own stack. The proof:
+
+- every 500 body recorded is the proxy's stack, never the page's own error page, even for a page request;
+- in three runs on `950d857` with `bodyBytes` rethrowing its errors under a marked message, the three 500s carried the proxy's message, not the mark;
+- reading the rest of the body before answering removes every 500 and every closed socket (800 of 800), while not cancelling at all keeps them.
+
+Cloudflare has no such proxy in front of the Worker, so this 500 belongs to local runs. It was not run on Cloudflare. Reading the rest of a body before answering would cost a Worker up to the platform's request size for every oversized request, so it was not taken. The approval test's 1 MB request now goes through the plain handler, as the scheme and port cases of R7 do, so the test checks the Worker and not the proxy.
