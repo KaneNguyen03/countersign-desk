@@ -136,10 +136,15 @@ const itemsCredit = (
     : { allowedCents: amount };
 };
 
+export const windowStart = (
+  order: Order,
+  wrote: readonly string[],
+  judgedAt: string,
+) => [...wrote].sort().find((at) => at >= order.placedAt) ?? judgedAt;
+
 export const creditRuling = (given: CreditCase): CreditRuling => {
   const { order, basis, wrote, judgedAt, windowDays } = given;
-  const firstWrote =
-    [...wrote].sort().find((at) => at >= order.placedAt) ?? judgedAt;
+  const firstWrote = windowStart(order, wrote, judgedAt);
   if (order.customer !== given.customer) {
     return refused(
       "not_customers_order",

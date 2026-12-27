@@ -528,11 +528,11 @@ describe("the ledger leaving memory often, as an idle object does", () => {
     expect(day.admittedVisits).toBe(285);
   });
 
-  it("admits 244 of the 285 visits when it leaves memory after 10 idle seconds, then the row share binds", () => {
+  it("admits 230 of the 285 visits when it leaves memory after 10 idle seconds, then the row share binds", () => {
     const day = visits(10);
     expect(day.restarts).toBeGreaterThan(250);
     expect({ admitted: day.admittedVisits, limits: day.limits }).toEqual({
-      admitted: 244,
+      admitted: 230,
       limits: ["rows"],
     });
     expect(day.report.used.rows).toBeGreaterThanOrEqual(day.rowsWritten);

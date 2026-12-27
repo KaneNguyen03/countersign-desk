@@ -1,3 +1,5 @@
+import { approvalPages, isPagePath } from "./approve.ts";
+import { testSignIn, type SignIn } from "./sign-in.ts";
 import {
   getOAuthProtectedResourceMetadataUrl,
   hostHeaderValidationResponse,
@@ -165,6 +167,8 @@ const limits: readonly Limit[] = [
   "requests",
   "rows",
   "sandboxes",
+  "sign_ins",
+  "principal_sign_ins",
 ];
 
 const isAdmission = (value: unknown): value is Admission =>
@@ -197,7 +201,9 @@ export class RefusalCache {
 
   private keyOf(ticket: Ticket, limit: Limit) {
     const who = this.whoKey(ticket.who);
-    return limit === "principal_window" || limit === "principal_day"
+    return limit === "principal_window" ||
+      limit === "principal_day" ||
+      limit === "principal_sign_ins"
       ? `${limit} ${who}`
       : limit === "sandboxes"
         ? `sandboxes ${ticket.who.kind === "subject" ? ticket.who.sandbox : ""}`
@@ -209,6 +215,8 @@ export class RefusalCache {
       limit === "principal_window" ||
       limit === "requests" ||
       (limit === "anonymous_requests" && ticket.who.kind === "address") ||
+      ((limit === "sign_ins" || limit === "principal_sign_ins") &&
+        ticket.outcome === "sign_in") ||
       (ticket.toolCall &&
         limit !== "anonymous_requests" &&
         (limit !== "rows" || ticket.sandboxRows > 0) &&
@@ -266,6 +274,8 @@ export interface McpConfig {
   readonly refusals?: RefusalCache;
   readonly quotaTimeoutMs?: number;
   readonly now?: () => number;
+  readonly signIn?: SignIn | null;
+  readonly assets?: Fetcher | null;
 }
 
 const metadataUrl = (resource: string) =>
@@ -418,7 +428,12 @@ const rowsOfCall = (caller: Caller, name: unknown, refused: boolean) =>
     : estimatedRows.auditedCall +
       (!refused && isToolName(name) ? rowsOfKind[toolKinds[name]] : 0);
 
-const limitTexts: Readonly<Record<Limit, string>> = {
+export const isPrincipalLimit = (limit: Limit) =>
+  limit === "principal_window" ||
+  limit === "principal_day" ||
+  limit === "principal_sign_ins";
+
+export const limitTexts: Readonly<Record<Limit, string>> = {
   principal_window: `Too many requests from you: at most ${String(principalLimits.requestsPerWindow)} in ${String(principalLimits.windowSeconds)} seconds.`,
   principal_day: `You have made today's tool calls: at most ${String(principalLimits.anonymousToolCallsPerDay)} a day without a token and ${String(principalLimits.signedInToolCallsPerDay)} with one.`,
   tool_calls: "Countersign Desk has used today's share of tool calls.",
@@ -430,6 +445,8 @@ const limitTexts: Readonly<Record<Limit, string>> = {
   rows: "Countersign Desk has used today's share of storage writes.",
   sandboxes:
     "Countersign Desk has opened today's share of sandboxes, and yours is not one of them.",
+  sign_ins: "Countersign Desk has taken today's share of sign-ins.",
+  principal_sign_ins: `You have signed in ${String(principalLimits.signInsPerDay)} times today from this address, the most a day.`,
 };
 
 export const rateLimitedCode = -31429;
@@ -460,9 +477,7 @@ const limitResponse = (
   id: string | number | null,
 ) => {
   const seconds = Math.max(1, Math.ceil(admission.retryAfterSeconds));
-  const principal =
-    admission.limit === "principal_window" ||
-    admission.limit === "principal_day";
+  const principal = isPrincipalLimit(admission.limit);
   return limited(
     id,
     principal ? 429 : 503,
@@ -560,11 +575,35 @@ export const mcpHandler = (config: McpConfig) => {
     }
   };
   const hostnames = [...config.hostnames];
+  const pages = approvalPages({
+    hostnames,
+    sandboxes: config.sandboxes,
+    signIn: config.signIn ?? null,
+    assets: config.assets ?? null,
+    admitted,
+    limitText: (admission) => {
+      const seconds = Math.max(1, Math.ceil(admission.retryAfterSeconds));
+      const principal = isPrincipalLimit(admission.limit);
+      return {
+        status: principal ? 429 : 503,
+        text: `${limitTexts[admission.limit]}${principal ? "" : " This demo shares a small free allowance with another project."}`,
+        seconds,
+      };
+    },
+    readBody: async (request) => {
+      const body = await bodyBytes(request);
+      return body === tooLarge ? null : body;
+    },
+    now,
+  });
   const metadataPath =
     config.resource === null
       ? null
       : new URL(metadataUrl(config.resource)).pathname;
   return async (request: Request): Promise<Response> => {
+    if (isPagePath(new URL(request.url).pathname)) {
+      return pages(request);
+    }
     const rejected =
       hostHeaderValidationResponse(request, hostnames) ??
       originValidationResponse(request, hostnames);
@@ -675,6 +714,10 @@ export const configFrom = (env: Env): McpConfig => {
     verify: testTokensAllowed(textOf(env.TEST_TOKENS), hostnames)
       ? staticTestTokens
       : null,
+    signIn: testTokensAllowed(textOf(env.TEST_TOKENS), hostnames)
+      ? testSignIn
+      : null,
+    assets: env.ASSETS,
     sandboxes: env.SANDBOX,
   };
 };

@@ -8,6 +8,7 @@ export const dailyCaps = deepFrozen({
   sandboxes: 300,
   requests: 30000,
   rows: 20000,
+  sign_ins: 300,
 });
 
 export type DailyCap = keyof typeof dailyCaps;
@@ -20,6 +21,7 @@ export const principalLimits = deepFrozen({
   requestsPerWindow: 600,
   anonymousToolCallsPerDay: 300,
   signedInToolCallsPerDay: 600,
+  signInsPerDay: 20,
 });
 
 export const persistEvery = deepFrozen({
@@ -29,6 +31,7 @@ export const persistEvery = deepFrozen({
   rows: 500,
   principal: 10,
   outcome: 100,
+  sign_ins: 10,
 });
 
 export const estimatedRows = deepFrozen({
@@ -36,5 +39,6 @@ export const estimatedRows = deepFrozen({
   write: 2,
   proposal: 6,
   execution: 5,
-  firstCallOfSandbox: 30,
+  firstCallOfSandbox: 33,
+  session: 2,
 });
