@@ -3,6 +3,7 @@ import {
   type ToolKind,
   escaped,
   markedDraft,
+  signingRoleWords,
   toolKinds,
   toolNames,
   toolPermissions,
@@ -144,4 +145,90 @@ ${scopeList(facts.scopes)}
 <div class="actions"><button class="button-primary" type="submit" name="decision" value="approve">Sign the agent in to this sandbox</button>
 <button class="button-secondary" type="submit" name="decision" value="deny">Refuse: the app gets nothing</button></div>
 </form>`;
+};
+
+const signingRoles = ["supervisor", "admin"] as const;
+
+export type SigningRole = (typeof signingRoles)[number];
+
+export const isSigningRole = (value: unknown): value is SigningRole =>
+  signingRoles.some((role) => role === value);
+
+const mono = (text: string) => `<strong class="mono">${escaped(text)}</strong>`;
+
+export interface PersonFacts {
+  readonly site: string;
+  readonly authHost: string;
+  readonly code: string;
+  readonly endsAt: number;
+}
+
+export const personPage = (facts: PersonFacts) => {
+  const siteHost = new URL(facts.site).host;
+  const roles = signingRoles
+    .map(
+      (role) =>
+        `<div class="choice"><input type="radio" name="role" id="role-${role}" value="${role}" required><label for="role-${role}"><strong>${roleNames[role]}</strong> <span>${escaped(signingRoleWords[role])}</span></label></div>`,
+    )
+    .join("");
+  return `<h1>Sign in to sign proposals on ${escaped(siteHost)}</h1>
+<p class="lead">This page is on ${mono(facts.authHost)}, the sign-in of Countersign Desk. It signs you in on ${mono(siteHost)} as the person of this browser. Only a page on ${mono(siteHost)} can sign a proposal of this demo; a page on any other host cannot, whatever it shows.</p>
+<section aria-labelledby="who"><h2 id="who">Who you are</h2>
+<p>No password is asked for. This browser is known here by the cookie it got when it opened an agent's sign-in page, and nothing else about you is kept. You and the agents this browser signed in share one sandbox under two names that never equal each other: they propose, and you decide. Nobody can approve what they proposed themselves.</p></section>
+<section aria-labelledby="until"><h2 id="until">For how long</h2>
+<p>This browser's sandbox, and every sign-in from it, end at ${escaped(utc(facts.endsAt))}, 24 hours after this browser got its cookie here. A session on ${mono(siteHost)} lasts 30 minutes, and never past that end.</p></section>
+<form method="post" action="${escaped(facts.site)}/sign-in/back" class="sign-in">
+<input type="hidden" name="code" value="${escaped(facts.code)}">
+<fieldset><legend>Sign in as</legend>${roles}
+<p class="note">One visitor plays both sides in this demo, so choose the role you want to sign with. It decides what you may approve.</p></fieldset>
+<button class="button-primary" type="submit">Sign in on ${escaped(siteHost)}</button>
+</form>
+<p>This form works once, within 10 minutes, and only in the browser that started this sign-in on ${mono(siteHost)}.</p>
+<p><a href="/sign-ins">See or end the sign-ins of this browser's agents</a></p>`;
+};
+
+export const noAgentPage = (site: string) => {
+  const siteHost = new URL(site).host;
+  return `<h1>No agent is signed in from this browser</h1>
+<div id="news" class="news news-deny" role="alert" tabindex="-1" autofocus><p>This browser has not opened an agent's sign-in page here in the last 24 hours, or it keeps no cookie from here. So it has no sandbox, and there is nobody to sign you in as. Nothing was changed.</p></div>
+<p>Sign your agent in first, from its app and in this browser: add the server ${mono(`${site}/sandbox/mcp`)} and follow the sign-in page it opens. Then open the address the agent gives you for a proposal, in this same browser.</p>
+<p>No password is asked for, here or there. Only a page on ${mono(siteHost)} can sign a proposal of this demo.</p>`;
+};
+
+export interface SignInFacts {
+  readonly id: string;
+  readonly app: string | null;
+  readonly role: string | null;
+  readonly scopes: readonly string[];
+  readonly createdAt: number;
+  readonly expiresAt: number | null;
+}
+
+export const signInsNotices = {
+  ended:
+    "The sign-in was ended, and its tokens were deleted. A request checked where this was done fails from now on. Cloudflare says KV, which keeps the tokens, can take 60 seconds or more to show a deletion in its other locations, so a request checked in one of those may still pass for that long.",
+  gone: "That sign-in had already ended, so nothing was changed.",
+} as const;
+
+export const signInsPage = (
+  grants: readonly SignInFacts[],
+  notice: keyof typeof signInsNotices | null,
+) => {
+  const news =
+    notice === null
+      ? ""
+      : `<div id="news" class="news ${notice === "ended" ? "news-done" : "news-deny"}" role="status" tabindex="-1" autofocus><p>${escaped(signInsNotices[notice])}</p></div>`;
+  const items = grants
+    .map(
+      (
+        grant,
+      ) => `<li class="card grant"><h2>${grant.app === null ? "An app that gave no name" : `An app that calls itself <strong>${shownName(grant.app)}</strong>`}</h2>
+<p>${grant.app === null ? "" : "The name is its own claim. "}Signed in at ${escaped(utc(grant.createdAt))}${grant.role !== null && isAgentRole(grant.role) ? ` as ${escaped(roleNames[grant.role].toLowerCase())}` : ""}${grant.expiresAt === null ? "" : `, until ${escaped(utc(grant.expiresAt))}`}. It may:</p>
+${scopeList(grant.scopes.filter((scope) => Object.hasOwn(scopeWords, scope)))}
+<form method="post" action="/sign-ins"><input type="hidden" name="grant" value="${escaped(grant.id)}"><button class="button-secondary" type="submit">End this sign-in</button></form></li>`,
+    )
+    .join("");
+  return `${news}<h1>The sign-ins of this browser's agents</h1>
+<p class="lead">Each app signed in from this browser, until its sign-in ends. Ending one deletes its tokens, so it can call the sandbox no more until it is signed in again.</p>
+${grants.length === 0 ? "<p>No agent is signed in from this browser now.</p>" : `<ul class="grants">${items}</ul>`}`;
 };

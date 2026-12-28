@@ -7,6 +7,7 @@ import {
   markedDraft,
   mayApprove,
   paidLineCents,
+  signingRoleWords,
   world,
 } from "@countersign-desk/core";
 import type { SignInChoice } from "./sign-in.ts";
@@ -243,8 +244,12 @@ const noticeFits = (
   }
 };
 
-export const signedInBlock = (session: Session, signOutToken: string) =>
-  `<div class="who"><p>Signed in as <strong>${markedDraft(session.subject)}</strong>, ${escaped(session.role)}, until ${escaped(utc(session.endsAt))}</p><form method="post" action="/sign-out"><input type="hidden" name="token" value="${escaped(signOutToken)}"><button class="button-quiet" type="submit">Sign out</button></form></div>`;
+export const signedInBlock = (
+  session: Session,
+  signOutToken: string,
+  signInsUrl: string | null = null,
+) =>
+  `<div class="who"><p>Signed in as <strong>${session.subject.startsWith("person-") ? "the person of this browser" : markedDraft(session.subject)}</strong>, ${escaped(session.role)}, until ${escaped(utc(session.endsAt))}</p>${signInsUrl === null ? "" : `<p><a href="${escaped(signInsUrl)}">The sign-ins of this browser's agents</a></p>`}<form method="post" action="/sign-out"><input type="hidden" name="token" value="${escaped(signOutToken)}"><button class="button-quiet" type="submit">Sign out</button></form></div>`;
 
 export const layout = (
   title: string,
@@ -630,7 +635,7 @@ export const signInPage = (
   const roles = (["supervisor", "admin"] as const)
     .map(
       (role) =>
-        `<div class="choice"><input type="radio" name="role" id="role-${role}" value="${role}" required><label for="role-${role}"><strong>${role === "supervisor" ? "Supervisor" : "Admin"}</strong> <span>${role === "supervisor" ? "replies, closures and credits up to 50.00 USD" : "everything, credits above 50.00 USD and erasures"}</span></label></div>`,
+        `<div class="choice"><input type="radio" name="role" id="role-${role}" value="${role}" required><label for="role-${role}"><strong>${role === "supervisor" ? "Supervisor" : "Admin"}</strong> <span>${signingRoleWords[role]}</span></label></div>`,
     )
     .join("");
   return `${news}<h1>Sign in to decide</h1>
@@ -640,6 +645,24 @@ export const signInPage = (
 <fieldset${error === null ? "" : ' aria-invalid="true"'}><legend>Who is signing in?</legend>${error === null ? "" : `<p id="sign-in-error" class="field-error">${escaped(error)}</p>`}${people}</fieldset>
 <fieldset><legend>Sign in as</legend>${roles}</fieldset>
 <button class="button-primary" type="submit">Sign in for 30 minutes</button>
+</form>`;
+};
+
+export const browserSignInPage = (
+  siteHost: string,
+  authHost: string,
+  returnTo: string,
+  notice: string | null,
+) => {
+  const site = `<strong class="mono">${escaped(siteHost)}</strong>`;
+  return `${notice === null ? "" : newsBlock(notice, "alert")}<h1>Sign in to sign proposals</h1>
+<p class="lead">You are on ${site}. Only a page on ${site} can sign a proposal of Countersign Desk; a page on any other host cannot, whatever it shows.</p>
+<p>No password is asked for, here or on the next step. The sign-in goes on at <strong class="mono">${escaped(authHost)}</strong>, which knows this browser from when it opened an agent's sign-in page, and comes back here. You sign in as the person of this browser, in the sandbox its agents work in, under a name that is never theirs, so nobody approves what they proposed.</p>
+<p>If this browser has not signed an agent in yet, the next steps say so, and nobody is signed in.</p>
+<p>A browser keeps one sandbox for at most 24 hours, and you can sign in to it only until then. A session here lasts 30 minutes, and never past that end.</p>
+<form method="post" action="/sign-in" class="sign-in">
+<input type="hidden" name="return" value="${escaped(returnTo)}">
+<button class="button-primary" type="submit">Continue on ${escaped(authHost)}</button>
 </form>`;
 };
 

@@ -14,6 +14,9 @@ export const dailyCaps = deepFrozen({
   oauth_registrations: 50,
   oauth_tokens: 100,
   oauth_revocations: 30,
+  oauth_listings: 60,
+  person_requests: 3000,
+  decisions: 300,
 });
 
 export type DailyCap = keyof typeof dailyCaps;
@@ -36,6 +39,9 @@ export const countedSteps = deepFrozen({
   oauth_registration: { cap: "oauth_registrations", perPrincipal: 6 },
   oauth_token: { cap: "oauth_tokens", perPrincipal: 20 },
   oauth_revocation: { cap: "oauth_revocations", perPrincipal: 10 },
+  oauth_listing: { cap: "oauth_listings", perPrincipal: 10 },
+  person_page: { cap: "person_requests", perPrincipal: 300 },
+  decision: { cap: "decisions", perPrincipal: 30 },
 } as const);
 
 export type CountedStep = keyof typeof countedSteps;
@@ -61,4 +67,5 @@ export const estimatedRows = deepFrozen({
   execution: 5,
   firstCallOfSandbox: 33,
   session: 2,
+  browserSession: 4,
 });

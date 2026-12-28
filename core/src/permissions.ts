@@ -131,6 +131,13 @@ export type ApprovalAction = (typeof approvalActions)[number];
 
 export const creditApprovalCapCents = world.policy.supervisorCreditLimitCents;
 
+const capWords = `${(creditApprovalCapCents / 100).toFixed(2)} USD`;
+
+export const signingRoleWords = deepFrozen({
+  supervisor: `replies, closures and credits up to ${capWords}`,
+  admin: `everything, credits above ${capWords} and erasures`,
+});
+
 export const approvalPermissions: {
   readonly [R in AccessRole]: { readonly [A in ApprovalAction]: Decision };
 } = deepFrozen({

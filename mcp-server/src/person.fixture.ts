@@ -5,6 +5,7 @@ export { Quota } from "./quota-object.ts";
 export { ClockedSandbox } from "./sandbox.fixture.ts";
 
 const personIn = (sandbox: string): SignIn => ({
+  kind: "test",
   choices: [
     {
       id: "lead",

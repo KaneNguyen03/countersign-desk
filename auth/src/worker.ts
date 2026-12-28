@@ -22,16 +22,23 @@ import {
   identityCookieOf,
   identityFrom,
   identityLifetimeSeconds,
+  isChallenge,
   newIdentity,
+  personCodeOf,
   principalsOf,
   setIdentityCookie,
 } from "./identity.ts";
 import {
   type AgentRole,
+  type SignInFacts,
   consentPage,
   isAgentRole,
   layout,
   messagePage,
+  noAgentPage,
+  personPage,
+  signInsNotices,
+  signInsPage,
 } from "./page.ts";
 
 export interface GrantProps {
@@ -49,6 +56,11 @@ const isGrantProps = (value: unknown): value is GrantProps =>
   typeof value.sandbox === "string" &&
   "endsAt" in value &&
   typeof value.endsAt === "number";
+
+export interface GrantMetadata {
+  readonly role: AgentRole;
+  readonly app: string | null;
+}
 
 const shortestTokenSeconds = 60;
 
@@ -95,7 +107,8 @@ export type Step =
   | "oauth_grant"
   | "oauth_registration"
   | "oauth_token"
-  | "oauth_revocation";
+  | "oauth_revocation"
+  | "oauth_listing";
 
 export interface AuthTicket {
   readonly at: number;
@@ -207,31 +220,57 @@ const assetPaths = new Map([
 const limitWords: Readonly<Record<string, readonly [string, string]>> = {
   principal_window: [
     "Too many requests from this address",
-    "This address sent more than 600 requests in a minute. Nothing was given to the app. Try again in a minute.",
+    "This address sent more than 600 requests in a minute. {nothing} Try again in a minute.",
   ],
   oauth_grants: [
     "Today's sign-ins are used up",
-    "Countersign Desk signs in at most 30 agents a day, and today's 30 are done. Nothing was given to the app. Sign-in opens again at 00:00 UTC; the read-only address needs no sign-in and still works.",
+    "Countersign Desk signs in at most 30 agents a day, and today's 30 are done. {nothing} Sign-in opens again at 00:00 UTC; the read-only address needs no sign-in and still works.",
   ],
   principal_oauth_grants: [
     "This address has signed in enough agents today",
-    "One address may sign in 3 agents a day, and this one has. Nothing was given to the app. Sign-in opens again at 00:00 UTC.",
+    "One address may sign in 3 agents a day, and this one has. {nothing} Sign-in opens again at 00:00 UTC.",
+  ],
+  oauth_listings: [
+    "Today's lists are used up",
+    "This demo shares a small free allowance with another project, and today's share of sign-in lists is used up. {nothing} The list opens again at 00:00 UTC, and every sign-in still ends by itself at the time it was given.",
+  ],
+  principal_oauth_listings: [
+    "This address has opened the list enough today",
+    "One address may open the list of sign-ins 10 times a day, and this one has. {nothing} It opens again at 00:00 UTC.",
+  ],
+  oauth_revocations: [
+    "Today's endings are used up",
+    "This demo shares a small free allowance with another project, and today's share of ended sign-ins and tokens is used up. {nothing} A sign-in still ends by itself at the time it was given.",
+  ],
+  principal_oauth_revocations: [
+    "This address has ended enough sign-ins today",
+    "One address may end 10 sign-ins or tokens a day, and this one has. {nothing} It may end more after 00:00 UTC.",
   ],
 };
 
 const shareWords = [
   "Today's share is used up",
-  "This demo shares a small free allowance with another project, and today's share of sign-ins is used up. Nothing was given to the app. Sign-in opens again at 00:00 UTC.",
+  "This demo shares a small free allowance with another project, and today's share of sign-ins is used up. {nothing} Sign-in opens again at 00:00 UTC.",
 ] as const;
 
 const addressWords = [
   "Too many sign-in requests from this address",
-  "This address has asked for more than a sign-in needs today. Nothing was given to the app. Try again after 00:00 UTC.",
+  "This address has asked for more than a sign-in needs today. {nothing} Try again after 00:00 UTC.",
 ] as const;
 
-const wordsOf = (limit: string) =>
-  limitWords[limit] ??
-  (limit.startsWith("principal_") ? addressWords : shareWords);
+const nothingDone = (path: string) =>
+  path === "/sign-ins"
+    ? "Nothing was changed."
+    : path === "/person"
+      ? "Nobody was signed in."
+      : "Nothing was given to the app.";
+
+const wordsOf = (limit: string, path: string) => {
+  const [heading, text] =
+    limitWords[limit] ??
+    (limit.startsWith("principal_") ? addressWords : shareWords);
+  return [heading, text.replace("{nothing}", nothingDone(path))] as const;
+};
 
 export interface AuthDeps {
   readonly config: AuthConfig | null;
@@ -391,6 +430,9 @@ const stepOf = (
   if (path === "/authorize") {
     return request.method !== "POST" ? "oauth_consent" : "oauth";
   }
+  if (path === "/sign-ins") {
+    return request.method === "POST" ? "oauth_revocation" : "oauth_listing";
+  }
   if (request.method !== "POST") {
     return "oauth";
   }
@@ -404,6 +446,152 @@ const stepOf = (
   return (grant ?? "") === "" && form.has("token")
     ? "oauth_revocation"
     : "oauth_token";
+};
+
+type Once = (
+  key: string,
+  busy: () => Response,
+  work: () => Promise<Response>,
+) => Promise<Response>;
+
+interface PersonRequest {
+  readonly request: Request;
+  readonly url: URL;
+  readonly config: AuthConfig;
+  readonly fields: URLSearchParams | null;
+  readonly oauth: ReturnType<OAuthAuthorizationServer<AuthEnv>["getOAuthApi"]>;
+  readonly kv: KVNamespace;
+  readonly nowSeconds: number;
+  readonly once: Once;
+}
+
+const grantIdShape = /^[A-Za-z0-9_-]{1,64}$/;
+
+const see = (location: string) =>
+  new Response(null, {
+    status: 303,
+    headers: { location, "cache-control": "no-store" },
+  });
+
+const metadataOf = (value: unknown): Partial<GrantMetadata> =>
+  typeof value === "object" && value !== null
+    ? (value as Partial<GrantMetadata>)
+    : {};
+
+const personRoutes = async (asked: PersonRequest): Promise<Response> => {
+  const { request, url, config, nowSeconds } = asked;
+  const identity = await identityFrom(
+    config.secret,
+    identityCookieOf(request),
+    nowSeconds,
+  );
+  if (identity === null) {
+    return html(200, "No agent yet", noAgentPage(config.site));
+  }
+  const principals = await principalsOf(config.secret, identity);
+  if (!servable(principals)) {
+    return plain(500, "This sign-in could not make a usable identity.");
+  }
+  if (url.pathname === "/person") {
+    const challenges = url.searchParams.getAll("code_challenge");
+    const [challenge] = challenges;
+    if (challenges.length !== 1 || !isChallenge(challenge)) {
+      return html(
+        400,
+        "Not a sign-in",
+        messagePage(
+          "This sign-in request cannot be used",
+          `It did not come from the sign-in on ${new URL(config.site).host}, which starts every person's sign-in. Nobody was signed in. Start again there.`,
+        ),
+      );
+    }
+    const answer = html(
+      200,
+      "Sign in to sign proposals",
+      personPage({
+        site: config.site,
+        authHost: url.host,
+        code: await personCodeOf(
+          config.secret,
+          principals,
+          challenge,
+          nowSeconds,
+        ),
+        endsAt: principals.endsAt,
+      }),
+      {},
+      config.site,
+    );
+    answer.headers.set("referrer-policy", "strict-origin");
+    return answer;
+  }
+  if (request.method !== "POST") {
+    const notice = url.searchParams.get("notice");
+    const listed = await asked.oauth.listUserGrants(principals.agent);
+    const grants: SignInFacts[] = listed.items
+      .filter(
+        (grant) =>
+          grant.expiresAt === undefined || grant.expiresAt > nowSeconds,
+      )
+      .map((grant) => {
+        const metadata = metadataOf(grant.metadata);
+        return {
+          id: grant.id,
+          app: typeof metadata.app === "string" ? metadata.app : null,
+          role: typeof metadata.role === "string" ? metadata.role : null,
+          scopes: grant.scope,
+          createdAt: grant.createdAt,
+          expiresAt: grant.expiresAt ?? null,
+        };
+      })
+      .sort((first, second) => second.createdAt - first.createdAt);
+    return html(
+      200,
+      "Sign-ins",
+      signInsPage(
+        grants,
+        notice !== null && Object.hasOwn(signInsNotices, notice)
+          ? (notice as keyof typeof signInsNotices)
+          : null,
+      ),
+    );
+  }
+  const fields = asked.fields ?? new URLSearchParams();
+  const grant = fields.get("grant") ?? "";
+  if (
+    [...fields.keys()].some((name) => name !== "grant") ||
+    fields.getAll("grant").length !== 1 ||
+    !grantIdShape.test(grant)
+  ) {
+    return html(
+      400,
+      "Refused",
+      messagePage(
+        "This form was refused",
+        "It held a choice this page did not offer. Nothing was changed.",
+      ),
+    );
+  }
+  return asked.once(
+    await agentKey(principals.agent),
+    () =>
+      html(
+        503,
+        "Busy",
+        messagePage(
+          "Another request for this browser's agent is being answered",
+          "Nothing was changed yet. Try again in a moment.",
+        ),
+        { "retry-after": "1" },
+      ),
+    async () => {
+      if ((await asked.kv.get(`grant:${principals.agent}:${grant}`)) === null) {
+        return see("/sign-ins?notice=gone");
+      }
+      await asked.oauth.revokeGrant(grant, principals.agent);
+      return see("/sign-ins?notice=ended");
+    },
+  );
 };
 
 export const authHandler =
@@ -422,22 +610,29 @@ export const authHandler =
     const known =
       asset !== null ||
       path === "/authorize" ||
+      path === "/person" ||
+      path === "/sign-ins" ||
       path === "/oauth/token" ||
       path === "/oauth/register" ||
       path.startsWith("/.well-known/");
     if (!known) {
       return plain(404, "There is no such page here.");
     }
-    if (
-      path === "/authorize" &&
-      !["GET", "HEAD", "POST"].includes(request.method)
-    ) {
+    const methods =
+      path === "/person"
+        ? ["GET", "HEAD"]
+        : path === "/authorize" || path === "/sign-ins"
+          ? ["GET", "HEAD", "POST"]
+          : null;
+    if (methods !== null && !methods.includes(request.method)) {
       return plain(405, "This page does not take that method.", {
-        allow: "GET, HEAD, POST",
+        allow: methods.join(", "),
       });
     }
+    const pagePath =
+      path === "/authorize" || path === "/person" || path === "/sign-ins";
     if (
-      path === "/authorize" &&
+      pagePath &&
       request.method === "POST" &&
       !sameOrigin(request, config.issuer)
     ) {
@@ -452,12 +647,14 @@ export const authHandler =
     }
     const readsForm =
       request.method === "POST" &&
-      (path === "/authorize" || path === "/oauth/token");
+      (path === "/authorize" ||
+        path === "/oauth/token" ||
+        path === "/sign-ins");
     const form = readsForm ? await readForm(request) : null;
     if (readsForm && form === null) {
       return plain(413, "The request is too large.");
     }
-    const pageLike = path === "/authorize" || asset !== null;
+    const pageLike = pagePath || asset !== null;
     const admit = async (step: Step): Promise<Response | null> => {
       let admission: AuthAdmission | null;
       try {
@@ -486,7 +683,7 @@ export const authHandler =
               "Unavailable",
               messagePage(
                 "Sign-in could not check its daily limits",
-                "So it refused this request, and nothing was given to the app. Try again in a minute.",
+                `So it refused this request. ${nothingDone(path)} Try again in a minute.`,
               ),
               { "retry-after": "30" },
             )
@@ -503,7 +700,7 @@ export const authHandler =
       const seconds = String(
         Math.max(1, Math.ceil(admission.retryAfterSeconds)),
       );
-      const [heading, text] = wordsOf(admission.limit);
+      const [heading, text] = wordsOf(admission.limit, path);
       const status = admission.limit.startsWith("principal_") ? 429 : 503;
       return pageLike
         ? html(status, heading, messagePage(heading, text), {
@@ -534,7 +731,7 @@ export const authHandler =
                 "Unavailable",
                 messagePage(
                   "Sign-in could not check that this is used once",
-                  "So it refused this request, and nothing was given to the app. Try again in a minute.",
+                  `So it refused this request. ${nothingDone(path)} Try again in a minute.`,
                 ),
                 { "retry-after": "30" },
               )
@@ -579,8 +776,8 @@ export const authHandler =
       request.headers.has("sec-purpose") ||
       (request.headers.get("purpose") ?? "").toLowerCase() === "prefetch";
     if (
-      path === "/authorize" &&
-      !consentPost &&
+      pagePath &&
+      request.method !== "POST" &&
       (speculative || (destination !== null && destination !== "document"))
     ) {
       return plain(403, "The sign-in page opens only as a page of its own.");
@@ -597,6 +794,18 @@ export const authHandler =
       return file.ok ? file : plain(404, "There is no such page here.");
     }
     const server = serverOf(config, deps.now);
+    if (path === "/person" || path === "/sign-ins") {
+      return personRoutes({
+        request,
+        url,
+        config,
+        fields: form,
+        oauth: server.getOAuthApi(deps.env),
+        kv: deps.env.OAUTH_KV,
+        nowSeconds: Math.floor(deps.now() / 1000),
+        once,
+      });
+    }
     if (path !== "/authorize") {
       const key = onceKeyOf(form);
       return key === null
@@ -729,10 +938,17 @@ export const authHandler =
             return full;
           }
           const approved = await oauth.approveConsent(request, handle);
+          const client = await oauth.lookupClient(approved.request.clientId);
           const { redirectTo } = await oauth.completeAuthorization({
             request: approved.request,
             userId: principals.agent,
-            metadata: {},
+            metadata: {
+              role,
+              app:
+                typeof client?.clientName === "string"
+                  ? [...client.clientName].slice(0, 1000).join("")
+                  : null,
+            } satisfies GrantMetadata,
             scope: grantedScopes(approved.request.scope),
             props: {
               role,

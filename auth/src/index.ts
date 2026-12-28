@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { type AuthEnv, authConfigOf } from "./config.ts";
+import { personFromCode } from "./identity.ts";
 import { authHandler, serverOf } from "./worker.ts";
 
 type Env = AuthEnv & {
@@ -58,6 +59,19 @@ export class AuthServer extends WorkerEntrypoint<Env> {
         },
       );
     }
+  }
+
+  async personOf(code: unknown, verifier: unknown): Promise<unknown> {
+    const deps = this.deps();
+    if (deps.config === null) {
+      return null;
+    }
+    return personFromCode(
+      deps.config.secret,
+      code,
+      verifier,
+      Math.floor(deps.now() / 1000),
+    );
   }
 
   async validateToken(resource: string, token: string): Promise<unknown> {

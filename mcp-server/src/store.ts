@@ -358,6 +358,10 @@ const creditTables = deepFrozen([
 const noteAuthor =
   "ALTER TABLE notes ADD COLUMN author TEXT CHECK (author IS NULL OR length(author) BETWEEN 1 AND 200)";
 
+const signInCodeTables = deepFrozen([
+  "CREATE TABLE sign_in_codes (nonce_hash TEXT PRIMARY KEY CHECK (length(nonce_hash) = 64), used_at TEXT NOT NULL) WITHOUT ROWID",
+]);
+
 const sessionTables = deepFrozen([
   `ALTER TABLE approvals ADD COLUMN reason TEXT CHECK (reason IS NULL OR reason IN (${quoted(refusalReasons)}))`,
   `CREATE TABLE sessions (id_hash TEXT PRIMARY KEY CHECK (length(id_hash) = 64), subject TEXT NOT NULL CHECK (length(subject) BETWEEN 1 AND 200), role TEXT NOT NULL CHECK (role IN (${quoted(signingRoles)})), began_at TEXT NOT NULL, ends_at TEXT NOT NULL) WITHOUT ROWID`,
@@ -389,6 +393,7 @@ export const migrations: readonly (readonly string[])[] = deepFrozen([
     ...proposalTables,
   ],
   sessionTables,
+  signInCodeTables,
 ]);
 
 export const freshSchema: readonly string[] = deepFrozen([
@@ -398,6 +403,7 @@ export const freshSchema: readonly string[] = deepFrozen([
   currentAuditLog("audit_log"),
   ...proposalTables,
   ...sessionTables,
+  ...signInCodeTables,
 ]);
 
 export const schemaVersion = migrations.length;
@@ -872,7 +878,16 @@ export interface SessionOpening {
   readonly hash: string;
   readonly subject: string;
   readonly role: SigningRole;
+  readonly once?: string;
+  readonly endsAt?: number;
 }
+
+export const signInCodeSeconds = 10 * 60;
+
+export const signInUsed = "this sign-in was used already";
+
+export const sandboxNotStarted =
+  "nobody has called this sandbox yet, so there is nothing to sign in it";
 
 export interface Session {
   readonly subject: string;
