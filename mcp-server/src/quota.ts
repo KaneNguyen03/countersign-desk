@@ -26,6 +26,10 @@ export const admissionOutcomes = [
   "oauth_registration",
   "oauth_token",
   "oauth_revocation",
+  "oauth_listing",
+  "oauth_ending",
+  "person_page",
+  "decision",
 ] as const;
 
 export type AdmissionOutcome = (typeof admissionOutcomes)[number];
@@ -138,7 +142,7 @@ const ipv6Groups = (text: string) => {
 };
 
 export const principalAddress = (address: string | null) => {
-  const text = (address ?? "").trim().toLowerCase();
+  const text = (address ?? "").replace(/^[ \t]+|[ \t]+$/g, "").toLowerCase();
   const four = ipv4(text);
   if (four !== null) {
     return four.join(".");
@@ -198,6 +202,10 @@ const siteBlocks = {
   oauth_registrations: persistEvery.oauth,
   oauth_tokens: persistEvery.oauth,
   oauth_revocations: persistEvery.oauth,
+  oauth_listings: persistEvery.oauth,
+  oauth_endings: persistEvery.oauth,
+  person_requests: persistEvery.requests,
+  decisions: persistEvery.sign_ins,
 } as const;
 
 type SiteCounter = keyof typeof siteBlocks;
@@ -422,6 +430,19 @@ export class Ledger {
     ) {
       return this.refused(day, "anonymous_requests", untilMidnight);
     }
+    const step = isCountedStep(ticket.outcome)
+      ? countedSteps[ticket.outcome]
+      : null;
+    const stepOfPrincipal =
+      step === null ? "" : `${principalName(key)}:${step.cap}`;
+    if (step !== null) {
+      if (!this.room(day, stepOfPrincipal, 1, step.perPrincipal)) {
+        return this.refused(day, `principal_${step.cap}`, untilMidnight);
+      }
+      if (!this.room(day, step.cap, 1, dailyCaps[step.cap])) {
+        return this.refused(day, step.cap, untilMidnight);
+      }
+    }
     this.reserve(day, "requests", 1, dailyCaps.requests, persistEvery.requests);
     if (this.counter(day, "requests").used > dailyCaps.requests) {
       return this.refused(day, "requests", untilMidnight);
@@ -435,20 +456,7 @@ export class Ledger {
         persistEvery.requests,
       );
     }
-    const step = isCountedStep(ticket.outcome)
-      ? countedSteps[ticket.outcome]
-      : null;
-    const stepOfPrincipal =
-      step === null ? "" : `${principalName(key)}:${step.cap}`;
     const pageRows = ticket.toolCall ? 0 : Math.max(0, ticket.sandboxRows);
-    if (step !== null) {
-      if (!this.room(day, stepOfPrincipal, 1, step.perPrincipal)) {
-        return this.refused(day, `principal_${step.cap}`, untilMidnight);
-      }
-      if (!this.room(day, step.cap, 1, dailyCaps[step.cap])) {
-        return this.refused(day, step.cap, untilMidnight);
-      }
-    }
     if (pageRows > 0 && !this.room(day, "rows", pageRows, dailyCaps.rows)) {
       return this.refused(day, "rows", untilMidnight);
     }
@@ -597,6 +605,10 @@ export class Ledger {
         oauth_registrations: used("oauth_registrations"),
         oauth_tokens: used("oauth_tokens"),
         oauth_revocations: used("oauth_revocations"),
+        oauth_listings: used("oauth_listings"),
+        oauth_endings: used("oauth_endings"),
+        person_requests: used("person_requests"),
+        decisions: used("decisions"),
       },
       persisted,
       outcomes,

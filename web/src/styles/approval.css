@@ -549,6 +549,21 @@ button {
   color: var(--color-text-muted);
 }
 
+.grants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grant h2 {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.grant form {
+  margin-top: var(--space-5);
+}
+
 .foot {
   max-width: var(--size-measure);
   margin: 0 auto;

@@ -113,7 +113,7 @@ describe("the writes of a sign-in", () => {
       metadata: { put: 0, delete: 0, list: 0, get: 0 },
       registration: { put: 1, delete: 0, list: 0, get: 0 },
       "consent page": { put: 1, delete: 0, list: 0, get: 2 },
-      "consent given": { put: 1, delete: 1, list: 1, get: 2 },
+      "consent given": { put: 1, delete: 1, list: 1, get: 3 },
       "code exchanged": { put: 2, delete: 0, list: 0, get: 2 },
       "token checked": { put: 0, delete: 0, list: 0, get: 1 },
       refresh: { put: 2, delete: 0, list: 0, get: 2 },

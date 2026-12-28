@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   Client,
   type OAuthClientProvider,
@@ -11,7 +12,9 @@ import {
   callback,
   formValue,
   issuer,
+  mcp,
   sandboxResource,
+  signIn,
   startWorkers,
   testSecret,
 } from "./harness.ts";
@@ -85,15 +88,17 @@ class TestProvider implements OAuthClientProvider {
   }
 }
 
+const replyBody = "Your credit is on its way to your account.";
+
 const identity = newIdentity(Math.floor(Date.now() / 1000));
 const principals = await principalsOf(testSecret, identity);
 let workers: Workers;
 
 beforeAll(async () => {
-  workers = await startWorkers(
-    { PERSON_SANDBOX: principals.sandbox },
-    "mcp-server/src/person.fixture.ts",
-  );
+  workers = await startWorkers({
+    TEST_TOKENS: "",
+    SESSION_SECRET: randomBytes(32).toString("base64url"),
+  });
   await workers.fixture.serve(documentUrl, {
     status: 200,
     headers: { "cache-control": "no-store" },
@@ -132,42 +137,71 @@ const connected = async (provider: TestProvider) => {
   return client;
 };
 
-const signTheCredit = async (address: string) => {
-  const person = new Browser(workers);
-  const signedIn = await person.fetch("http://localhost:8787/sign-in", {
+const site = "http://localhost:8787";
+const form = "application/x-www-form-urlencoded";
+
+const personSignsIn = async (browser: Browser, address: string) => {
+  const path = `${new URL(address).pathname}${new URL(address).search}`;
+  const opened = await browser.fetch(`${site}${path}`);
+  if (opened.status === 200) {
+    return path;
+  }
+  expect(opened.status).toBe(303);
+  const back = new URL(opened.headers.get("location") ?? "", site);
+  expect(back.pathname).toBe("/sign-in");
+  const words = await (await browser.fetch(back.href)).text();
+  expect(words).toContain("No password is asked for");
+  const started = await browser.fetch(`${site}/sign-in`, {
     method: "POST",
-    headers: {
-      origin: "http://localhost:8787",
-      "content-type": "application/x-www-form-urlencoded",
-    },
+    headers: { origin: site, "content-type": form },
     body: new URLSearchParams({
-      person: "lead",
+      return: back.searchParams.get("return") ?? "",
+    }).toString(),
+  });
+  const person = await (
+    await browser.fetch(started.headers.get("location") ?? "")
+  ).text();
+  const signedIn = await browser.fetch(`${site}/sign-in/back`, {
+    method: "POST",
+    headers: { origin: issuer, "content-type": form },
+    body: new URLSearchParams({
+      code: formValue(person, "code"),
       role: "supervisor",
-      return: "/approve",
     }).toString(),
   });
   expect(signedIn.status).toBe(303);
-  const path = `${new URL(address).pathname}${new URL(address).search}`;
-  const page = await (
-    await person.fetch(`http://localhost:8787${path}`)
-  ).text();
-  const form =
+  expect(signedIn.headers.get("location")).toBe(path);
+  return path;
+};
+
+const sign = async (browser: Browser, address: string) => {
+  const path = await personSignsIn(browser, address);
+  const page = await (await browser.fetch(`${site}${path}`)).text();
+  const part =
     page
       .split("<form")
-      .find((part) => part.includes('name="verdict" value="approve"')) ?? "";
-  const decided = await person.fetch(`http://localhost:8787${path}`, {
+      .find((piece) => piece.includes('name="verdict" value="approve"')) ?? "";
+  const decided = await browser.fetch(`${site}${path}`, {
     method: "POST",
-    headers: {
-      origin: "http://localhost:8787",
-      "content-type": "application/x-www-form-urlencoded",
-    },
+    headers: { origin: site, "content-type": form },
     body: new URLSearchParams({
-      hash: formValue(form, "hash"),
+      hash: formValue(part, "hash"),
       verdict: "approve",
-      token: formValue(form, "token"),
+      token: formValue(part, "token"),
     }).toString(),
   });
   expect(decided.headers.get("location")).toContain("notice=approved");
+};
+
+const outboxOf = async (sandbox: string) => {
+  const env = (await workers.server
+    .getWorker("countersign-desk-mcp-server")
+    .getEnv()) as { readonly SANDBOX: DurableObjectNamespace };
+  return (
+    env.SANDBOX.get(env.SANDBOX.idFromName(sandbox)) as unknown as {
+      outbox(): Promise<readonly { readonly body: unknown }[]>;
+    }
+  ).outbox();
 };
 
 describe("the official client signs in and runs a credit", () => {
@@ -255,14 +289,45 @@ describe("the official client signs in and runs a credit", () => {
           };
         }
       ).proposal;
-      await signTheCredit(proposal.approval_url);
-      const ran = await client.callTool({
-        name: "execute_proposal",
-        arguments: { proposal_id: proposal.id },
+      const replied = await client.callTool({
+        name: "propose_reply",
+        arguments: { ticket_id: credit.ticket_id, body: replyBody },
       });
-      expect(
-        (ran.structuredContent as { readonly status: string }).status,
-      ).toBe("executed");
+      const reply = (
+        replied.structuredContent as {
+          readonly proposal: {
+            readonly id: string;
+            readonly approval_url: string;
+          };
+        }
+      ).proposal;
+      await sign(browser, proposal.approval_url);
+      await sign(browser, reply.approval_url);
+      for (const id of [proposal.id, reply.id]) {
+        const ran = await client.callTool({
+          name: "execute_proposal",
+          arguments: { proposal_id: id },
+        });
+        expect(
+          (ran.structuredContent as { readonly status: string }).status,
+        ).toBe("executed");
+      }
+      expect(JSON.stringify(await outboxOf(principals.sandbox))).toContain(
+        replyBody,
+      );
+      const stranger = new Browser(workers);
+      const agent = await signIn(workers, stranger);
+      await mcp(workers, agent.access_token, "tools/call", {
+        name: "get_ticket",
+        arguments: { ticket_id: credit.ticket_id },
+      });
+      const second = await personSignsIn(stranger, reply.approval_url);
+      const refused = await stranger.fetch(`${site}${second}`);
+      const refusedText = await refused.text();
+      expect(refused.status).toBe(404);
+      expect(refusedText).toContain("This address is for another proposal");
+      expect(refusedText).not.toContain(replyBody);
+      expect(refusedText).not.toContain('name="verdict"');
       await client.close();
     });
   }

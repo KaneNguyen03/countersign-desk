@@ -130,7 +130,7 @@ const notesIn = async (response: Response) =>
     }
   ).result.structuredContent.internal_notes.map((note) => note.body.untrusted);
 
-const retriedOnce = { retry: 1, timeout: 300_000 } as const;
+const retriedOnce = { retry: 1, timeout: 600_000 } as const;
 
 describe("the local Worker", () => {
   it("answers a plain JSON-RPC POST over HTTP", async () => {

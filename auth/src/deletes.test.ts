@@ -113,14 +113,14 @@ describe("revocations and approvals at once for one agent", () => {
         String(statuses),
       ).toBe(true);
     });
-  }, 300_000);
+  });
 
   it("deletes each token of a grant of 40 tokens once, whatever 30 revocations from 3 addresses at once do", async () => {
     await withWorkers(async (workers) => {
       const { deletes, statuses } = await revokedAtOnce(workers, 40);
       expect(deletes, String(statuses)).toBeLessThanOrEqual(41 + 3);
     });
-  }, 300_000);
+  });
 
   it("lets 27 approvals at once by one browser for one app replace its grant one at a time", async () => {
     await withWorkers(async (workers) => {
@@ -173,5 +173,5 @@ describe("revocations and approvals at once for one agent", () => {
         String(statuses),
       ).toBeLessThanOrEqual(3 * granted);
     });
-  }, 300_000);
+  });
 });

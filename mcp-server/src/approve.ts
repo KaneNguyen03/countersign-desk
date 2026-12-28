@@ -3,6 +3,7 @@ import { hostHeaderValidationResponse } from "@modelcontextprotocol/server";
 import { estimatedRows } from "./caps.ts";
 import {
   type Notice,
+  browserSignInPage,
   escaped,
   layout,
   listPage,
@@ -15,7 +16,7 @@ import {
 } from "./page.ts";
 import type { Admission, Ticket } from "./quota.ts";
 import type { Sandbox } from "./sandbox.ts";
-import type { SignIn } from "./sign-in.ts";
+import type { BrowserSignIn, SignIn, TestSignIn } from "./sign-in.ts";
 import {
   type Done,
   type Session,
@@ -24,8 +25,12 @@ import {
   isUnusableSandbox,
   refusalReasons,
   fingerprintLength,
+  sandboxNotStarted,
   sessionEnded,
+  signInCodeSeconds,
+  signInUsed,
 } from "./store.ts";
+import { withTimeout } from "./timeout.ts";
 
 export interface PageConfig {
   readonly hostnames: readonly string[];
@@ -40,10 +45,13 @@ export interface PageConfig {
   };
   readonly readBody: (request: Request) => Promise<Uint8Array | null>;
   readonly now: () => number;
+  readonly secret: string | null;
 }
 
 export const cookieName = "__Host-countersign";
+export const pendingCookieName = "__Host-countersign-pending";
 const cookieMostBytes = 1024;
+export const signInTimeoutMs = 3000;
 const sessionSeconds = 30 * 60;
 
 export const securityHeaders = {
@@ -60,6 +68,7 @@ export const isPagePath = (pathname: string) =>
   pathname === "/approve" ||
   pathname.startsWith("/approve/") ||
   pathname === "/sign-in" ||
+  pathname === "/sign-in/back" ||
   pathname === "/sign-out";
 
 const assetPaths = new Map([
@@ -115,18 +124,46 @@ interface Answer {
   readonly status: number;
   readonly body: string | ReadableStream | null;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly cookies?: readonly string[];
 }
 
-const respond = (request: Request, answer: Answer) =>
-  new Response(request.method === "HEAD" ? null : answer.body, {
-    status: answer.status,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      ...securityHeaders,
-      ...answer.headers,
+const respond = (
+  request: Request,
+  answer: Answer,
+  formTarget: string | null,
+) => {
+  const response = new Response(
+    request.method === "HEAD" ? null : answer.body,
+    {
+      status: answer.status,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        ...securityHeaders,
+        ...(formTarget === null
+          ? {}
+          : {
+              "content-security-policy": securityHeaders[
+                "content-security-policy"
+              ].replace(
+                "form-action 'self'",
+                `form-action 'self' ${formTarget}`,
+              ),
+            }),
+        ...answer.headers,
+      },
     },
-  });
+  );
+  for (const cookie of answer.cookies ?? []) {
+    response.headers.append("set-cookie", cookie);
+  }
+  return response;
+};
+
+const withCookies = (answer: Answer, cookies: readonly string[]): Answer => ({
+  ...answer,
+  cookies: [...(answer.cookies ?? []), ...cookies],
+});
 
 const plain = (status: number, text: string, headers = {}): Answer => ({
   status,
@@ -153,9 +190,13 @@ interface Claim {
   readonly began: number;
   readonly id: string;
   readonly hash: string;
+  readonly subject: string;
 }
 
-const fromBase64 = (text: string) => {
+const fromBase64 = (text: string | undefined) => {
+  if (text === undefined) {
+    return null;
+  }
   try {
     const decoded = new TextDecoder("utf-8", { fatal: true }).decode(
       Buffer.from(text, "base64url"),
@@ -173,30 +214,63 @@ const fromBase64 = (text: string) => {
 
 const hashOf = (id: string) => createHash("sha256").update(id).digest("hex");
 
-export const cookiesNamed = (request: Request) =>
-  (request.headers.get("cookie") ?? "")
-    .split(";")
-    .map((part) => part.trim())
-    .filter((part) => part.startsWith(`${cookieName}=`))
-    .map((part) => part.slice(cookieName.length + 1));
+const sealOf = (secret: string, purpose: string, text: string) =>
+  createHmac("sha256", secret).update(`${purpose}|${text}`).digest("base64url");
 
-const claimOf = (request: Request): Claim | null => {
-  const values = cookiesNamed(request);
+const namedIn = (request: Request, name: string) =>
+  (request.headers.get("cookie") ?? "")
+    .split(/; */)
+    .filter((part) => part.startsWith(`${name}=`))
+    .map((part) => part.slice(name.length + 1));
+
+export const cookiesNamed = (request: Request) => namedIn(request, cookieName);
+
+const sealedParts = (
+  request: Request,
+  name: string,
+  secret: string | null,
+  purpose: string,
+  count: number,
+) => {
+  const values = namedIn(request, name);
   const [value] = values;
-  if (values.length !== 1 || value === undefined) {
-    return null;
-  }
-  if (value.length > cookieMostBytes) {
-    return null;
-  }
-  const [version, sandbox, began, id, extra] = value.split(".");
-  const sandboxName = sandbox === undefined ? null : fromBase64(sandbox);
-  const beganMs = began === undefined ? NaN : parseInt(began, 36);
   if (
-    version !== "v1" ||
-    extra !== undefined ||
+    secret === null ||
+    values.length !== 1 ||
+    value === undefined ||
+    value.length > cookieMostBytes
+  ) {
+    return null;
+  }
+  const parts = value.split(".");
+  const seal = parts.pop();
+  return parts.length === count &&
+    sameToken(seal ?? null, sealOf(secret, purpose, parts.join(".")))
+    ? parts
+    : null;
+};
+
+const claimOf = (
+  request: Request,
+  secret: string | null,
+  now: number,
+): Claim | null => {
+  const parts = sealedParts(request, cookieName, secret, "session", 6);
+  if (parts === null) {
+    return null;
+  }
+  const [version, sandbox, began, until, id, subject] = parts;
+  const sandboxName = fromBase64(sandbox);
+  const subjectName = fromBase64(subject);
+  const beganMs = began === undefined ? NaN : parseInt(began, 36);
+  const untilMs = until === undefined ? NaN : parseInt(until, 36);
+  if (
+    version !== "v2" ||
     sandboxName === null ||
+    subjectName === null ||
     !Number.isSafeInteger(beganMs) ||
+    !Number.isSafeInteger(untilMs) ||
+    now >= untilMs ||
     id === undefined ||
     !/^[A-Za-z0-9_-]{43}$/.test(id)
   ) {
@@ -207,13 +281,79 @@ const claimOf = (request: Request): Claim | null => {
     began: beganMs,
     id,
     hash: hashOf(id),
+    subject: subjectName,
   };
 };
 
-const cookieFor = (claim: Claim) =>
-  `${cookieName}=v1.${Buffer.from(claim.sandbox).toString("base64url")}.${claim.began.toString(36)}.${claim.id}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${String(sessionSeconds)}`;
+export const sessionCookieFor = (
+  secret: string,
+  claim: Omit<Claim, "hash">,
+  now: number,
+) => {
+  const body = [
+    "v2",
+    Buffer.from(claim.sandbox).toString("base64url"),
+    claim.began.toString(36),
+    (now + sessionSeconds * 1000).toString(36),
+    claim.id,
+    Buffer.from(claim.subject).toString("base64url"),
+  ].join(".");
+  return `${cookieName}=${body}.${sealOf(secret, "session", body)}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${String(sessionSeconds)}`;
+};
 
 const clearedCookie = `${cookieName}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`;
+
+interface Pending {
+  readonly verifier: string;
+  readonly back: string;
+  readonly previous: { readonly sandbox: string; readonly hash: string } | null;
+}
+
+const pendingOf = (
+  request: Request,
+  secret: string | null,
+  now: number,
+): Pending | null => {
+  const parts = sealedParts(request, pendingCookieName, secret, "pending", 6);
+  if (parts === null) {
+    return null;
+  }
+  const [version, verifier, back, sandbox, hash, until] = parts;
+  const untilMs = until === undefined ? NaN : parseInt(until, 36);
+  const previous =
+    sandbox === "-" && hash === "-"
+      ? null
+      : fromBase64(sandbox) !== null && /^[0-9a-f]{64}$/.test(hash ?? "")
+        ? { sandbox: fromBase64(sandbox) ?? "", hash: hash ?? "" }
+        : undefined;
+  const backPath = fromBase64(back);
+  return version === "v1" &&
+    verifier !== undefined &&
+    /^[A-Za-z0-9_-]{43}$/.test(verifier) &&
+    backPath !== null &&
+    returnPath(backPath) === backPath &&
+    previous !== undefined &&
+    Number.isSafeInteger(untilMs) &&
+    now < untilMs
+    ? { verifier, back: backPath, previous }
+    : null;
+};
+
+const pendingCookieFor = (secret: string, pending: Pending, now: number) => {
+  const body = [
+    "v1",
+    pending.verifier,
+    Buffer.from(pending.back).toString("base64url"),
+    pending.previous === null
+      ? "-"
+      : Buffer.from(pending.previous.sandbox).toString("base64url"),
+    pending.previous?.hash ?? "-",
+    (now + signInCodeSeconds * 1000).toString(36),
+  ].join(".");
+  return `${pendingCookieName}=${body}.${sealOf(secret, "pending", body)}; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=${String(signInCodeSeconds)}`;
+};
+
+const clearedPending = `${pendingCookieName}=; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=0`;
 
 export const formToken = (id: string, purpose: string) =>
   createHmac("sha256", id).update(purpose).digest("base64url");
@@ -240,8 +380,9 @@ const fieldsOf = async (
   allowed: readonly string[],
 ): Promise<URLSearchParams | Answer> => {
   if (
-    (request.headers.get("content-type") ?? "").split(";")[0]?.trim() !==
-    "application/x-www-form-urlencoded"
+    (request.headers.get("content-type") ?? "")
+      .split(";")[0]
+      ?.replace(/^[ \t]+|[ \t]+$/g, "") !== "application/x-www-form-urlencoded"
   ) {
     return plain(415, "This page takes only form posts.");
   }
@@ -296,27 +437,59 @@ export const approvalPages = (config: PageConfig) => {
     admission: Admission | null,
     posted: boolean,
     withSession: boolean,
+    asked: { readonly person: boolean; readonly signingOut: boolean } = {
+      person: false,
+      signingOut: false,
+    },
   ): Answer | null => {
+    const signedOut = asked.signingOut
+      ? { cookies: [clearedCookie] as const }
+      : {};
+    const outcome = asked.signingOut
+      ? "You are signed out in this browser."
+      : posted
+        ? "Nothing was signed."
+        : withSession
+          ? "A decision you made before stands."
+          : "Nothing was changed.";
     if (admission === null) {
-      return page(
-        503,
-        "Try again shortly",
-        `${newsBlock("The server could not check its daily limits just now, so it refused this request. Try again in 30 seconds.", "alert")}<h1>Try again shortly</h1>`,
-        "",
-        { "retry-after": "30" },
-      );
+      return {
+        ...page(
+          503,
+          "Try again shortly",
+          `${newsBlock("The server could not check its daily limits just now, so it refused this request. Try again in 30 seconds.", "alert")}<h1>Try again shortly</h1>${asked.signingOut ? `<p class="lead">${outcome}</p>` : ""}`,
+          "",
+          { "retry-after": "30" },
+        ),
+        ...signedOut,
+      };
     }
     if (admission.admitted) {
       return null;
     }
     const limit = config.limitText(admission);
-    return page(
-      limit.status,
-      "Limit reached",
-      `${newsBlock(limit.text, "alert")}<h1>${admission.limit === "principal_window" ? "Too many requests this minute" : "The day's share is used up"}</h1><p class="lead">${posted ? "Nothing was signed." : withSession ? "A decision you made before stands." : "Nothing was changed."} Try again in ${escaped(String(limit.seconds))} seconds.</p>`,
-      "",
-      { "retry-after": String(limit.seconds) },
-    );
+    const heading =
+      admission.limit === "principal_window"
+        ? "Too many requests this minute"
+        : admission.limit.startsWith("principal_")
+          ? asked.person
+            ? "You have reached today's limit"
+            : "This address has reached today's limit"
+          : "The day's share is used up";
+    const when =
+      admission.limit === "principal_window"
+        ? `Try again in ${escaped(String(limit.seconds))} seconds.`
+        : "Try again after 00:00 UTC.";
+    return {
+      ...page(
+        limit.status,
+        "Limit reached",
+        `${newsBlock(limit.text, "alert")}<h1>${heading}</h1><p class="lead">${outcome} ${when}</p>`,
+        "",
+        { "retry-after": String(limit.seconds) },
+      ),
+      ...signedOut,
+    };
   };
 
   const failedAt = (back?: readonly [string, string]) =>
@@ -360,31 +533,46 @@ export const approvalPages = (config: PageConfig) => {
     signed_out: "You signed out.",
   };
 
-  const signInRoute = async (
+  const newId = () =>
+    Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
+      "base64url",
+    );
+
+  const signedIn = (
+    secret: string,
+    person: { readonly subject: string; readonly sandbox: string },
+    began: number,
+    id: string,
+    back: string,
+    previous: { readonly sandbox: string; readonly hash: string } | null,
+  ) => {
+    const cookie = sessionCookieFor(
+      secret,
+      { sandbox: person.sandbox, began, id, subject: person.subject },
+      config.now(),
+    );
+    return async (): Promise<Answer> => {
+      if (previous !== null) {
+        try {
+          await withTimeout(
+            sandboxOf(previous.sandbox).closeSession(previous.hash),
+            signInTimeoutMs,
+            "the sandbox",
+          );
+        } catch (error) {
+          console.error(error);
+        }
+      }
+      return redirect(back, { "set-cookie": cookie });
+    };
+  };
+
+  const testSignInRoute = async (
+    signIn: TestSignIn,
+    secret: string,
     request: Request,
-    url: URL,
     claim: Claim | null,
   ): Promise<Answer> => {
-    if (request.method !== "POST") {
-      const notice = url.searchParams.get("notice");
-      return page(
-        200,
-        "Sign in",
-        signInPage(
-          config.signIn?.choices ?? null,
-          returnPath(url.searchParams.get("return")),
-          claim === null &&
-            notice !== null &&
-            Object.hasOwn(signInNotices, notice)
-            ? (signInNotices[notice] ?? null)
-            : null,
-          null,
-        ),
-      );
-    }
-    if (config.signIn === null) {
-      return page(403, "Sign in", signInPage(null, "/approve", null, null));
-    }
     const fields = await fieldsOf(config, request, [
       "person",
       "role",
@@ -394,7 +582,7 @@ export const approvalPages = (config: PageConfig) => {
       return fields;
     }
     const back = returnPath(fields.get("return"));
-    const person = await config.signIn.check(
+    const person = await signIn.check(
       fields.get("person") ?? "",
       fields.get("role") ?? "",
     );
@@ -403,23 +591,14 @@ export const approvalPages = (config: PageConfig) => {
         400,
         "Sign in",
         signInPage(
-          config.signIn.choices,
+          signIn.choices,
           back,
           null,
           "Choose one of the test people, in a role that person may take.",
         ),
       );
     }
-    if (claim !== null) {
-      try {
-        await sandboxOf(claim.sandbox).closeSession(claim.hash);
-      } catch (error) {
-        console.error(error);
-      }
-    }
-    const id = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
-      "base64url",
-    );
+    const id = newId();
     let began: number;
     try {
       const session = await sandboxOf(person.sandbox).openSession({
@@ -432,14 +611,218 @@ export const approvalPages = (config: PageConfig) => {
       console.error(error);
       return unusable(error) ?? failed;
     }
-    return redirect(back, {
-      "set-cookie": cookieFor({
-        sandbox: person.sandbox,
+    return signedIn(
+      secret,
+      person,
+      began,
+      id,
+      back,
+      claim === null ? null : { sandbox: claim.sandbox, hash: claim.hash },
+    )();
+  };
+
+  const browserStart = async (
+    signIn: BrowserSignIn,
+    secret: string,
+    request: Request,
+    claim: Claim | null,
+  ): Promise<Answer> => {
+    const fields = await fieldsOf(config, request, ["return"]);
+    if (!(fields instanceof URLSearchParams)) {
+      return fields;
+    }
+    const verifier = newId();
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    return redirect(`${signIn.authOrigin}/person?code_challenge=${challenge}`, {
+      "set-cookie": pendingCookieFor(
+        secret,
+        {
+          verifier,
+          back: returnPath(fields.get("return")),
+          previous:
+            claim === null
+              ? null
+              : { sandbox: claim.sandbox, hash: claim.hash },
+        },
+        config.now(),
+      ),
+    });
+  };
+
+  const notSignedIn = (
+    status: number,
+    heading: string,
+    text: string,
+    back: string | null = null,
+  ) =>
+    page(
+      status,
+      heading,
+      messagePage(
+        heading,
+        `${text} This signed nobody in; if you were signed in here, you still are.`,
+        [
+          back === null || back === "/approve"
+            ? "/sign-in"
+            : `/sign-in?return=${encodeURIComponent(back)}`,
+          "Start the sign-in again",
+        ],
+      ),
+    );
+
+  const backRoute = async (
+    signIn: BrowserSignIn,
+    secret: string,
+    request: Request,
+  ): Promise<Answer> => {
+    const fields = await fieldsOf(config, request, ["code", "role"]);
+    if (!(fields instanceof URLSearchParams)) {
+      return fields;
+    }
+    const role = fields.get("role");
+    const roleTaken = role === "supervisor" || role === "admin";
+    const pending = pendingOf(request, secret, config.now());
+    let person: Awaited<ReturnType<BrowserSignIn["redeem"]>>;
+    try {
+      person = await withTimeout(
+        signIn.redeem(fields.get("code") ?? "", pending?.verifier ?? ""),
+        signInTimeoutMs,
+      );
+    } catch (error) {
+      console.error(error);
+      return notSignedIn(
+        503,
+        "The sign-in could not be checked",
+        "The server could not ask the sign-in just now. Try the same button again in 30 seconds: the sign-in this browser started still stands.",
+        pending?.back ?? null,
+      );
+    }
+    if (person !== null && (pending === null || !person.thisBrowser)) {
+      try {
+        await withTimeout(
+          sandboxOf(person.sandbox).spendSignIn(person.nonce),
+          signInTimeoutMs,
+          "the sandbox",
+        );
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    if (pending === null) {
+      return notSignedIn(
+        400,
+        "This browser holds no open sign-in",
+        "The sign-in started in it was finished already, is more than 10 minutes old, or this browser keeps no cookie from this site.",
+      );
+    }
+    if (person === null || !person.thisBrowser) {
+      return notSignedIn(
+        400,
+        "This sign-in cannot be used",
+        "It was not made for the sign-in this browser has open, it is more than 10 minutes old, or this browser's 24 hours ended. The sign-in this browser has open still stands.",
+        pending.back,
+      );
+    }
+    const taken = (answer: Answer) => withCookies(answer, [clearedPending]);
+    if (!roleTaken) {
+      return taken(
+        notSignedIn(
+          400,
+          "Choose a role",
+          "The sign-in came back without a role you may sign with.",
+          pending.back,
+        ),
+      );
+    }
+    const id = newId();
+    let began: number;
+    try {
+      const session = await sandboxOf(person.sandbox).openSession({
+        hash: hashOf(id),
+        subject: person.person,
+        role,
+        once: person.nonce,
+        madeAt: person.madeAt,
+        endsAt: person.endsAt * 1000,
+      });
+      began = Date.parse(session.beganAt);
+    } catch (error) {
+      if (error instanceof Error && error.message === signInUsed) {
+        return taken(
+          notSignedIn(
+            409,
+            "This sign-in was used already",
+            "Each sign-in works once.",
+            pending.back,
+          ),
+        );
+      }
+      if (error instanceof Error && error.message === sandboxNotStarted) {
+        return taken(
+          page(
+            409,
+            "Nothing to sign yet",
+            messagePage(
+              "Nothing to sign yet",
+              "No agent signed in from this browser has called a tool yet, so there is nothing to sign. Nobody was signed in. Once your agent proposes something, open the address it gives you, in this browser.",
+            ),
+          ),
+        );
+      }
+      console.error(error);
+      return taken(unusable(error) ?? failed);
+    }
+    return taken(
+      await signedIn(
+        secret,
+        { subject: person.person, sandbox: person.sandbox },
         began,
         id,
-        hash: hashOf(id),
-      }),
-    });
+        pending.back,
+        pending.previous,
+      )(),
+    );
+  };
+
+  const signInRoute = async (
+    request: Request,
+    url: URL,
+    claim: Claim | null,
+  ): Promise<Answer> => {
+    const signIn = config.signIn;
+    const back = returnPath(url.searchParams.get("return"));
+    if (request.method !== "POST") {
+      const notice = url.searchParams.get("notice");
+      const news =
+        claim === null &&
+        notice !== null &&
+        Object.hasOwn(signInNotices, notice)
+          ? (signInNotices[notice] ?? null)
+          : null;
+      return page(
+        200,
+        "Sign in",
+        signIn?.kind === "browser"
+          ? browserSignInPage(
+              new URL(request.url).host,
+              new URL(signIn.authOrigin).host,
+              back,
+              news,
+            )
+          : signInPage(
+              signIn === null ? null : signIn.choices,
+              back,
+              news,
+              null,
+            ),
+      );
+    }
+    if (signIn === null || config.secret === null) {
+      return page(403, "Sign in", signInPage(null, "/approve", null, null));
+    }
+    return signIn.kind === "test"
+      ? testSignInRoute(signIn, config.secret, request, claim)
+      : browserStart(signIn, config.secret, request, claim);
   };
 
   const signOutRoute = async (
@@ -606,7 +989,13 @@ export const approvalPages = (config: PageConfig) => {
       );
     }
     const session = data.session;
-    const header = signedInBlock(session, formToken(claim.id, "sign-out"));
+    const header = signedInBlock(
+      session,
+      formToken(claim.id, "sign-out"),
+      config.signIn?.kind === "browser"
+        ? `${config.signIn.authOrigin}/sign-ins`
+        : null,
+    );
     if (id === null) {
       return page(
         200,
@@ -687,7 +1076,7 @@ export const approvalPages = (config: PageConfig) => {
     const proposal = proposalPath.exec(pathname)?.[1] ?? null;
     const asset = assetPaths.get(pathname) ?? null;
     const methods =
-      pathname === "/sign-out"
+      pathname === "/sign-out" || pathname === "/sign-in/back"
         ? ["POST"]
         : pathname === "/sign-in" || proposal !== null
           ? ["GET", "HEAD", "POST"]
@@ -706,25 +1095,79 @@ export const approvalPages = (config: PageConfig) => {
         allow: methods.join(", "),
       });
     }
-    if (request.method === "POST" && !fromThisPage(request)) {
-      return plain(403, "This form must be sent from this page on this site.");
+    const signIn = config.signIn;
+    const backPath = pathname === "/sign-in/back";
+    if (
+      request.method === "POST" &&
+      (backPath
+        ? signIn?.kind !== "browser" ||
+          request.headers.get("origin") !== signIn.authOrigin
+        : !fromThisPage(request))
+    ) {
+      return plain(
+        403,
+        backPath
+          ? "This sign-in must come from the sign-in page of this site."
+          : "This form must be sent from this page on this site.",
+      );
     }
-    const claim = claimOf(request);
-    const signingIn = pathname === "/sign-in" && request.method === "POST";
+    const destination = request.headers.get("sec-fetch-dest");
+    if (
+      request.method !== "POST" &&
+      asset === null &&
+      destination !== null &&
+      destination !== "document"
+    ) {
+      return plain(403, "The approval page opens only as a page of its own.");
+    }
+    const claim = claimOf(request, config.secret, config.now());
+    const opensSession =
+      request.method === "POST" &&
+      config.secret !== null &&
+      ((signIn?.kind === "test" && pathname === "/sign-in") ||
+        (signIn?.kind === "browser" && backPath));
+    const person =
+      claim !== null &&
+      !opensSession &&
+      asset === null &&
+      signIn?.kind === "browser"
+        ? claim
+        : null;
     const admission = await config.admitted({
       at: config.now(),
-      who: {
-        kind: "address",
-        address: request.headers.get("cf-connecting-ip"),
-      },
+      who:
+        person === null
+          ? {
+              kind: "address",
+              address: request.headers.get("cf-connecting-ip"),
+            }
+          : {
+              kind: "subject",
+              subject: person.subject,
+              sandbox: person.sandbox,
+            },
       toolCall: false,
-      sandboxRows: signingIn ? estimatedRows.session : 0,
-      outcome: signingIn ? "sign_in" : "page",
+      sandboxRows: opensSession
+        ? signIn?.kind === "browser"
+          ? estimatedRows.browserSession
+          : estimatedRows.session
+        : 0,
+      outcome: opensSession
+        ? "sign_in"
+        : person === null
+          ? "page"
+          : request.method === "POST" && proposal !== null
+            ? "decision"
+            : "person_page",
     });
     const refused = refusalOf(
       admission,
       request.method === "POST",
       claim !== null,
+      {
+        person: person !== null,
+        signingOut: pathname === "/sign-out" && claim !== null,
+      },
     );
     if (refused !== null) {
       return refused;
@@ -734,6 +1177,11 @@ export const approvalPages = (config: PageConfig) => {
     }
     if (pathname === "/sign-in") {
       return signInRoute(request, url, claim);
+    }
+    if (backPath) {
+      return signIn?.kind === "browser" && config.secret !== null
+        ? await backRoute(signIn, config.secret, request)
+        : page(403, "Sign in", signInPage(null, "/approve", null, null));
     }
     if (pathname === "/sign-out") {
       return signOutRoute(request, claim);
@@ -767,5 +1215,6 @@ export const approvalPages = (config: PageConfig) => {
         console.error(error);
         return unusable(error) ?? failed;
       }),
+      config.signIn?.kind === "browser" ? config.signIn.authOrigin : null,
     );
 };

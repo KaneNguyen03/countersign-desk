@@ -913,7 +913,7 @@ describe("what the closing review of #12 left", () => {
     for (const damaged of [
       fingerprint.slice(0, 11),
       `${fingerprint}0`,
-      fingerprint.toUpperCase(),
+      `${fingerprint.slice(0, 11)}A`,
       "",
       `${fingerprint}&sha256=${fingerprint}`,
     ]) {

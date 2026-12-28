@@ -12,6 +12,7 @@ export interface AuthConfig {
   readonly issuer: string;
   readonly hostname: string;
   readonly resources: readonly [string, string];
+  readonly site: string;
   readonly secret: string;
 }
 
@@ -60,6 +61,7 @@ export const authConfigOf = (env: AuthEnv): AuthConfig | null => {
         issuer: issuer.origin,
         hostname: issuer.hostname,
         resources: [resource.href, sandboxResourceOf(resource.href)],
+        site: resource.origin,
         secret,
       };
 };

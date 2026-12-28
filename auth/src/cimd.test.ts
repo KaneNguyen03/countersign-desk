@@ -94,7 +94,7 @@ describe("the client's document", () => {
       expect(refused.status, clientId).toBe(400);
       expect(refused.text, clientId).toContain("This app could not be read");
     }
-  }, 60_000);
+  });
 
   it("fetches a private address here, where only Cloudflare's edge would block it", async () => {
     const privateUrl = await served(

@@ -1,5 +1,6 @@
 import { approvalPages, isPagePath } from "./approve.ts";
-import { testSignIn, type SignIn } from "./sign-in.ts";
+import { type SignIn, personOfBrowser, testSignIn } from "./sign-in.ts";
+import { withTimeout } from "./timeout.ts";
 import {
   getOAuthProtectedResourceMetadataUrl,
   hostHeaderValidationResponse,
@@ -171,6 +172,10 @@ export const quotaGateOf = (
     (await quotas.get(quotas.idFromName("site")).admit(ticket)) as Admission,
 });
 
+const stepLimits: readonly Limit[] = Object.values(countedSteps).flatMap(
+  ({ cap }) => [cap, `principal_${cap}`] as const,
+);
+
 const limits: readonly Limit[] = [
   "principal_window",
   "principal_day",
@@ -180,9 +185,7 @@ const limits: readonly Limit[] = [
   "requests",
   "rows",
   "sandboxes",
-  ...Object.values(countedSteps).flatMap(
-    ({ cap }) => [cap, `principal_${cap}`] as const,
-  ),
+  ...stepLimits,
 ];
 
 const isAdmission = (value: unknown): value is Admission =>
@@ -231,6 +234,7 @@ export class RefusalCache {
         (limit === countedSteps[ticket.outcome].cap ||
           limit === `principal_${countedSteps[ticket.outcome].cap}`)) ||
       (ticket.toolCall &&
+        !stepLimits.includes(limit) &&
         limit !== "anonymous_requests" &&
         (limit !== "rows" || ticket.sandboxRows > 0) &&
         (limit !== "anonymous_tool_calls" || ticket.who.kind === "address") &&
@@ -309,6 +313,7 @@ export interface McpConfig {
   readonly quotaTimeoutMs?: number;
   readonly now?: () => number;
   readonly signIn?: SignIn | null;
+  readonly sessionSecret?: string | null;
   readonly assets?: Fetcher | null;
 }
 
@@ -523,7 +528,7 @@ export const limitTexts: Readonly<Record<Limit, string>> = {
   sandboxes:
     "Countersign Desk has opened today's share of sandboxes, and yours is not one of them.",
   sign_ins: "Countersign Desk has taken today's share of sign-ins.",
-  principal_sign_ins: `You have signed in ${String(principalLimits.signInsPerDay)} times today from this address, the most a day.`,
+  principal_sign_ins: `This address has tried to sign in ${String(principalLimits.signInsPerDay)} times today, the most a day.`,
   oauth_consents: "Countersign Desk has shown today's share of sign-in pages.",
   principal_oauth_consents: `This address has opened ${String(countedSteps.oauth_consent.perPrincipal)} sign-in pages today, the most a day.`,
   oauth_grants: `Countersign Desk has signed in today's ${String(dailyCaps.oauth_grants)} agents.`,
@@ -534,6 +539,15 @@ export const limitTexts: Readonly<Record<Limit, string>> = {
   principal_oauth_tokens: `This address has asked for ${String(countedSteps.oauth_token.perPrincipal)} tokens today, the most a day.`,
   oauth_revocations: "Countersign Desk has taken today's share of revocations.",
   principal_oauth_revocations: `This address has revoked ${String(countedSteps.oauth_revocation.perPrincipal)} tokens today, the most a day.`,
+  oauth_listings: "Countersign Desk has shown today's share of sign-in lists.",
+  principal_oauth_listings: `This address has opened ${String(countedSteps.oauth_listing.perPrincipal)} sign-in lists today, the most a day.`,
+  oauth_endings: "Countersign Desk has taken today's share of ended sign-ins.",
+  principal_oauth_endings: `This address has ended ${String(countedSteps.oauth_ending.perPrincipal)} sign-ins today, the most a day.`,
+  person_requests:
+    "People signed in on the approval page have used today's share of requests.",
+  principal_person_requests: `You have made ${String(countedSteps.person_page.perPrincipal)} requests to this page today, the most a day.`,
+  decisions: "People have sent today's share of decisions.",
+  principal_decisions: `You have sent ${String(countedSteps.decision.perPrincipal)} decision forms today, the most a day.`,
 };
 
 export const rateLimitedCode = -31429;
@@ -584,23 +598,6 @@ const quotaUnavailable = (id: string | number | null) =>
     "unavailable",
     quotaUnavailableSeconds,
   );
-
-const withTimeout = <T>(work: Promise<T>, ms: number) =>
-  new Promise<T>((done, fail) => {
-    const timer = setTimeout(() => {
-      fail(new Error("the quota object did not answer in time"));
-    }, ms);
-    work.then(
-      (value) => {
-        clearTimeout(timer);
-        done(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        fail(error instanceof Error ? error : new Error(String(error)));
-      },
-    );
-  });
 
 const payloadTooLarge = () =>
   Response.json(
@@ -668,6 +665,7 @@ export const mcpHandler = (config: McpConfig) => {
     hostnames,
     sandboxes: config.sandboxes,
     signIn: config.signIn ?? null,
+    secret: config.sessionSecret ?? null,
     assets: config.assets ?? null,
     admitted,
     limitText: (admission) => {
@@ -841,9 +839,36 @@ const authOf = (env: Env): AuthBinding | null => {
     : null;
 };
 
+let madeAtStart: string | null = null;
+
+const sessionSecretOf = (env: Env, testing: boolean) => {
+  const given: unknown = (env as { readonly SESSION_SECRET?: unknown })
+    .SESSION_SECRET;
+  if (typeof given === "string" && given.length >= 32) {
+    return given;
+  }
+  if (!testing) {
+    return null;
+  }
+  madeAtStart ??= Buffer.from(
+    crypto.getRandomValues(new Uint8Array(32)),
+  ).toString("base64url");
+  return madeAtStart;
+};
+
+const browserSignIn = (auth: AuthBinding, issuer: string): SignIn => ({
+  kind: "browser",
+  authOrigin: new URL(issuer).origin,
+  redeem: async (code, verifier) =>
+    personOfBrowser(await auth.personOf(code, verifier)),
+});
+
 export const configFrom = (env: Env): McpConfig => {
   const hostnames = listOf(env.SITE_HOSTNAMES);
   const auth = authOf(env);
+  const testing = testTokensAllowed(textOf(env.TEST_TOKENS), hostnames);
+  const sessionSecret = sessionSecretOf(env, testing);
+  const [issuer] = listOf(env.AUTHORIZATION_SERVERS);
   return {
     quota: quotaGateOf(env.QUOTA),
     refusals: siteRefusals,
@@ -856,9 +881,12 @@ export const configFrom = (env: Env): McpConfig => {
         : null,
       auth === null ? null : bindingVerifier(auth),
     ),
-    signIn: testTokensAllowed(textOf(env.TEST_TOKENS), hostnames)
+    signIn: testing
       ? testSignIn
-      : null,
+      : auth !== null && sessionSecret !== null && issuer !== undefined
+        ? browserSignIn(auth, issuer)
+        : null,
+    sessionSecret,
     assets: env.ASSETS,
     sandboxes: env.SANDBOX,
   };

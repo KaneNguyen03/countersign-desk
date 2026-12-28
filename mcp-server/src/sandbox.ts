@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DurableObject } from "cloudflare:workers";
 import {
   type AccessRole,
@@ -60,8 +61,11 @@ import {
   freshSchema,
   hiddenByErasure,
   refusalReasons,
+  sandboxNotStarted,
   sessionEnded,
   sessionLifetimeMs,
+  signInCodeSeconds,
+  signInUsed,
   signingRoles,
   newerSchema,
   notUpgraded,
@@ -1345,19 +1349,62 @@ export class Sandbox extends DurableObject<Env> {
         given.subject.length < 1 ||
         given.subject.length > 200 ||
         !given.subject.isWellFormed() ||
-        !(signingRoles as readonly unknown[]).includes(given.role)
+        !(signingRoles as readonly unknown[]).includes(given.role) ||
+        (given.once !== undefined &&
+          (typeof given.once !== "string" ||
+            !/^[A-Za-z0-9_-]{22}$/.test(given.once))) ||
+        (given.endsAt !== undefined &&
+          (typeof given.endsAt !== "number" ||
+            !Number.isSafeInteger(given.endsAt))) ||
+        (given.madeAt !== undefined &&
+          (typeof given.madeAt !== "number" ||
+            !Number.isSafeInteger(given.madeAt)))
       ) {
         refuse("a session needs a hash, a subject and a role that may sign");
       }
       const hash = given.hash as string;
       const subject = given.subject as string;
       const role = given.role as Session["role"];
+      const once =
+        given.once === undefined
+          ? null
+          : createHash("sha256").update(given.once).digest("hex");
+      if (once !== null) {
+        await this.prepare();
+        if (!this.hasOverlay()) {
+          refuse(sandboxNotStarted);
+        }
+      }
       let session: Session | undefined;
       await this.write((now, nowMs, firstChange) => {
+        if (
+          given.madeAt !== undefined &&
+          given.madeAt < Date.parse(firstChange)
+        ) {
+          refuse(sandboxNotStarted);
+        }
+        if (once !== null) {
+          this.exec(
+            "DELETE FROM sign_in_codes WHERE used_at < ?",
+            new Date(nowMs - 2 * signInCodeSeconds * 1000).toISOString(),
+          );
+          if (
+            this.exec("SELECT 1 FROM sign_in_codes WHERE nonce_hash = ?", once)
+              .length > 0
+          ) {
+            refuse(signInUsed);
+          }
+          this.exec(
+            "INSERT INTO sign_in_codes (nonce_hash, used_at) VALUES (?, ?)",
+            once,
+            now,
+          );
+        }
         const endsAt = new Date(
           Math.min(
             nowMs + sessionLifetimeMs,
             Date.parse(firstChange) + this.lifetimeMs(),
+            given.endsAt ?? Number.POSITIVE_INFINITY,
           ),
         ).toISOString();
         this.exec(
@@ -1371,6 +1418,26 @@ export class Sandbox extends DurableObject<Env> {
         session = { subject, role, beganAt: now, endsAt };
       });
       return session ?? refuse("the session could not be opened");
+    });
+  }
+
+  spendSignIn(once: string): Promise<void> {
+    return this.guarded(async () => {
+      await this.prepare();
+      if (
+        !this.hasOverlay() ||
+        typeof once !== "string" ||
+        !/^[A-Za-z0-9_-]{22}$/.test(once)
+      ) {
+        return;
+      }
+      await this.write((now) => {
+        this.exec(
+          "INSERT INTO sign_in_codes (nonce_hash, used_at) VALUES (?, ?) ON CONFLICT (nonce_hash) DO NOTHING",
+          createHash("sha256").update(once).digest("hex"),
+          now,
+        );
+      });
     });
   }
 

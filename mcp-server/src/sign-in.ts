@@ -13,13 +13,34 @@ export interface SignedInPerson {
   readonly sandbox: string;
 }
 
-export interface SignIn {
+export interface TestSignIn {
+  readonly kind: "test";
   readonly choices: readonly SignInChoice[];
   readonly check: (
     choice: string,
     role: string,
   ) => Promise<SignedInPerson | null>;
 }
+
+export interface PersonOfBrowser {
+  readonly person: string;
+  readonly sandbox: string;
+  readonly endsAt: number;
+  readonly nonce: string;
+  readonly madeAt: number;
+  readonly thisBrowser: boolean;
+}
+
+export interface BrowserSignIn {
+  readonly kind: "browser";
+  readonly authOrigin: string;
+  readonly redeem: (
+    code: string,
+    verifier: string,
+  ) => Promise<PersonOfBrowser | null>;
+}
+
+export type SignIn = TestSignIn | BrowserSignIn;
 
 interface TestPerson extends SignInChoice {
   readonly subject: string;
@@ -57,7 +78,8 @@ export const testPeople: readonly TestPerson[] = deepFrozen([
   },
 ]);
 
-export const testSignIn: SignIn = deepFrozen({
+export const testSignIn: TestSignIn = deepFrozen({
+  kind: "test",
   choices: testPeople.map(({ id, name, roles }) => ({ id, name, roles })),
   check: async (choice: string, role: string) => {
     const person = testPeople.find((entry) => entry.id === choice);
@@ -71,3 +93,28 @@ export const testSignIn: SignIn = deepFrozen({
         };
   },
 });
+
+const personShape = /^person-[A-Za-z0-9_-]{43}$/;
+const sandboxShape = /^sandbox-[A-Za-z0-9_-]{43}$/;
+const nonceShape = /^[A-Za-z0-9_-]{22}$/;
+
+export const personOfBrowser = (value: unknown): PersonOfBrowser | null => {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const { person, sandbox, endsAt, nonce, madeAt, thisBrowser } =
+    value as Record<string, unknown>;
+  return typeof person === "string" &&
+    personShape.test(person) &&
+    typeof sandbox === "string" &&
+    sandboxShape.test(sandbox) &&
+    typeof endsAt === "number" &&
+    Number.isSafeInteger(endsAt) &&
+    typeof nonce === "string" &&
+    nonceShape.test(nonce) &&
+    typeof madeAt === "number" &&
+    Number.isSafeInteger(madeAt) &&
+    typeof thisBrowser === "boolean"
+    ? { person, sandbox, endsAt, nonce, madeAt, thisBrowser }
+    : null;
+};

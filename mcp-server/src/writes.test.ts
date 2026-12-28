@@ -60,8 +60,18 @@ const settled = async <T>(value: PromiseLike<unknown>): Promise<Done<T>> =>
 const sandboxOf = (name: string, started = main) =>
   started.env.SANDBOX.get(started.env.SANDBOX.idFromName(name));
 
-const quotaOf = (started = main) =>
-  started.env.QUOTA.get(started.env.QUOTA.idFromName("site"));
+const quotaStubs = new Map<unknown, unknown>();
+
+const quotaOf = (started = main) => {
+  const found = quotaStubs.get(started) as
+    ReturnType<typeof started.env.QUOTA.get> | undefined;
+  if (found !== undefined) {
+    return found;
+  }
+  const made = started.env.QUOTA.get(started.env.QUOTA.idFromName("site"));
+  quotaStubs.set(started, made);
+  return made;
+};
 
 const sql = async (
   name: string,
@@ -433,7 +443,7 @@ describe("the audit log, through the sandbox's own methods", () => {
     );
     await step("reset", () => stub.reset());
     expect(steps).toEqual({
-      firstCall: 30,
+      firstCall: 32,
       read: 1,
       note: 2,
       sameNote: 1,
@@ -629,7 +639,7 @@ describe("the quota object, through its own methods", () => {
     ).toEqual({
       admitted: true,
     });
-  }, 120_000);
+  });
 });
 
 describe("the write tools over HTTP", () => {
@@ -1146,5 +1156,5 @@ describe("a start of the quota object", () => {
     } finally {
       await fixture.close();
     }
-  }, 180_000);
+  });
 });

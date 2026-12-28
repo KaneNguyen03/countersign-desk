@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   type McpConfig,
   type QuotaGate,
@@ -191,6 +192,7 @@ export const configFor = (overrides: Partial<McpConfig> = {}): McpConfig => ({
   sandboxes: fakeSandboxes(() => seedView),
   quota: recordingQuota(),
   refusals: new RefusalCache(),
+  sessionSecret: randomBytes(32).toString("base64url"),
   ...overrides,
 });
 

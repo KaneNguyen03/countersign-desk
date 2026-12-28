@@ -41,6 +41,15 @@ const quota = async () => {
   return env.QUOTA.get(env.QUOTA.idFromName("site")) as unknown as QuotaStub;
 };
 
+const workerClock = async () => {
+  const env = (await workers.server
+    .getWorker("countersign-desk-mcp-server")
+    .getEnv()) as { SANDBOX: DurableObjectNamespace };
+  return env.SANDBOX.get(env.SANDBOX.idFromName("clock")) as unknown as {
+    holdWorkerClock(at: number | null): Promise<void>;
+  };
+};
+
 const browserEnding = async (secondsLeft: number) => {
   const browser = new Browser(workers);
   browser.set(
@@ -127,7 +136,7 @@ describe("the end of a sign-in", () => {
     expect(late.headers.get("www-authenticate")).toContain(
       'error="invalid_token"',
     );
-  }, 200_000);
+  });
 
   it("gives a browser whose identity has under 30 minutes left a new identity and a new sandbox", async () => {
     const browser = await browserEnding(29 * 60);
@@ -170,35 +179,43 @@ describe("a limit before the binding", () => {
         body: "{}",
       });
     const statuses: number[] = [];
-    const started = Date.now();
-    for (let batch = 0; batch < 30 && !statuses.includes(429); batch += 1) {
-      statuses.push(
-        ...(await Promise.all(Array.from({ length: 50 }, () => bad()))).map(
-          (answer) => answer.status,
-        ),
+    const clock = await workerClock();
+    await clock.holdWorkerClock(Date.now());
+    try {
+      for (let batch = 0; batch < 30 && !statuses.includes(429); batch += 1) {
+        statuses.push(
+          ...(await Promise.all(Array.from({ length: 50 }, () => bad()))).map(
+            (answer) => answer.status,
+          ),
+        );
+      }
+      expect(statuses).toContain(429);
+      expect(
+        statuses.filter((status) => status === 401).length,
+      ).toBeLessThanOrEqual(600);
+      const before = await workers.fixture.validationCount();
+      const held = await fetchFrom(
+        workers,
+        "http://localhost:8787/sandbox/mcp",
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "mcp-protocol-version": "2026-07-28",
+            "mcp-method": "tools/list",
+            authorization: `Bearer ${token}`,
+            "cf-connecting-ip": address,
+          },
+          body: "{}",
+        },
       );
+      expect(held.status).toBe(429);
+      expect(await workers.fixture.validationCount()).toBe(before);
+    } finally {
+      await clock.holdWorkerClock(null);
     }
-    expect(Date.now() - started).toBeLessThan(60_000);
-    expect(statuses).toContain(429);
-    expect(
-      statuses.filter((status) => status === 401).length,
-    ).toBeLessThanOrEqual(600);
-    const before = await workers.fixture.validationCount();
-    const held = await fetchFrom(workers, "http://localhost:8787/sandbox/mcp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        "mcp-protocol-version": "2026-07-28",
-        "mcp-method": "tools/list",
-        authorization: `Bearer ${token}`,
-        "cf-connecting-ip": address,
-      },
-      body: "{}",
-    });
-    expect(held.status).toBe(429);
-    expect(await workers.fixture.validationCount()).toBe(before);
-  }, 180_000);
+  });
 
   it("still answers an expired token and a first sign-in with 401 while the share without a token is closed", async () => {
     const token = tokens[1] ?? "";

@@ -95,8 +95,7 @@ export const principalsOf = async (
 
 export const identityCookieOf = (request: Request) => {
   const found = (request.headers.get("cookie") ?? "")
-    .split(";")
-    .map((part) => part.trim())
+    .split(/; */)
     .filter((part) => part.startsWith(`${identityCookie}=`))
     .map((part) => part.slice(identityCookie.length + 1));
   return found.length === 1 ? (found[0] ?? null) : null;
@@ -104,3 +103,127 @@ export const identityCookieOf = (request: Request) => {
 
 export const setIdentityCookie = (value: string, maxAgeSeconds: number) =>
   `${identityCookie}=${value}; Max-Age=${String(Math.max(0, Math.floor(maxAgeSeconds)))}; Path=/; Secure; HttpOnly; SameSite=Lax`;
+
+export const personCodeSeconds = 10 * 60;
+
+export interface PersonCode {
+  readonly person: string;
+  readonly sandbox: string;
+  readonly endsAt: number;
+  readonly nonce: string;
+  readonly madeAt: number;
+  readonly expiresAt: number;
+  readonly thisBrowser: boolean;
+}
+
+const challengeShape = /^[A-Za-z0-9_-]{43}$/;
+const verifierShape = /^[A-Za-z0-9._~-]{43,128}$/;
+const personShape = /^person-[A-Za-z0-9_-]{43}$/;
+const sandboxShape = /^sandbox-[A-Za-z0-9_-]{43}$/;
+const nonceShape = /^[A-Za-z0-9_-]{22}$/;
+const codeShape = /^([A-Za-z0-9_-]{1,800})\.([A-Za-z0-9_-]{43})$/;
+
+export const isChallenge = (value: unknown): value is string =>
+  typeof value === "string" && challengeShape.test(value);
+
+const codeSeal = (payload: string) => `person-code|${payload}`;
+
+export const challengeOf = async (verifier: string) =>
+  base64url(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", encoder.encode(verifier)),
+    ),
+  );
+
+export const personCodeOf = async (
+  secret: string,
+  principals: Principals,
+  challenge: string,
+  nowMs: number,
+) => {
+  const payload = base64url(
+    encoder.encode(
+      JSON.stringify({
+        p: principals.person,
+        s: principals.sandbox,
+        e: principals.endsAt,
+        c: challenge,
+        n: base64url(crypto.getRandomValues(new Uint8Array(16))),
+        m: Math.floor(nowMs),
+        x: Math.floor(nowMs / 1000) + personCodeSeconds,
+      }),
+    ),
+  );
+  return `${payload}.${base64url(await signed(secret, codeSeal(payload)))}`;
+};
+
+const fieldsOf = (
+  payload: string,
+): Readonly<Record<string, unknown>> | null => {
+  try {
+    const parsed: unknown = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(fromBase64url(payload)),
+    );
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Readonly<Record<string, unknown>>)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+export const personFromCode = async (
+  secret: string,
+  code: unknown,
+  verifier: unknown,
+  nowSeconds: number,
+): Promise<PersonCode | null> => {
+  const match =
+    typeof code === "string" && code.length <= 1000
+      ? codeShape.exec(code)
+      : null;
+  if (match === null) {
+    return null;
+  }
+  const [, payload = "", mac = ""] = match;
+  const genuine = await crypto.subtle.verify(
+    "HMAC",
+    await keyOf(secret),
+    fromBase64url(mac),
+    encoder.encode(codeSeal(payload)),
+  );
+  const fields = genuine ? fieldsOf(payload) : null;
+  if (fields === null) {
+    return null;
+  }
+  const { p, s, e, c, n, m, x } = fields;
+  return typeof p === "string" &&
+    personShape.test(p) &&
+    typeof s === "string" &&
+    sandboxShape.test(s) &&
+    typeof e === "number" &&
+    Number.isSafeInteger(e) &&
+    nowSeconds < e &&
+    typeof n === "string" &&
+    nonceShape.test(n) &&
+    typeof m === "number" &&
+    Number.isSafeInteger(m) &&
+    typeof x === "number" &&
+    Number.isSafeInteger(x) &&
+    nowSeconds < x &&
+    x <= nowSeconds + personCodeSeconds + 60 &&
+    typeof c === "string"
+    ? {
+        person: p,
+        sandbox: s,
+        endsAt: e,
+        nonce: n,
+        madeAt: m,
+        expiresAt: x,
+        thisBrowser:
+          typeof verifier === "string" &&
+          verifierShape.test(verifier) &&
+          c === (await challengeOf(verifier)),
+      }
+    : null;
+};

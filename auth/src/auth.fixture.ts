@@ -20,9 +20,17 @@ const fetched: string[] = [];
 let offsetMs = 0;
 let validations = 0;
 type Failing =
-  "none" | "throw" | "nonsense" | "slow" | "quota-throws" | "hold-throws";
+  | "none"
+  | "throw"
+  | "nonsense"
+  | "slow"
+  | "hangs"
+  | "release-hangs"
+  | "quota-throws"
+  | "hold-throws";
 
 let failing: Failing = "none";
+const releases = { started: 0, finished: 0 };
 
 const counted = (kv: KVNamespace): KVNamespace =>
   new Proxy(kv, {
@@ -89,7 +97,14 @@ export class AuthServer extends RealAuthServer {
         }
         return real.hold(key, at);
       },
-      release: (key) => real.release(key),
+      release: async (key) => {
+        if (failing === "release-hangs") {
+          releases.started += 1;
+          await new Promise((done) => setTimeout(done, 200_000));
+          releases.finished += 1;
+        }
+        return real.release(key);
+      },
     };
   }
 
@@ -111,7 +126,21 @@ export class AuthServer extends RealAuthServer {
     if (failing === "slow") {
       await new Promise((done) => setTimeout(done, 200));
     }
+    if (failing === "hangs") {
+      await new Promise((done) => setTimeout(done, 120_000));
+    }
     return super.validateToken(resource, token);
+  }
+
+  override async personOf(code: unknown, verifier: unknown): Promise<unknown> {
+    if (failing === "hangs") {
+      await new Promise((done) => setTimeout(done, 120_000));
+    }
+    return super.personOf(code, verifier);
+  }
+
+  releaseCount(): { started: number; finished: number } {
+    return { ...releases };
   }
 
   validationCount(): number {

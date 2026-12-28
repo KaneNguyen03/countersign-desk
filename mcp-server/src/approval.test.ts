@@ -1,7 +1,14 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cookieName, decisionPurpose, formToken } from "./approve.ts";
+import {
+  cookieName,
+  cookiesNamed,
+  decisionPurpose,
+  formToken,
+  sessionCookieFor,
+} from "./approve.ts";
 import { estimatedRows } from "./caps.ts";
 import { handlerFor, recordingQuota } from "./exchange.fixture.ts";
 import { localHostnames } from "./mcp.ts";
@@ -250,7 +257,7 @@ describe("the approval page, its sign-in and its session", () => {
     const cookie = cookieOf(signed);
     expect(cookie).not.toBe(fixed);
     expect(signed.headers.get("set-cookie")).toMatch(
-      /^__Host-countersign=v1\.[^;]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=1800$/,
+      /^__Host-countersign=v2\.[^;]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=1800$/,
     );
     expect((await visit("/approve", { cookie: fixed })).status).toBe(303);
     const list = await visit("/approve", { cookie });
@@ -784,7 +791,9 @@ describe("what the page refuses outright", () => {
       headers: { "cf-connecting-ip": address },
     });
     expect(last.status).toBe(429);
-    expect(last.text).toContain("signed in 20 times today from this address");
+    expect(last.text).toContain(
+      "This address has tried to sign in 20 times today",
+    );
     expect(last.headers.get("retry-after")).not.toBeNull();
   });
 
@@ -901,6 +910,19 @@ const formFor = async (cookie: string, id: string) => {
 
 const oldCookie = (sandbox: string, subject: string) =>
   `${cookieName}=v1.${Buffer.from(sandbox).toString("base64url")}.${Buffer.from(subject).toString("base64url")}.${Date.now().toString(36)}.${"C".repeat(43)}`;
+
+const pageSecret = randomBytes(32).toString("base64url");
+
+const sealedCookie = (
+  sandbox: string,
+  id: string,
+  subject = "test-person-supervisor",
+) =>
+  sessionCookieFor(
+    pageSecret,
+    { sandbox, began: Date.now(), id, subject },
+    Date.now(),
+  ).split(";")[0] ?? "";
 
 const madeUpCookie = (sandbox: string, id = "D".repeat(43)) =>
   `${cookieName}=v1.${Buffer.from(sandbox).toString("base64url")}.${Date.now().toString(36)}.${id}`;
@@ -1396,6 +1418,7 @@ describe("the closing reading of #11", () => {
     const tickets: Ticket[] = [];
     const recorded: unknown[] = [];
     const full = handlerFor({
+      sessionSecret: pageSecret,
       quota: recordingQuota(tickets, (ticket) =>
         ticket.sandboxRows > 0
           ? { admitted: false, limit: "rows", retryAfterSeconds: 3600 }
@@ -1424,7 +1447,7 @@ describe("the closing reading of #11", () => {
         headers: {
           host: "localhost",
           origin: "http://localhost",
-          cookie: madeUpCookie("sandbox-agent", id),
+          cookie: sealedCookie("sandbox-agent", id),
           "cf-connecting-ip": "203.0.113.96",
           "content-type": "application/x-www-form-urlencoded",
         },
@@ -1594,6 +1617,7 @@ describe("the request (the second reading)", () => {
     const hash = "a".repeat(64);
     const failing = handlerFor({
       signIn: testSignIn,
+      sessionSecret: pageSecret,
       sandboxes: {
         idFromName: (name: string) => name,
         get: () => ({
@@ -1615,7 +1639,7 @@ describe("the request (the second reading)", () => {
         headers: {
           host: "localhost",
           origin: "http://localhost",
-          cookie: `${cookieName}=v1.${Buffer.from("sandbox-agent").toString("base64url")}.${Date.now().toString(36)}.${id}`,
+          cookie: sealedCookie("sandbox-agent", id),
           "content-type": "application/x-www-form-urlencoded",
         },
         body: new URLSearchParams({
@@ -1632,15 +1656,33 @@ describe("the request (the second reading)", () => {
     expect(text).toContain("whether your decision was recorded");
   });
 
-  it("R8: keeps no subject in the cookie, and a cookie in the old shape is no session", async () => {
+  it("R8: names the subject in the cookie only under the Worker's seal, so a changed cookie, or one in an older shape, is no session and opens no sandbox", async () => {
     const cookie = await signIn("lead", "admin");
     const parts = (cookie.split("=")[1] ?? "").split(".");
-    expect(parts.length).toBe(4);
-    expect(cookie).not.toContain(
+    expect(parts.length).toBe(7);
+    expect(parts[5]).toBe(
       Buffer.from("test-person-lead").toString("base64url"),
     );
-    const old = `${cookieName}=${[parts[0], parts[1], Buffer.from("test-person-lead").toString("base64url"), parts[2], parts[3]].join(".")}`;
-    expect((await visit("/approve", { cookie: old })).status).toBe(303);
+    const changed = (index: number, to: string) =>
+      `${cookieName}=${parts.map((part, at) => (at === index ? to : part)).join(".")}`;
+    const unopened = `sandbox-never-${randomBytes(6).toString("hex")}`;
+    for (const forged of [
+      changed(5, Buffer.from("test-agent").toString("base64url")),
+      changed(1, Buffer.from(unopened).toString("base64url")),
+      changed(3, (Date.now() + 24 * hour).toString(36)),
+      changed(6, "A".repeat(43)),
+      `${cookieName}=${["v1", parts[1], parts[2], parts[4]].join(".")}`,
+      madeUpCookie(unopened),
+    ]) {
+      const seen = await visit("/approve", { cookie: forged });
+      expect(seen.status, forged).toBe(303);
+      expect(seen.headers.get("location")).toBe(
+        "/sign-in?return=%2Fapprove&notice=ended",
+      );
+    }
+    expect(await sandboxOf("sandbox-probe").openedNames()).not.toContain(
+      unopened,
+    );
     expect((await visit("/approve", { cookie })).status).toBe(200);
   });
 
@@ -1854,6 +1896,7 @@ describe("the last reading of #11", () => {
     const refusing = (limit: "principal_window" | "anonymous_requests") =>
       handlerFor({
         signIn: testSignIn,
+        sessionSecret: pageSecret,
         quota: recordingQuota([], () => ({
           admitted: false,
           limit,
@@ -1862,7 +1905,10 @@ describe("the last reading of #11", () => {
       });
     const read = await refusing("anonymous_requests")(
       new Request("http://localhost/approve/P-1", {
-        headers: { host: "localhost", cookie: madeUpCookie("sandbox-agent") },
+        headers: {
+          host: "localhost",
+          cookie: sealedCookie("sandbox-agent", "D".repeat(43)),
+        },
       }),
     );
     const readText = await read.text();
@@ -1999,5 +2045,97 @@ describe("the last reading of #11", () => {
     expect(await shows(second)).toContain(
       '<td class="mono">22.00 USD</td><td class="mono">40.00 USD</td>',
     );
+  });
+});
+
+describe("the sign-in of entry 12b", () => {
+  it("reserves no row for a posted sign-in while signing in is closed", async () => {
+    const tickets: Ticket[] = [];
+    const closed = handlerFor({ signIn: null, quota: recordingQuota(tickets) });
+    for (const path of ["/sign-in", "/sign-in/back"]) {
+      const answer = await closed(
+        new Request(`http://localhost${path}`, {
+          method: "POST",
+          headers: {
+            host: "localhost",
+            origin: "http://localhost",
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: "person=lead&role=admin&return=%2Fapprove",
+        }),
+      );
+      expect(answer.status, path).toBe(403);
+      expect(answer.headers.get("set-cookie")).toBeNull();
+    }
+    expect(
+      tickets.map((ticket) => [ticket.outcome, ticket.sandboxRows]),
+    ).toEqual([["page", 0]]);
+  });
+});
+
+describe("the page's cookie names", () => {
+  it("are read only as a browser reads them, so a name that begins with another space is not the session's", () => {
+    const read = (cookie: string) =>
+      cookiesNamed({ headers: { get: () => cookie } } as unknown as Request);
+    expect(read(`${cookieName}=v`)).toEqual(["v"]);
+    expect(read(`a=1; ${cookieName}=v`)).toEqual(["v"]);
+    expect(read(`a=1;${cookieName}=v`)).toEqual(["v"]);
+    for (const space of [
+      "\u00a0",
+      "\u1680",
+      "\u2000",
+      "\u2028",
+      "\u3000",
+      "\ufeff",
+    ]) {
+      expect(read(`${space}${cookieName}=v`), JSON.stringify(space)).toEqual(
+        [],
+      );
+      expect(
+        read(`a=1; ${space}${cookieName}=v`),
+        JSON.stringify(space),
+      ).toEqual([]);
+    }
+  });
+});
+
+describe("the session cookie's sealed end", () => {
+  it("is no session once its 30 minutes are over, though its seal is good, and opens no sandbox", async () => {
+    const asked: string[] = [];
+    const pages = handlerFor({
+      signIn: testSignIn,
+      sessionSecret: pageSecret,
+      sandboxes: {
+        idFromName: (name: string) => name,
+        get: (name: string) => ({
+          approvalPage: async () => {
+            asked.push(name);
+            return { session: null, firstChangeAt: null, items: [] };
+          },
+        }),
+      } as unknown as DurableObjectNamespace<never>,
+    });
+    const cookieMade = (at: number) =>
+      sessionCookieFor(
+        pageSecret,
+        {
+          sandbox: "sandbox-sealed",
+          began: at,
+          id: "S".repeat(43),
+          subject: "test-person-supervisor",
+        },
+        at,
+      ).split(";")[0] ?? "";
+    const visit = (cookie: string) =>
+      pages(
+        new Request("http://localhost/approve", {
+          headers: { host: "localhost", cookie },
+        }),
+      );
+    await visit(cookieMade(Date.now() - 29 * 60 * 1000));
+    expect(asked).toEqual(["sandbox-sealed"]);
+    const late = await visit(cookieMade(Date.now() - 31 * 60 * 1000));
+    expect(late.status).toBe(303);
+    expect(asked).toEqual(["sandbox-sealed"]);
   });
 });

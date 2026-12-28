@@ -31,7 +31,7 @@ import {
 const hour = 60 * 60 * 1000;
 
 const measuredDemo = {
-  firstRead: 31,
+  firstRead: 33,
   signIn: 1,
   threeReads: 3,
   fieldChange: 2,
@@ -800,8 +800,8 @@ describe("the rows of the demo path, measured", () => {
         written: written - 2 * retries,
       },
     }).toEqual({
-      ordinary: { reserved: 105, written: 83 },
-      least: { reserved: 91, written: 79 },
+      ordinary: { reserved: 105, written: 85 },
+      least: { reserved: 91, written: 81 },
     });
   });
 });

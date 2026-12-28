@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { type AuthEnv, authConfigOf } from "./config.ts";
+import { personFromCode } from "./identity.ts";
 import { authHandler, serverOf } from "./worker.ts";
 
 type Env = AuthEnv & {
@@ -47,7 +48,7 @@ export class AuthServer extends WorkerEntrypoint<Env> {
     } catch (error) {
       console.error(error);
       return new Response(
-        "The sign-in could not answer this request just now. Nothing was given to the app.",
+        "The sign-in could not answer this request just now. Open the page again to see what was done.",
         {
           status: 503,
           headers: {
@@ -58,6 +59,19 @@ export class AuthServer extends WorkerEntrypoint<Env> {
         },
       );
     }
+  }
+
+  async personOf(code: unknown, verifier: unknown): Promise<unknown> {
+    const deps = this.deps();
+    if (deps.config === null) {
+      return null;
+    }
+    return personFromCode(
+      deps.config.secret,
+      code,
+      verifier,
+      Math.floor(deps.now() / 1000),
+    );
   }
 
   async validateToken(resource: string, token: string): Promise<unknown> {

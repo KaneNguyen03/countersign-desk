@@ -379,6 +379,27 @@ describe("the consent form", () => {
     expect(page.status).toBe(200);
   });
 
+  it("refuses the older Purpose header in any letter case, and a prefetch that names no destination, before either is counted", async () => {
+    const browser = new Browser(workers);
+    const { client_id: clientId } = (await (
+      await register(workers, {}, browser.address)
+    ).json()) as { client_id: string };
+    const url = authorizeUrl({ clientId, challenge: pkce().challenge });
+    for (const purpose of [
+      { purpose: "Prefetch" },
+      { purpose: "PREFETCH" },
+      { purpose: "prefetch" },
+      { "sec-purpose": "prefetch" },
+    ]) {
+      for (let index = 0; index < 4; index += 1) {
+        const answer = await browser.fetch(url, { headers: purpose });
+        expect(answer.status, JSON.stringify(purpose)).toBe(403);
+      }
+    }
+    const page = await browser.fetch(url);
+    expect(page.status).toBe(200);
+  });
+
   it("says, when a request for this browser's agent is in hand, that one is being answered, and signs in once it is free", async () => {
     const browser = new Browser(workers);
     const { client_id: clientId } = (await (
@@ -588,7 +609,9 @@ describe("mcp-server and a token", () => {
       }),
     );
     expect([400, 503]).toContain(answer.status);
-    expect(await answer.text()).toMatch(/Nothing was given to the app/);
+    expect(await answer.text()).toMatch(
+      /Nothing was given to the app|Open the page again to see what was done/,
+    );
   });
 });
 
@@ -715,5 +738,5 @@ describe("the limits themselves", () => {
     );
     expect(taken.every((held) => held)).toBe(true);
     await expect(stub.hold("one-more", at + 30_001)).rejects.toThrow();
-  }, 180_000);
+  });
 });

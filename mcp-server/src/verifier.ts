@@ -1,10 +1,14 @@
 import type { TokenVerifier, VerifiedToken } from "./caller.ts";
+import { withTimeout } from "./timeout.ts";
 
 export interface AuthBinding {
   validateToken(resource: string, token: string): Promise<unknown>;
+  personOf(code: string, verifier: string): Promise<unknown>;
 }
 
 export const longestTokenSeconds = 25 * 60 * 60;
+
+export const verifierTimeoutMs = 3000;
 
 const record = (value: unknown): Readonly<Record<string, unknown>> | null =>
   typeof value === "object" && value !== null
@@ -12,9 +16,17 @@ const record = (value: unknown): Readonly<Record<string, unknown>> | null =>
     : null;
 
 export const bindingVerifier =
-  (auth: AuthBinding, now: () => number = Date.now): TokenVerifier =>
+  (
+    auth: Pick<AuthBinding, "validateToken">,
+    now: () => number = Date.now,
+    timeoutMs = verifierTimeoutMs,
+  ): TokenVerifier =>
   async (resource, token): Promise<VerifiedToken | null> => {
-    const found: unknown = await auth.validateToken(resource, token);
+    const found: unknown = await withTimeout(
+      auth.validateToken(resource, token),
+      timeoutMs,
+      "the authorization server",
+    );
     if (found === null) {
       return null;
     }
