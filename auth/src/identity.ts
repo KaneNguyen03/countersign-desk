@@ -111,6 +111,7 @@ export interface PersonCode {
   readonly sandbox: string;
   readonly endsAt: number;
   readonly nonce: string;
+  readonly madeAt: number;
   readonly expiresAt: number;
   readonly thisBrowser: boolean;
 }
@@ -138,7 +139,7 @@ export const personCodeOf = async (
   secret: string,
   principals: Principals,
   challenge: string,
-  nowSeconds: number,
+  nowMs: number,
 ) => {
   const payload = base64url(
     encoder.encode(
@@ -148,7 +149,8 @@ export const personCodeOf = async (
         e: principals.endsAt,
         c: challenge,
         n: base64url(crypto.getRandomValues(new Uint8Array(16))),
-        x: Math.floor(nowSeconds) + personCodeSeconds,
+        m: Math.floor(nowMs),
+        x: Math.floor(nowMs / 1000) + personCodeSeconds,
       }),
     ),
   );
@@ -194,7 +196,7 @@ export const personFromCode = async (
   if (fields === null) {
     return null;
   }
-  const { p, s, e, c, n, x } = fields;
+  const { p, s, e, c, n, m, x } = fields;
   return typeof p === "string" &&
     personShape.test(p) &&
     typeof s === "string" &&
@@ -204,6 +206,8 @@ export const personFromCode = async (
     nowSeconds < e &&
     typeof n === "string" &&
     nonceShape.test(n) &&
+    typeof m === "number" &&
+    Number.isSafeInteger(m) &&
     typeof x === "number" &&
     Number.isSafeInteger(x) &&
     nowSeconds < x &&
@@ -214,6 +218,7 @@ export const personFromCode = async (
         sandbox: s,
         endsAt: e,
         nonce: n,
+        madeAt: m,
         expiresAt: x,
         thisBrowser:
           typeof verifier === "string" &&

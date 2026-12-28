@@ -1379,7 +1379,7 @@ export class Sandbox extends DurableObject<Env> {
       await this.write((now, nowMs, firstChange) => {
         if (
           given.madeAt !== undefined &&
-          given.madeAt + 1000 < Date.parse(firstChange)
+          given.madeAt < Date.parse(firstChange)
         ) {
           refuse(sandboxNotStarted);
         }

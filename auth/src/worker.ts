@@ -472,6 +472,7 @@ interface PersonRequest {
   readonly oauth: ReturnType<OAuthAuthorizationServer<AuthEnv>["getOAuthApi"]>;
   readonly kv: KVNamespace;
   readonly nowSeconds: number;
+  readonly nowMs: number;
   readonly once: Once;
   readonly admit: (step: Step) => Promise<Response | null>;
 }
@@ -520,7 +521,7 @@ const personRoutes = async (asked: PersonRequest): Promise<Response> => {
           config.secret,
           principals,
           challenge,
-          nowSeconds,
+          asked.nowMs,
         ),
         endsAt: principals.endsAt,
       }),
@@ -806,6 +807,7 @@ export const authHandler =
         oauth: server.getOAuthApi(deps.env),
         kv: deps.env.OAUTH_KV,
         nowSeconds: Math.floor(deps.now() / 1000),
+        nowMs: deps.now(),
         once,
         admit,
       });

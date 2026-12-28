@@ -27,7 +27,7 @@ export interface PersonOfBrowser {
   readonly sandbox: string;
   readonly endsAt: number;
   readonly nonce: string;
-  readonly expiresAt: number;
+  readonly madeAt: number;
   readonly thisBrowser: boolean;
 }
 
@@ -102,7 +102,7 @@ export const personOfBrowser = (value: unknown): PersonOfBrowser | null => {
   if (typeof value !== "object" || value === null) {
     return null;
   }
-  const { person, sandbox, endsAt, nonce, expiresAt, thisBrowser } =
+  const { person, sandbox, endsAt, nonce, madeAt, thisBrowser } =
     value as Record<string, unknown>;
   return typeof person === "string" &&
     personShape.test(person) &&
@@ -112,9 +112,9 @@ export const personOfBrowser = (value: unknown): PersonOfBrowser | null => {
     Number.isSafeInteger(endsAt) &&
     typeof nonce === "string" &&
     nonceShape.test(nonce) &&
-    typeof expiresAt === "number" &&
-    Number.isSafeInteger(expiresAt) &&
+    typeof madeAt === "number" &&
+    Number.isSafeInteger(madeAt) &&
     typeof thisBrowser === "boolean"
-    ? { person, sandbox, endsAt, nonce, expiresAt, thisBrowser }
+    ? { person, sandbox, endsAt, nonce, madeAt, thisBrowser }
     : null;
 };

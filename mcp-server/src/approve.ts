@@ -741,7 +741,7 @@ export const approvalPages = (config: PageConfig) => {
         subject: person.person,
         role,
         once: person.nonce,
-        madeAt: (person.expiresAt - signInCodeSeconds) * 1000,
+        madeAt: person.madeAt,
         endsAt: person.endsAt * 1000,
       });
       began = Date.parse(session.beganAt);
