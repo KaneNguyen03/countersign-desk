@@ -118,14 +118,14 @@ export class AuthServer extends RealAuthServer {
       await new Promise((done) => setTimeout(done, 200));
     }
     if (failing === "hangs") {
-      await new Promise(() => undefined);
+      await new Promise((done) => setTimeout(done, 120_000));
     }
     return super.validateToken(resource, token);
   }
 
   override async personOf(code: unknown, verifier: unknown): Promise<unknown> {
     if (failing === "hangs") {
-      await new Promise(() => undefined);
+      await new Promise((done) => setTimeout(done, 120_000));
     }
     return super.personOf(code, verifier);
   }
