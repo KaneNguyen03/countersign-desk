@@ -33,11 +33,18 @@ Your client must speak MCP 2026-07-28: an older one can sign in and is then refu
 1. Add `https://<site>/sandbox/mcp` as a Streamable HTTP server. In Claude Code, `claude mcp add --transport http countersign https://<site>/sandbox/mcp`, then sign in from `/mcp` or with `claude mcp login countersign`. In Codex, sign in with `codex mcp login <name>` once the server is in its configuration.
 2. The client opens the sign-in page of `https://auth.<site>` in your browser. It says who asks (the app's name, as its own claim, and for an app with a metadata document the host that publishes it), where the answer goes, in words when that is this computer, what the app asks for, and which role the agent gets.
 3. Sign the agent in; it signs in as an agent unless you open "Sign it in under another role", which changes only the role the approval page and the audit log show for whoever asked. The client gets an access token for 8 hours and a refresh token that ends with your sandbox's sign-in, 24 hours after this browser first opened the page.
-4. The agent proposes; you sign on the approval page, whose address it gives you. Until entry 12b the approval page signs in only its test people, so a deployed site cannot sign yet.
+4. The agent proposes and gives you the address of the approval page. Open it in the same browser. It asks you to sign in: it says it is on `<site>`, that only a page on `<site>` can sign, and that no password is asked for. Continue, and `auth.<site>` recognises the browser that signed the agent in, asks which role you sign with, supervisor or admin, and brings you back signed in as the person of that browser, in its sandbox, for 30 minutes and never past its 24 hours. You and the agent are two names there that never equal each other, so you can approve what it proposed and nobody approves their own proposal. Another browser that opens the same address signs in to its own sandbox and is told the proposal is not there.
+5. The agent runs what you approved.
+
+If the browser has signed no agent in, `auth.<site>` says so and signs nobody in; if its agent has not called a tool yet, the approval page says there is nothing to sign yet.
 
 Signing in again from the same browser within those 24 hours gives the same sandbox and the same agent identity, so a new sign-in opens no new share of anything. A browser whose 24 hours have less than 30 minutes left gets a new identity and a new sandbox, so that no token outlives its sandbox; the old sandbox, with its work and its open proposals, stays with the apps signed in to it. A sign-in page left open while another one renews the identity signs in to the new sandbox.
 
-A sign-in cannot be taken back here before its 24 hours end, and the app keeps its sandbox until then. To start with a new sandbox, clear the cookies of the sign-in host, `auth.<site>`.
+## End a sign-in
+
+`https://auth.<site>/sign-ins`, linked from the approval page once you are signed in there, lists every app signed in from this browser: the name it gives, marked as its own claim, when it was signed in, its role and what it may do, and until when. "End this sign-in" deletes its grant and its tokens. A request checked where that was done fails at once; Cloudflare says KV, which keeps them, can take 60 seconds or more to show a deletion in its other locations, and the page says that too. The app keeps nothing else, and signs in again only through a new sign-in page. Each address may open the list 10 times a day and end 10 sign-ins or tokens a day.
+
+To start with a new sandbox, clear the cookies of the sign-in host, `auth.<site>`.
 
 An app that registers itself is forgotten after 2 days without use. If the sign-in page then says that this site does not know the app, and starting again shows the same page, remove the server from the app and add it again.
 
