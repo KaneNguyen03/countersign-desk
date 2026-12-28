@@ -697,10 +697,7 @@ export const approvalPages = (config: PageConfig) => {
         pending?.back ?? null,
       );
     }
-    if (
-      person !== null &&
-      (pending === null || !person.thisBrowser || !roleTaken)
-    ) {
+    if (person !== null && (pending === null || !person.thisBrowser)) {
       try {
         await withTimeout(
           sandboxOf(person.sandbox).spendSignIn(person.nonce),
