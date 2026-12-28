@@ -4,6 +4,7 @@ import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   cookieName,
+  cookiesNamed,
   decisionPurpose,
   formToken,
   sessionCookieFor,
@@ -2067,5 +2068,31 @@ describe("the sign-in of entry 12b", () => {
     expect(
       tickets.map((ticket) => [ticket.outcome, ticket.sandboxRows]),
     ).toEqual([["page", 0]]);
+  });
+});
+
+describe("the page's cookie names", () => {
+  it("are read only as a browser reads them, so a name that begins with another space is not the session's", () => {
+    const read = (cookie: string) =>
+      cookiesNamed({ headers: { get: () => cookie } } as unknown as Request);
+    expect(read(`${cookieName}=v`)).toEqual(["v"]);
+    expect(read(`a=1; ${cookieName}=v`)).toEqual(["v"]);
+    expect(read(`a=1;${cookieName}=v`)).toEqual(["v"]);
+    for (const space of [
+      "\u00a0",
+      "\u1680",
+      "\u2000",
+      "\u2028",
+      "\u3000",
+      "\ufeff",
+    ]) {
+      expect(read(`${space}${cookieName}=v`), JSON.stringify(space)).toEqual(
+        [],
+      );
+      expect(
+        read(`a=1; ${space}${cookieName}=v`),
+        JSON.stringify(space),
+      ).toEqual([]);
+    }
   });
 });

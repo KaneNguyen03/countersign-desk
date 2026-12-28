@@ -95,8 +95,7 @@ export const principalsOf = async (
 
 export const identityCookieOf = (request: Request) => {
   const found = (request.headers.get("cookie") ?? "")
-    .split(";")
-    .map((part) => part.trim())
+    .split(/; */)
     .filter((part) => part.startsWith(`${identityCookie}=`))
     .map((part) => part.slice(identityCookie.length + 1));
   return found.length === 1 ? (found[0] ?? null) : null;

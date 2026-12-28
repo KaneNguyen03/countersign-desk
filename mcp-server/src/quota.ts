@@ -141,7 +141,7 @@ const ipv6Groups = (text: string) => {
 };
 
 export const principalAddress = (address: string | null) => {
-  const text = (address ?? "").trim().toLowerCase();
+  const text = (address ?? "").replace(/^[ \t]+|[ \t]+$/g, "").toLowerCase();
   const four = ipv4(text);
   if (four !== null) {
     return four.join(".");

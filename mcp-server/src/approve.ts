@@ -219,8 +219,7 @@ const sealOf = (secret: string, purpose: string, text: string) =>
 
 const namedIn = (request: Request, name: string) =>
   (request.headers.get("cookie") ?? "")
-    .split(";")
-    .map((part) => part.trim())
+    .split(/; */)
     .filter((part) => part.startsWith(`${name}=`))
     .map((part) => part.slice(name.length + 1));
 
@@ -381,8 +380,9 @@ const fieldsOf = async (
   allowed: readonly string[],
 ): Promise<URLSearchParams | Answer> => {
   if (
-    (request.headers.get("content-type") ?? "").split(";")[0]?.trim() !==
-    "application/x-www-form-urlencoded"
+    (request.headers.get("content-type") ?? "")
+      .split(";")[0]
+      ?.replace(/^[ \t]+|[ \t]+$/g, "") !== "application/x-www-form-urlencoded"
   ) {
     return plain(415, "This page takes only form posts.");
   }

@@ -410,6 +410,39 @@ describe("a person signs in on the approval page", () => {
   });
 });
 
+describe("a cookie whose name begins with another space", () => {
+  it("is neither the identity nor the session on workerd, sent as the UTF-8 bytes a browser sends", async () => {
+    const browser = new Browser(workers);
+    await agentProposes(browser, "propose_close", { ticket_id: "T-1012" });
+    const identity =
+      /__Host-countersign-identity=([^;]+)/.exec(browser.cookie())?.[1] ?? "";
+    expect((await personSignsIn(browser)).posted.status).toBe(303);
+    const session =
+      /__Host-countersign=([^;]+)/.exec(browser.cookie())?.[1] ?? "";
+    const noBreakSpaceInUtf8 = "\u00c2\u00a0";
+    const stranger = new Browser(workers);
+    const person = await stranger.fetch(
+      `${issuer}/person?code_challenge=${"A".repeat(43)}`,
+      {
+        headers: {
+          cookie: `${noBreakSpaceInUtf8}__Host-countersign-identity=${identity}`,
+        },
+      },
+    );
+    expect(await person.text()).toContain(
+      "No agent is signed in from this browser",
+    );
+    const page = await stranger.fetch(`${site}/approve`, {
+      headers: { cookie: `${noBreakSpaceInUtf8}__Host-countersign=${session}` },
+    });
+    expect(page.status).toBe(303);
+    const plain = await stranger.fetch(`${site}/approve`, {
+      headers: { cookie: `__Host-countersign=${session}` },
+    });
+    expect(plain.status).toBe(200);
+  });
+});
+
 describe("the sign-ins of a browser's agents", () => {
   it("lists them with the app's name as its claim, when and what, and ends one, whose tokens then stop at once", async () => {
     const browser = new Browser(workers);

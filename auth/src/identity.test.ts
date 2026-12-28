@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cookieValue,
+  identityCookieOf,
   identityFrom,
   identityLifetimeSeconds,
   newIdentity,
@@ -115,5 +116,34 @@ describe("the configuration", () => {
       grantedScopes(["desk:write", "desk:admin", "offline_access"]),
     ).toEqual(["desk:write"]);
     expect(grantedScopes([])).toEqual(["desk:read"]);
+  });
+});
+
+describe("the identity cookie's name", () => {
+  it("is read only as a browser reads it, so a name that begins with another space is not this cookie", () => {
+    const read = (cookie: string) =>
+      identityCookieOf({
+        headers: { get: () => cookie },
+      } as unknown as Request);
+    expect(read("__Host-countersign-identity=v")).toBe("v");
+    expect(read("a=1; __Host-countersign-identity=v")).toBe("v");
+    expect(read("a=1;__Host-countersign-identity=v")).toBe("v");
+    for (const space of [
+      "\u00a0",
+      "\u1680",
+      "\u2000",
+      "\u2028",
+      "\u3000",
+      "\ufeff",
+    ]) {
+      expect(
+        read(`${space}__Host-countersign-identity=v`),
+        JSON.stringify(space),
+      ).toBeNull();
+      expect(
+        read(`a=1; ${space}__Host-countersign-identity=v`),
+        JSON.stringify(space),
+      ).toBeNull();
+    }
   });
 });
