@@ -5,6 +5,7 @@ import {
   formValue,
   issuer,
   mcp,
+  signIn,
   testSecret,
   tokenRequest,
 } from "./harness.ts";
@@ -126,6 +127,16 @@ describe("what spends a person's pages", () => {
       });
       expect(answer.status, destination).toBe(403);
     }
+    for (const purpose of [
+      { "sec-purpose": "prefetch" },
+      { "sec-purpose": "prefetch;prerender" },
+      { purpose: "Prefetch" },
+    ]) {
+      const answer = await browser.fetch(`${site}${path}`, {
+        headers: { "sec-fetch-dest": "document", ...purpose },
+      });
+      expect(answer.status, JSON.stringify(purpose)).toBe(403);
+    }
     expect(await pages()).toBe(before);
     const page = await browser.fetch(`${site}${path}`, {
       headers: { "sec-fetch-dest": "document" },
@@ -198,6 +209,45 @@ describe("ending a sign-in", () => {
     expect((await mcp(workers, agent.access_token, "tools/list")).status).toBe(
       401,
     );
+  });
+});
+
+describe("the endings of one address", () => {
+  it("counts each ending of a sign-in and refuses the eleventh from one address", async () => {
+    const owner = new Browser(workers);
+    await agentProposes(owner, "propose_close", { ticket_id: "T-1022" });
+    for (let index = 0; index < 10; index += 1) {
+      const elsewhere = new Browser(workers);
+      elsewhere.set(
+        "__Host-countersign-identity",
+        /__Host-countersign-identity=([^;]+)/.exec(owner.cookie())?.[1] ?? "",
+      );
+      await signIn(workers, elsewhere);
+    }
+    const grants = [
+      ...(await (await owner.fetch(`${issuer}/sign-ins`)).text()).matchAll(
+        /name="grant" value="([^"]+)"/g,
+      ),
+    ].map((match) => match[1] ?? "");
+    expect(grants.length).toBe(11);
+    const ledger = await quota();
+    const endings = async () =>
+      (await ledger.report(Date.now())).used["oauth_endings"] ?? 0;
+    const before = await endings();
+    const answers: number[] = [];
+    for (const grant of grants) {
+      answers.push(
+        (
+          await owner.fetch(`${issuer}/sign-ins`, {
+            method: "POST",
+            headers: { origin: issuer, "content-type": form },
+            body: new URLSearchParams({ grant }).toString(),
+          })
+        ).status,
+      );
+    }
+    expect(answers).toEqual([...Array<number>(10).fill(200), 429]);
+    expect(await endings()).toBe(before + 10);
   });
 });
 
