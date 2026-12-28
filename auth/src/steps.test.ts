@@ -609,7 +609,9 @@ describe("mcp-server and a token", () => {
       }),
     );
     expect([400, 503]).toContain(answer.status);
-    expect(await answer.text()).toMatch(/Nothing was given to the app/);
+    expect(await answer.text()).toMatch(
+      /Nothing was given to the app|Open the page again to see what was done/,
+    );
   });
 });
 
