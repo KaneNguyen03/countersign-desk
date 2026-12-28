@@ -44,6 +44,36 @@ const imports = (file: string) =>
     .preProcessFile(readFileSync(file, "utf8"), true, true)
     .importedFiles.flatMap(({ fileName }) => resolved(file, fileName) ?? []);
 
+const unfollowed = (file: string) => {
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) &&
+          node.expression.text === "require")) &&
+      !(
+        node.arguments.length === 1 &&
+        node.arguments[0] !== undefined &&
+        ts.isStringLiteralLike(node.arguments[0]) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword
+      )
+    ) {
+      found.push(node.getText());
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(
+    ts.createSourceFile(
+      file,
+      readFileSync(file, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+    ),
+  );
+  return found;
+};
+
 const chainToLabels = (start: string) => {
   const cameFrom = new Map<string, string | null>([[start, null]]);
   const queue = [start];
@@ -103,6 +133,34 @@ describe("the evaluation labels", () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+  });
+
+  it("would not be followed through an import whose name is not a literal, so none stands in mcp-server or agent", () => {
+    const folder = mkdtempSync(join(tmpdir(), "labels-"));
+    try {
+      writeFileSync(
+        join(folder, "tool.ts"),
+        'const name = "@countersign-desk/core/evaluation";\nexport const load = () => import(name);\nexport const old = () => require("./x.cjs");\nexport const fine = () => import("./tool.ts");\n',
+      );
+      expect(chainToLabels(join(folder, "tool.ts"))).toBeNull();
+      expect(unfollowed(join(folder, "tool.ts"))).toEqual([
+        "import(name)",
+        'require("./x.cjs")',
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+    const files = [
+      ...sourceFiles("mcp-server/src"),
+      ...sourceFiles("agent/src"),
+    ];
+    expect(
+      files.flatMap((file) =>
+        unfollowed(file).map(
+          (call) => `${relative(process.cwd(), file)}: ${call}`,
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it("cannot be reached from any source file of mcp-server or agent", () => {
