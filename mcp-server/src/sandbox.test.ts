@@ -278,7 +278,7 @@ describe("the 24-hour deletion", () => {
     } finally {
       await short.server.close();
     }
-  }, 150_000);
+  });
 });
 
 describe("the seed", () => {

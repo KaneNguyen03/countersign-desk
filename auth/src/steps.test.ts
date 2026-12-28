@@ -736,5 +736,5 @@ describe("the limits themselves", () => {
     );
     expect(taken.every((held) => held)).toBe(true);
     await expect(stub.hold("one-more", at + 30_001)).rejects.toThrow();
-  }, 180_000);
+  });
 });

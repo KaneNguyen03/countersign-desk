@@ -98,6 +98,8 @@ Lint, type-check, build and `npm test` three times in a row ran in a fresh clone
 
 **A test of entry 11 that fails by chance.** In the first fresh clone, one `npm test` of three failed in `elicitation.test.ts`, "treats a damaged part as another proposal's": `137156901239: expected 200 to be 404`. One of its damaged parts was the fingerprint in upper case, and a fingerprint of twelve digits and no letter, about one in 300, stays the same in upper case, so it named the proposal rightly. That part is now the first eleven characters and an `A`, which never matches; the test then passed.
 
+**Time limits.** No test may depend on how fast the machine is. On a loaded machine a harness took more than 60 seconds to start, and in the third run of a fresh clone of `dacff47` a test of entry 8 that opens 300 sandboxes passed its own 120 seconds (`Test timed out in 120000ms`). The suite now gives every test and hook 10 minutes, and no test keeps a shorter limit of its own; a test that hangs still fails. The same run met once an assertion inside miniflare's proxy while it decoded the `quota` object's answer to the test (`AssertionError: false == true` in `ProxyServer.fetch`), in another test of entry 8 that 12b does not touch; the runs after it did not meet it.
+
 ## Not verified
 
 - Firefox and Safari: only Chrome's headless shell drove the sign-in. Whether they send the `SameSite=None` pending cookie on the cross-site form post and keep the session cookie set by its answer was not seen.

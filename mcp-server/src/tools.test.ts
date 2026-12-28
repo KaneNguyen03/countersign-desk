@@ -345,7 +345,7 @@ describe("what a customer wrote", () => {
     expect(outside.join("\n")).toContain(withheldFromText);
     const largest = Math.max(...answers.map((answer) => answer.text.length));
     expect(largest).toBeLessThan(32 * 1024);
-  }, 120_000);
+  });
 
   it("is checked at run time: a plain string where the schema wants untrusted text is refused", async () => {
     const plainSubject: DeskView = {

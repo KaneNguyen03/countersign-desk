@@ -136,7 +136,7 @@ describe("the end of a sign-in", () => {
     expect(late.headers.get("www-authenticate")).toContain(
       'error="invalid_token"',
     );
-  }, 200_000);
+  });
 
   it("gives a browser whose identity has under 30 minutes left a new identity and a new sandbox", async () => {
     const browser = await browserEnding(29 * 60);
@@ -215,7 +215,7 @@ describe("a limit before the binding", () => {
     } finally {
       await clock.holdWorkerClock(null);
     }
-  }, 180_000);
+  });
 
   it("still answers an expired token and a first sign-in with 401 while the share without a token is closed", async () => {
     const token = tokens[1] ?? "";

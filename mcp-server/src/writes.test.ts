@@ -629,7 +629,7 @@ describe("the quota object, through its own methods", () => {
     ).toEqual({
       admitted: true,
     });
-  }, 120_000);
+  });
 });
 
 describe("the write tools over HTTP", () => {
@@ -1146,5 +1146,5 @@ describe("a start of the quota object", () => {
     } finally {
       await fixture.close();
     }
-  }, 180_000);
+  });
 });

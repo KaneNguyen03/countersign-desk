@@ -43,5 +43,5 @@ describe("the built Worker bundle", () => {
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });
