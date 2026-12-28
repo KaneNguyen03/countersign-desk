@@ -94,7 +94,9 @@ Measured on local `workerd` by `person.test.ts` ("counts its KV operations, its 
 
 ## Gates and runs
 
-Lint, type-check, build and `npm test` three times in a row ran in a fresh clone of the pull request's head; their ends, as they were, and the CI run are in the pull request's body and its "logs" comment.
+On `0cf140f`, the head before this log's last words: CI run 52292247304 passed `lint`, `types` and `test` (756 of 756, 33 files). A fresh clone passed `npm ci` (78 s), lint (111 s), type-check (87 s) and build (4 s), and `npm test` passed 756 of 756 three times in a row, in 587, 685 and 782 s, each with both conformance runs at `Total: 99 passed, 70 failed` and the baseline unchanged. Their ends, as they were, are in the pull request's "logs" comment.
+
+Three fresh clones before it each had one run of three fail, and each failure is named above with its fix: on `e684148` the test of entry 11 that failed by chance; on `dacff47` the test of entry 8 that passed its own 120 seconds, and miniflare's proxy; on `e0a67a3` miniflare's proxy again. CI passed on all four heads.
 
 **A test of entry 11 that fails by chance.** In the first fresh clone, one `npm test` of three failed in `elicitation.test.ts`, "treats a damaged part as another proposal's": `137156901239: expected 200 to be 404`. One of its damaged parts was the fingerprint in upper case, and a fingerprint of twelve digits and no letter, about one in 300, stays the same in upper case, so it named the proposal rightly. That part is now the first eleven characters and an `A`, which never matches; the test then passed.
 
