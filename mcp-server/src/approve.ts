@@ -554,7 +554,11 @@ export const approvalPages = (config: PageConfig) => {
     return async (): Promise<Answer> => {
       if (previous !== null) {
         try {
-          await sandboxOf(previous.sandbox).closeSession(previous.hash);
+          await withTimeout(
+            sandboxOf(previous.sandbox).closeSession(previous.hash),
+            signInTimeoutMs,
+            "the sandbox",
+          );
         } catch (error) {
           console.error(error);
         }

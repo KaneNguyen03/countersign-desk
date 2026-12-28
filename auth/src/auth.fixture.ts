@@ -25,10 +25,12 @@ type Failing =
   | "nonsense"
   | "slow"
   | "hangs"
+  | "release-hangs"
   | "quota-throws"
   | "hold-throws";
 
 let failing: Failing = "none";
+const releases = { started: 0, finished: 0 };
 
 const counted = (kv: KVNamespace): KVNamespace =>
   new Proxy(kv, {
@@ -95,7 +97,14 @@ export class AuthServer extends RealAuthServer {
         }
         return real.hold(key, at);
       },
-      release: (key) => real.release(key),
+      release: async (key) => {
+        if (failing === "release-hangs") {
+          releases.started += 1;
+          await new Promise((done) => setTimeout(done, 200_000));
+          releases.finished += 1;
+        }
+        return real.release(key);
+      },
     };
   }
 
@@ -128,6 +137,10 @@ export class AuthServer extends RealAuthServer {
       await new Promise((done) => setTimeout(done, 120_000));
     }
     return super.personOf(code, verifier);
+  }
+
+  releaseCount(): { started: number; finished: number } {
+    return { ...releases };
   }
 
   validationCount(): number {

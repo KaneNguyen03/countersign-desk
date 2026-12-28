@@ -48,7 +48,7 @@ export class AuthServer extends WorkerEntrypoint<Env> {
     } catch (error) {
       console.error(error);
       return new Response(
-        "The sign-in could not answer this request just now. Nothing was given to the app.",
+        "The sign-in could not answer this request just now. Open the page again to see what was done.",
         {
           status: 503,
           headers: {

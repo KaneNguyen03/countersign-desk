@@ -11,6 +11,7 @@ export const testSecret = randomBytes(32).toString("base64url");
 export interface Fixture {
   kvCounts(): Promise<KvCounts>;
   validationCount(): Promise<number>;
+  releaseCount(): Promise<{ started: number; finished: number }>;
   fetchedUrls(): Promise<string[]>;
   serve(url: string, document: ServedDocument | null): Promise<void>;
   travel(ms: number): Promise<void>;
@@ -21,6 +22,7 @@ export interface Fixture {
       | "nonsense"
       | "slow"
       | "hangs"
+      | "release-hangs"
       | "quota-throws"
       | "hold-throws",
   ): Promise<void>;

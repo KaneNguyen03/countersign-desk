@@ -749,9 +749,11 @@ export const authHandler =
       try {
         return await work();
       } finally {
-        await deps.release(key).catch((error: unknown) => {
-          console.error(error);
-        });
+        await withTimeout(deps.release(key), quotaTimeoutMs).catch(
+          (error: unknown) => {
+            console.error(error);
+          },
+        );
       }
     };
     const consentPost = path === "/authorize" && request.method === "POST";

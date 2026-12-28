@@ -5,6 +5,8 @@ export { Quota } from "./quota-object.ts";
 
 const opened: string[] = [];
 let workerClock: number | null = null;
+let closingHangs = false;
+const closings = { started: 0, finished: 0 };
 
 export default {
   fetch(request, env) {
@@ -31,6 +33,23 @@ export class ClockedSandbox extends Sandbox {
 
   holdWorkerClock(at: number | null): void {
     workerClock = at;
+  }
+
+  hangClosing(on: boolean): void {
+    closingHangs = on;
+  }
+
+  closingCount(): { started: number; finished: number } {
+    return { ...closings };
+  }
+
+  override async closeSession(hash: string): Promise<void> {
+    if (closingHangs) {
+      closings.started += 1;
+      await new Promise((done) => setTimeout(done, 200_000));
+      closings.finished += 1;
+    }
+    return super.closeSession(hash);
   }
 
   protected override now(): number {

@@ -725,6 +725,53 @@ describe("ending a sign-in", () => {
   });
 });
 
+describe("work already done is not held back", () => {
+  it("answers an ending whose hold is not released, and a sign-in whose old session is not closed, within their own 3 seconds", async () => {
+    const browser = new Browser(workers);
+    const { agent, path } = await agentProposes(browser, "propose_close", {
+      ticket_id: "T-1018",
+    });
+    await personSignsIn(browser, path);
+    const sandbox = (await sandboxNamed("sandbox-probe")) as unknown as {
+      hangClosing(on: boolean): Promise<void>;
+      closingCount(): Promise<{ started: number; finished: number }>;
+    };
+    await sandbox.hangClosing(true);
+    try {
+      const before = await sandbox.closingCount();
+      const again = await personSignsIn(browser, path);
+      expect(again.posted.status).toBe(303);
+      const after = await sandbox.closingCount();
+      expect(after.started).toBe(before.started + 1);
+      expect(after.finished).toBe(before.finished);
+    } finally {
+      await sandbox.hangClosing(false);
+    }
+    const grant = formValue(
+      await (await browser.fetch(`${issuer}/sign-ins`)).text(),
+      "grant",
+    );
+    await workers.fixture.fail("release-hangs");
+    try {
+      const before = await workers.fixture.releaseCount();
+      const ended = await browser.fetch(`${issuer}/sign-ins`, {
+        method: "POST",
+        headers: { origin: issuer, "content-type": form },
+        body: new URLSearchParams({ grant }).toString(),
+      });
+      expect(ended.status).toBe(200);
+      const after = await workers.fixture.releaseCount();
+      expect(after.started).toBe(before.started + 1);
+      expect(after.finished).toBe(before.finished);
+    } finally {
+      await workers.fixture.fail("none");
+    }
+    expect((await mcp(workers, agent.access_token, "tools/list")).status).toBe(
+      401,
+    );
+  });
+});
+
 describe("the verifier and the sign-in when the auth Worker does not answer", () => {
   it("answers 503 after its own 3 seconds, for a token and for a sign-in", async () => {
     const browser = new Browser(workers);
