@@ -326,7 +326,7 @@ const pendingOf = (
     : null;
 };
 
-const pendingFor = (secret: string, pending: Pending, now: number) => {
+const pendingCookieFor = (secret: string, pending: Pending, now: number) => {
   const body = [
     "v1",
     pending.verifier,
@@ -584,7 +584,7 @@ export const approvalPages = (config: PageConfig) => {
     const verifier = newId();
     const challenge = createHash("sha256").update(verifier).digest("base64url");
     return redirect(`${signIn.authOrigin}/person?code_challenge=${challenge}`, {
-      "set-cookie": pendingFor(
+      "set-cookie": pendingCookieFor(
         secret,
         {
           verifier,
@@ -652,7 +652,7 @@ export const approvalPages = (config: PageConfig) => {
       return notSignedIn(
         400,
         "This sign-in cannot be used",
-        "It was not made for the sign-in this browser started, or it is more than 10 minutes old.",
+        "It was not made for the sign-in this browser started, it is more than 10 minutes old, or this browser's 24 hours ended.",
       );
     }
     const id = newId();
@@ -680,7 +680,7 @@ export const approvalPages = (config: PageConfig) => {
           "Nothing to sign yet",
           messagePage(
             "Nothing to sign yet",
-            "Your agent has not called this browser's sandbox yet, so there is nothing in it to sign. Nobody was signed in. Once your agent proposes something, open the address it gives you, in this browser.",
+            "Your agent has not called a tool in this browser's sandbox yet, so there is nothing in it to sign. Nobody was signed in. Once your agent proposes something, open the address it gives you, in this browser.",
           ),
         );
       }

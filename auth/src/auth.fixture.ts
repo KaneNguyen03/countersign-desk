@@ -20,7 +20,13 @@ const fetched: string[] = [];
 let offsetMs = 0;
 let validations = 0;
 type Failing =
-  "none" | "throw" | "nonsense" | "slow" | "quota-throws" | "hold-throws";
+  | "none"
+  | "throw"
+  | "nonsense"
+  | "slow"
+  | "hangs"
+  | "quota-throws"
+  | "hold-throws";
 
 let failing: Failing = "none";
 
@@ -111,7 +117,17 @@ export class AuthServer extends RealAuthServer {
     if (failing === "slow") {
       await new Promise((done) => setTimeout(done, 200));
     }
+    if (failing === "hangs") {
+      await new Promise(() => undefined);
+    }
     return super.validateToken(resource, token);
+  }
+
+  override async personOf(code: unknown, verifier: unknown): Promise<unknown> {
+    if (failing === "hangs") {
+      await new Promise(() => undefined);
+    }
+    return super.personOf(code, verifier);
   }
 
   validationCount(): number {

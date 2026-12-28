@@ -16,7 +16,13 @@ export interface Fixture {
   travel(ms: number): Promise<void>;
   fail(
     mode:
-      "none" | "throw" | "nonsense" | "slow" | "quota-throws" | "hold-throws",
+      | "none"
+      | "throw"
+      | "nonsense"
+      | "slow"
+      | "hangs"
+      | "quota-throws"
+      | "hold-throws",
   ): Promise<void>;
 }
 

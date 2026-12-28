@@ -1,9 +1,20 @@
+import { configFrom, mcpHandler } from "./mcp.ts";
 import { Sandbox } from "./sandbox.ts";
 
 export { Quota } from "./quota-object.ts";
-export { worker as default } from "./mcp.ts";
 
 const opened: string[] = [];
+let workerClock: number | null = null;
+
+export default {
+  fetch(request, env) {
+    const frozen = workerClock;
+    return mcpHandler({
+      ...configFrom(env),
+      ...(frozen === null ? {} : { now: () => frozen }),
+    })(request);
+  },
+} satisfies ExportedHandler<Env>;
 
 export class ClockedSandbox extends Sandbox {
   private offsetMs = 0;
@@ -16,6 +27,10 @@ export class ClockedSandbox extends Sandbox {
 
   openedNames(): string[] {
     return [...opened];
+  }
+
+  holdWorkerClock(at: number | null): void {
+    workerClock = at;
   }
 
   protected override now(): number {

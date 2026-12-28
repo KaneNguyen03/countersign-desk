@@ -84,6 +84,7 @@ describe("the configuration", () => {
         "https://desk.example/mcp",
         "https://desk.example/sandbox/mcp",
       ],
+      site: "https://desk.example",
       secret,
     });
     for (const changed of [
