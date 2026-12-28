@@ -11,7 +11,14 @@ import {
   testSecret,
   tokenRequest,
 } from "./harness.ts";
-import { identityCookieOf, identityFrom, principalsOf } from "./identity.ts";
+import {
+  cookieValue,
+  identityCookie,
+  identityCookieOf,
+  identityFrom,
+  newIdentity,
+  principalsOf,
+} from "./identity.ts";
 
 const site = "http://localhost:8787";
 const form = "application/x-www-form-urlencoded";
@@ -517,6 +524,74 @@ describe("a sign-in to try again", () => {
     );
     expect(againText).not.toContain("It was not started in this browser");
     expect((await browser.fetch(`${site}${path}`)).status).toBe(200);
+  });
+});
+
+describe("rules no test held before", () => {
+  it("refuses /person with two challenges, and sends its page with Referrer-Policy: strict-origin, so the post back carries the auth origin", async () => {
+    const browser = new Browser(workers);
+    await agentProposes(browser, "propose_close", { ticket_id: "T-1019" });
+    const twice = await browser.fetch(
+      `${issuer}/person?code_challenge=${"A".repeat(43)}&code_challenge=${"B".repeat(43)}`,
+    );
+    expect(twice.status).toBe(400);
+    expect(await twice.text()).toContain("This sign-in request cannot be used");
+    const once = await browser.fetch(
+      `${issuer}/person?code_challenge=${"A".repeat(43)}`,
+    );
+    expect(once.status).toBe(200);
+    expect(once.headers.get("referrer-policy")).toBe("strict-origin");
+  });
+
+  it("lets a pending sign-in live 10 minutes on the site's own clock", async () => {
+    const browser = new Browser(workers);
+    const { path } = await agentProposes(browser, "propose_close", {
+      ticket_id: "T-1020",
+    });
+    const started = await start(browser, path);
+    const { code } = await codeFor(
+      browser,
+      started.headers.get("location") ?? "",
+    );
+    const clock = (await sandboxNamed("clock")) as unknown as {
+      holdWorkerClock(at: number | null): Promise<void>;
+    };
+    await clock.holdWorkerClock(Date.now() + 10 * 60 * 1000 + 1000);
+    try {
+      const late = await back(browser, code);
+      expect(late.status).toBe(400);
+      expect(await late.text()).toContain("This browser holds no open sign-in");
+    } finally {
+      await clock.holdWorkerClock(null);
+    }
+  });
+
+  it("ends a person's session no later than the browser's 24 hours", async () => {
+    const browser = new Browser(workers);
+    const ending = Math.floor(Date.now() / 1000) - 24 * 60 * 60 + 25 * 60;
+    browser.set(
+      identityCookie,
+      await cookieValue(testSecret, {
+        ...newIdentity(ending),
+        createdAt: ending,
+      }),
+    );
+    await workers.fixture.travel(-10 * 60 * 1000);
+    let path = "";
+    try {
+      path = (
+        await agentProposes(browser, "propose_close", {
+          ticket_id: "T-1021",
+        })
+      ).path;
+    } finally {
+      await workers.fixture.travel(10 * 60 * 1000);
+    }
+    await personSignsIn(browser, path);
+    const end = new Date((ending + 24 * 60 * 60) * 1000).toISOString();
+    expect(await (await browser.fetch(`${site}${path}`)).text()).toContain(
+      `until ${end.slice(0, 10)} ${end.slice(11, 16)} UTC`,
+    );
   });
 });
 

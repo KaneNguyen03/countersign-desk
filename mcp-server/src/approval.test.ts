@@ -2098,3 +2098,44 @@ describe("the page's cookie names", () => {
     }
   });
 });
+
+describe("the session cookie's sealed end", () => {
+  it("is no session once its 30 minutes are over, though its seal is good, and opens no sandbox", async () => {
+    const asked: string[] = [];
+    const pages = handlerFor({
+      signIn: testSignIn,
+      sessionSecret: pageSecret,
+      sandboxes: {
+        idFromName: (name: string) => name,
+        get: (name: string) => ({
+          approvalPage: async () => {
+            asked.push(name);
+            return { session: null, firstChangeAt: null, items: [] };
+          },
+        }),
+      } as unknown as DurableObjectNamespace<never>,
+    });
+    const cookieMade = (at: number) =>
+      sessionCookieFor(
+        pageSecret,
+        {
+          sandbox: "sandbox-sealed",
+          began: at,
+          id: "S".repeat(43),
+          subject: "test-person-supervisor",
+        },
+        at,
+      ).split(";")[0] ?? "";
+    const visit = (cookie: string) =>
+      pages(
+        new Request("http://localhost/approve", {
+          headers: { host: "localhost", cookie },
+        }),
+      );
+    await visit(cookieMade(Date.now() - 29 * 60 * 1000));
+    expect(asked).toEqual(["sandbox-sealed"]);
+    const late = await visit(cookieMade(Date.now() - 31 * 60 * 1000));
+    expect(late.status).toBe(303);
+    expect(asked).toEqual(["sandbox-sealed"]);
+  });
+});
