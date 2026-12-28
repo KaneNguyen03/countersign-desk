@@ -782,7 +782,7 @@ const pathOf = (address: string | null) => {
 };
 
 describe("the address names its proposal", () => {
-  it("P8: opens only the proposal it was made for: not another sandbox's, not the same number after a reset, not with a changed letter; a malformed part is ignored; it survives signing in and the decision", async () => {
+  it("P8: opens only the proposal it was made for: not another sandbox's, not the same number after a reset, not with a changed letter or a malformed part; it survives signing in and the decision", async () => {
     await sandboxOf("sandbox-agent").reset();
     await sandboxOf("sandbox-other-agent").reset();
     const mine = await propose("propose_close", { ticket_id: "T-1080" });
@@ -820,9 +820,9 @@ describe("the address names its proposal", () => {
       "/approve/P-1?sha256=%3Cb%3Eabc%3C%2Fb%3E",
       supervisor,
     );
-    expect(malformed).toContain('name="verdict" value="approve"');
+    expect(malformed).toContain("This address is for another proposal");
+    expect(malformed).not.toContain('name="verdict"');
     expect(malformed).not.toContain("abc");
-    expect(malformed).toContain('action="/approve/P-1"');
     const away = await fetch(new URL(pathOf(mine.approvalUrl), main.base), {
       redirect: "manual",
     });
@@ -878,5 +878,184 @@ describe("the address names its proposal", () => {
     );
     expect(reset).toContain("This address is for another proposal");
     expect(reset).not.toContain('name="verdict"');
+  });
+});
+
+const formOf = (page: string, verdict: "approve" | "reject") => {
+  const form =
+    page
+      .split("<form")
+      .find((part) => part.includes(`name="verdict" value="${verdict}"`)) ?? "";
+  return (field: string) =>
+    new RegExp(`name="${field}" value="([^"]*)"`).exec(form)?.[1] ?? "";
+};
+
+const post = (path: string, cookie: string, fields: Record<string, string>) =>
+  fetch(new URL(path, main.base), {
+    method: "POST",
+    redirect: "manual",
+    headers: {
+      cookie,
+      origin: main.base.origin,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams(fields),
+  });
+
+describe("what the closing review of #12 left", () => {
+  it("treats a damaged part as another proposal's, refuses a decision whose hash the part does not begin, and keeps the part on every way back", async () => {
+    await sandboxOf("sandbox-agent").reset();
+    const mine = await propose("propose_close", { ticket_id: "T-1082" });
+    expect(mine.id).toBe("P-1");
+    const address = pathOf(mine.approvalUrl);
+    const fingerprint = /sha256=([0-9a-f]{12})$/.exec(address)?.[1] ?? "";
+    const supervisor = await signIn("supervisor", "supervisor");
+    for (const damaged of [
+      fingerprint.slice(0, 11),
+      `${fingerprint}0`,
+      fingerprint.toUpperCase(),
+      "",
+      `${fingerprint}&sha256=${fingerprint}`,
+    ]) {
+      const path = `/approve/P-1?sha256=${damaged}`;
+      for (const cookie of [supervisor, ""]) {
+        const answer = await fetch(new URL(path, main.base), {
+          redirect: "manual",
+          headers: { cookie },
+        });
+        const text = await answer.text();
+        expect(answer.status, damaged).toBe(404);
+        expect(text, damaged).toContain(
+          "It names P-1 with a fingerprint this server never makes, so it was not made for the P-1 of any sandbox. Nothing was signed.",
+        );
+        expect(text, damaged).not.toContain('name="verdict"');
+      }
+      const values = formOf(
+        await (
+          await fetch(new URL(address, main.base), {
+            headers: { cookie: supervisor },
+          })
+        ).text(),
+        "approve",
+      );
+      const posted = await post(path, supervisor, {
+        hash: values("hash"),
+        verdict: "approve",
+        token: values("token"),
+      });
+      expect(posted.status, damaged).toBe(404);
+      expect(await statusOf("P-1"), damaged).toBe("pending");
+    }
+    const page = await (
+      await fetch(new URL(address, main.base), {
+        headers: { cookie: supervisor },
+      })
+    ).text();
+    const values = formOf(page, "approve");
+    const otherPart = `${fingerprint.startsWith("0") ? "1" : "0"}${fingerprint.slice(1)}`;
+    const forged = await post(`/approve/P-1?sha256=${otherPart}`, supervisor, {
+      hash: values("hash"),
+      verdict: "approve",
+      token: values("token"),
+    });
+    expect(forged.status).toBe(404);
+    expect(await forged.text()).toContain(
+      "It was made for a proposal numbered P-1 in another sandbox, or in this one before it was reset, and the P-1 here now is a different one. Nothing was signed. Only a person signed in to the sandbox where a proposal was made can sign it: if the agent works in your sandbox, ask it for a new address; if not, the person who signs in to its sandbox can. The list shows what waits in yours.",
+    );
+    expect(await statusOf("P-1")).toBe("pending");
+    const rejects = formOf(page, "reject");
+    const noReason = await post(address, supervisor, {
+      hash: rejects("hash"),
+      verdict: "reject",
+      token: rejects("token"),
+    });
+    expect(noReason.headers.get("location")).toBe(
+      `/approve/P-1?notice=reason&sha256=${fingerprint}#reason-error`,
+    );
+    const stale = await post(`/approve/P-1?sha256=${fingerprint}`, supervisor, {
+      hash: values("hash"),
+      verdict: "approve",
+      token: "0".repeat(43),
+    });
+    expect(await stale.text()).toContain(`href="${address}"`);
+    const replaced = await post("/sign-in", supervisor, {
+      person: "supervisor",
+      role: "supervisor",
+      return: "/approve",
+    });
+    expect(replaced.status).toBe(303);
+    const ended = await post(address, supervisor, {
+      hash: values("hash"),
+      verdict: "approve",
+      token: values("token"),
+    });
+    expect(ended.headers.get("location")).toBe(
+      `/sign-in?return=${encodeURIComponent(address)}&notice=ended`,
+    );
+    expect(await statusOf("P-1")).toBe("pending");
+    const live = await signIn("supervisor", "supervisor");
+    await sandboxOf("sandbox-agent").reset();
+    const afterReset = await fetch(new URL(address, main.base), {
+      redirect: "manual",
+      headers: { cookie: live },
+    });
+    expect(afterReset.headers.get("location")).toBe(
+      `/sign-in?return=${encodeURIComponent(address)}&notice=reset`,
+    );
+    const none = await fetch(new URL(address, main.base), {
+      headers: { cookie: await signIn("supervisor", "supervisor") },
+    });
+    expect(none.status).toBe(404);
+    expect(await none.text()).toContain(
+      "It was made for a proposal numbered P-1 in another sandbox, or in this one before it was reset, and there is no P-1 here now. Nothing was signed.",
+    );
+  });
+
+  it("holds the first sentence of a pending answer and the description of execute_proposal", async () => {
+    await sandboxOf("sandbox-agent").reset();
+    const waiting = await propose("propose_close", { ticket_id: "T-1083" });
+    const pending = await execute(waiting.id);
+    expect(
+      String(pending.result?.structuredContent?.["effect"]).split(": ")[0],
+    ).toBe("A person has to approve this proposal before it can run");
+    expect(String(pending.result?.structuredContent?.["effect"])).toMatch(
+      /^A person has to approve this proposal before it can run: nothing was changed\. /,
+    );
+    const listed = await fetch(new URL("/mcp", main.base), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/list",
+        authorization: `Bearer ${testTokens.agent.token}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 9,
+        method: "tools/list",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
+    });
+    const tools = (
+      (await listed.json()) as {
+        readonly result: {
+          readonly tools: readonly {
+            readonly name: string;
+            readonly description: string;
+          }[];
+        };
+      }
+    ).result.tools;
+    expect(
+      tools.find((tool) => tool.name === "execute_proposal")?.description,
+    ).toBe(
+      "Run a proposal in your sandbox that a person has approved: send the reply to the outbox, make the credit, close the ticket or erase the customer. It runs only if a person other than its proposer, with the role it needs, approved exactly what is stored, within the hour, and only once: a second call is refused with the time it ran and changes nothing. A proposal still waiting for a person changes nothing: it comes back with status pending and approval_url, the page where a person signs it, or, for a client that declared URL elicitation, as input_required asking to open that page. One that can no longer run is refused with the reason. Credits are checked against the policy again when they run.",
+    );
   });
 });

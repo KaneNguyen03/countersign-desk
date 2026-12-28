@@ -13,4 +13,5 @@ Test logs, one per plan entry, and one per fix outside the entries. Each entry a
 - [entry-09-proposals.md](entry-09-proposals.md): plan entry 9, proposals and the rules that bind an approval to exactly what a person saw.
 - [entry-10-approval-page.md](entry-10-approval-page.md): plan entry 10, the approval page where a person signs or refuses a proposal, and its session.
 - [entry-11-elicitation.md](entry-11-elicitation.md): plan entry 11, the approval address over MCP: URL elicitation, the pending fallback, and an `accept` that is never an approval.
+- [entry-12a-agent-sign-in.md](entry-12a-agent-sign-in.md): plan entry 12a, an agent's client signs in: the `auth` Worker, its consent page, the caps on what strangers can make it write, the verifier and the second address; and the notes left by the closing review of #12.
 - [no-comments-tracked-files.md](no-comments-tracked-files.md): a fix outside the entries: tracked files under paths ESLint ignores, RFC links narrowed, and the credit passage of `docs/data.md`.

@@ -127,7 +127,7 @@ describe("anything else in the Authorization header is refused, never anonymous"
       { status: 401, error: "invalid_token" },
     ],
     [
-      "a token longer than 4,096 characters",
+      "a token longer than 400 characters",
       `Bearer ${"a".repeat(maxTokenLength + 1)}`,
       { status: 401, error: "invalid_token" },
     ],

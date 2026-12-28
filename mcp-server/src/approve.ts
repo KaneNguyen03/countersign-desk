@@ -79,9 +79,16 @@ const proposalPath = /^\/approve\/(P-[1-9]\d{0,5})$/;
 
 const fingerprintShape = new RegExp(`^[0-9a-f]{${String(fingerprintLength)}}$`);
 
-const fingerprintIn = (url: URL) => {
-  const value = url.searchParams.get("sha256");
-  return value !== null && fingerprintShape.test(value) ? value : null;
+const damaged = false;
+
+const fingerprintIn = (url: URL): string | null | typeof damaged => {
+  const values = url.searchParams.getAll("sha256");
+  const [value] = values;
+  return value === undefined
+    ? null
+    : values.length === 1 && fingerprintShape.test(value)
+      ? value
+      : damaged;
 };
 
 const proposalAddress = (
@@ -331,6 +338,21 @@ export const approvalPages = (config: PageConfig) => {
     back?: readonly [string, string],
   ) => page(403, heading, messagePage(heading, text, back));
 
+  const anotherProposal = (
+    id: string,
+    here: "none" | "other" | "unknown",
+    header?: string,
+  ) =>
+    page(
+      404,
+      "Another proposal",
+      messagePage(
+        "This address is for another proposal",
+        `${here === "unknown" ? `It names ${id} with a fingerprint this server never makes, so it was not made for the ${id} of any sandbox.` : `It was made for a proposal numbered ${id} in another sandbox, or in this one before it was reset, and ${here === "none" ? `there is no ${id} here now` : `the ${id} here now is a different one`}.`} Nothing was signed. Only a person signed in to the sandbox where a proposal was made can sign it: if the agent works in your sandbox, ask it for a new address; if not, the person who signs in to its sandbox can. The list shows what waits in yours.`,
+      ),
+      header,
+    );
+
   const signInNotices: Readonly<Record<string, string>> = {
     ended: "Your session ended. Sign in again to come back to the same place.",
     reset:
@@ -453,7 +475,8 @@ export const approvalPages = (config: PageConfig) => {
     id: string,
     claim: Claim,
   ): Promise<Answer> => {
-    const fingerprint = fingerprintIn(new URL(request.url));
+    const part = fingerprintIn(new URL(request.url));
+    const fingerprint = part === damaged ? null : part;
     const fields = await fieldsOf(config, request, [
       "hash",
       "verdict",
@@ -476,8 +499,11 @@ export const approvalPages = (config: PageConfig) => {
       return notFromHere(
         "Nothing was signed",
         "This form belongs to an earlier sign-in, or it did not come from your page. Open the proposal again and decide there.",
-        [`/approve/${id}`, `Open ${id} again`],
+        [proposalAddress(id, fingerprint), `Open ${id} again`],
       );
+    }
+    if (fingerprint !== null && !hash.startsWith(fingerprint)) {
+      return anotherProposal(id, "other");
     }
     const reason = fields.get("reason");
     if (
@@ -534,7 +560,8 @@ export const approvalPages = (config: PageConfig) => {
       }
       console.error(error);
       return (
-        unusable(error) ?? failedAt([`/approve/${id}`, `Open ${id} again`])
+        unusable(error) ??
+        failedAt([proposalAddress(id, fingerprint), `Open ${id} again`])
       );
     }
     const notice: Notice | null =
@@ -566,7 +593,8 @@ export const approvalPages = (config: PageConfig) => {
     id: string | null,
     claim: Claim,
   ): Promise<Answer> => {
-    const fingerprint = fingerprintIn(url);
+    const part = fingerprintIn(url);
+    const fingerprint = part === damaged ? null : part;
     const data = await sandboxOf(claim.sandbox).approvalPage(claim.hash);
     if (data.session === null) {
       return toSignIn(
@@ -592,15 +620,7 @@ export const approvalPages = (config: PageConfig) => {
       fingerprint !== null &&
       item?.hash.slice(0, fingerprintLength) !== fingerprint
     ) {
-      return page(
-        404,
-        "Another proposal",
-        messagePage(
-          "This address is for another proposal",
-          `It was made for a proposal numbered ${id} in another sandbox, or in this one before it was reset, and ${item === undefined ? `there is no ${id} here now` : `the ${id} here now is a different one`}. Nothing was signed. Ask the agent for a new address, or open the list of proposals.`,
-        ),
-        header,
-      );
+      return anotherProposal(id, item === undefined ? "none" : "other", header);
     }
     if (item === undefined) {
       return page(
@@ -718,11 +738,15 @@ export const approvalPages = (config: PageConfig) => {
     if (pathname === "/sign-out") {
       return signOutRoute(request, claim);
     }
+    const part = fingerprintIn(url);
+    if (proposal !== null && part === damaged) {
+      return anotherProposal(proposal, "unknown");
+    }
     if (claim === null) {
       return toSignIn(
         proposal === null
           ? pathname
-          : proposalAddress(proposal, fingerprintIn(url)),
+          : proposalAddress(proposal, part === damaged ? null : part),
         cookiesNamed(request).length > 0 ? "ended" : null,
       );
     }

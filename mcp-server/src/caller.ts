@@ -48,7 +48,7 @@ export const anonymous: Caller = Object.freeze({
   role: "anonymous",
 });
 
-export const maxTokenLength = 4096;
+export const maxTokenLength = 400;
 
 const tokenCharacters = /^[A-Za-z0-9\-._~+/:]+=*$/;
 const sandboxName = /^[A-Za-z0-9_-]{1,64}$/;

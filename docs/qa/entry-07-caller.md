@@ -128,7 +128,7 @@ Two reviews read #8: one ran the Worker, one read the code with checkers. The co
 
 ### Built, then taken out
 
-Five changes were built and each shown failing once, then taken out with their tests before anything was pushed, on the coordinator's word. Each is written down as a limit with the entry that owns it, in [mcp.md](../mcp.md#what-entry-12-must-supply) and plan section 7. No test that stays depends on them.
+Five changes were built and each shown failing once, then taken out with their tests before anything was pushed, on the coordinator's word. Each is written down as a limit with the entry that owns it, in [mcp.md](../mcp.md#the-verifier) and plan section 7. No test that stays depends on them.
 
 | Note             | What was built                                                                         | Owner, and where it is written                                                      |
 | ---------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |

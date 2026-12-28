@@ -16,6 +16,13 @@
       { "name": "QUOTA", "class_name": "Quota" },
     ],
   },
+  "services": [
+    {
+      "binding": "AUTH",
+      "service": "countersign-desk-auth",
+      "entrypoint": "AuthServer",
+    },
+  ],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Sandbox"] },
     { "tag": "v2", "new_sqlite_classes": ["Quota"] },
