@@ -139,6 +139,8 @@ An independent review on `workerd` and in Chrome passed `2ff8287` with one condi
 
 One fault first stayed green: the role taken out of the spend's condition, as a refused code of another browser is spent whatever its role; that condition reached no case, so it is gone (`3dacb60`), and the fault that matters, the role read before the spend, is the one above.
 
+**Two failures of mine, caught by CI.** The first CI run of `8738e3d` failed two tests. A 12a test of a client id too long for a key still expected the auth Worker's old last words, which B-16 changed; it was not run after that change. And `person.test.ts` had grown to 31 agent sign-ins in one harness, one more than the day's 30 grants, so its last test's agent got no token. The 12a test now takes both words, and the person's tests are split in two files, `person.test.ts` and `person-limits.test.ts`, over helpers both share (`person-harness.ts`).
+
 **Pictures.** Drawn again in Chrome by a real pass, as before: 01, 02, 05 to 12, for their words or layout, 09 under a new name, `09-no-open-sign-in`, and a new state, 14, a sign-out at a limit. 03, 04 and 13 did not change and were kept.
 
 ## Not verified
