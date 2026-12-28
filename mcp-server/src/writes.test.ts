@@ -60,8 +60,18 @@ const settled = async <T>(value: PromiseLike<unknown>): Promise<Done<T>> =>
 const sandboxOf = (name: string, started = main) =>
   started.env.SANDBOX.get(started.env.SANDBOX.idFromName(name));
 
-const quotaOf = (started = main) =>
-  started.env.QUOTA.get(started.env.QUOTA.idFromName("site"));
+const quotaStubs = new Map<unknown, unknown>();
+
+const quotaOf = (started = main) => {
+  const found = quotaStubs.get(started) as
+    ReturnType<typeof started.env.QUOTA.get> | undefined;
+  if (found !== undefined) {
+    return found;
+  }
+  const made = started.env.QUOTA.get(started.env.QUOTA.idFromName("site"));
+  quotaStubs.set(started, made);
+  return made;
+};
 
 const sql = async (
   name: string,
