@@ -96,6 +96,8 @@ Measured on local `workerd` by `person.test.ts` ("counts its KV operations, its 
 
 Lint, type-check, build and `npm test` three times in a row ran in a fresh clone of the pull request's head; their ends, as they were, and the CI run are in the pull request's body and its "logs" comment.
 
+**A test of entry 11 that fails by chance.** In the first fresh clone, one `npm test` of three failed in `elicitation.test.ts`, "treats a damaged part as another proposal's": `137156901239: expected 200 to be 404`. One of its damaged parts was the fingerprint in upper case, and a fingerprint of twelve digits and no letter, about one in 300, stays the same in upper case, so it named the proposal rightly. That part is now the first eleven characters and an `A`, which never matches; the test then passed.
+
 ## Not verified
 
 - Firefox and Safari: only Chrome's headless shell drove the sign-in. Whether they send the `SameSite=None` pending cookie on the cross-site form post and keep the session cookie set by its answer was not seen.
