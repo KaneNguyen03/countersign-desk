@@ -15,8 +15,8 @@ The repository is a set of npm workspaces, one per part of the architecture in p
 - `auth/`: the demo authorization server Worker, on `@cloudflare/workers-oauth-provider`. It signs an agent's client in for its own sandbox: metadata, `/authorize` with its consent page, `/oauth/token` with refresh and revocation, Dynamic Client Registration, Client ID Metadata Documents, and `validateToken` over a service binding for `mcp-server`; it counts every request and every step that writes to its KV in the `quota` Durable Object; [docs/connect.md](docs/connect.md) describes it.
 - `agent/`: the agent's core loop and its drivers.
 - `core/`: code shared by the other workspaces, and the seeded world: `core/seed/` holds the builder, its authored input and the name-check lists; `core/src/seed/` holds the types and the two generated data files. [docs/data.md](docs/data.md) describes them.
-- `evals/`: the golden set and the eval runner.
-- `eslint-rules/`: the local ESLint rule `no-comments` and its tests.
+- `evals/`: the golden set and the eval runner. Today it holds the faults of the evaluation, a wrapper of a client's `fetch` that no Worker imports ([docs/mcp.md](docs/mcp.md#faults-of-the-evaluation)).
+- `eslint-rules/`: the local ESLint rules `no-comments` and `no-outside-calls`, and their tests.
 - `docs/`: every document. `docs/qa/` holds the test logs.
 - The root holds the workspace list, the scripts and the pinned development dependencies (`package.json`, `package-lock.json`), the shared strict compiler options (`tsconfig.base.json`), the project references (`tsconfig.json`, `tsconfig.tools.json`), the two ESLint configurations, `vitest.config.ts` and CI (`.github/workflows/ci.yml`).
 
@@ -35,7 +35,7 @@ Use Node 26 and npm, from the repository root.
 
 CI runs `npm ci` and then one of these in each of its jobs: `lint` runs `npm run lint`, `types` runs `npm run typecheck`, and `test` runs `npm test`.
 
-Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the workspace scripts and CI do. After a change to a `wrangler.jsonc`, run `npm run worker-types` and commit the regenerated `worker-configuration.d.ts`. Never edit that file by hand: `wrangler types --check` compares only the hash in its header, not its body.
+Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the workspace scripts and CI do. After a change to a `wrangler.jsonc`, run `npm run worker-types` and commit the regenerated `worker-configuration.d.ts`. A new binding, or a new outside host in a Worker's code, goes on the lists in `mcp-server/src/bundle.test.ts` in the same commit, or that test fails; the main ESLint pass runs `local/no-outside-calls` on the source of `mcp-server`, `agent`, `core` and `auth` ([docs/security.md](docs/security.md#outside-fetch)). Never edit that file by hand: `wrangler types --check` compares only the hash in its header, not its body.
 
 When Wrangler regenerates the runtime types or runs a Worker locally, it writes a `.wrangler/` folder in that workspace. The folder holds a cached `cf.json` with the network location of the machine that ran Wrangler. It is git-ignored; never commit it.
 

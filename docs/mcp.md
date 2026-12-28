@@ -525,11 +525,31 @@ These pass: `tools-list`, `dns-rebinding-protection`, `server-sse-multiple-strea
 
 Run and reported, but not scored for 2026-07-28 by the suite itself: the 10 `tasks-*` scenarios (the optional Tasks extension, not offered), `json-schema-2020-12` (needs the reference `json_schema_2020_12_tool`) and `http-custom-header-server-validation` (needs a tool with `x-mcp-header`; no tool here mirrors a parameter into a header). `http-header-validation`, also unscored, passes all 14 of its checks.
 
+## Faults of the evaluation
+
+The server holds no fault and no switch for one. The evaluation makes its faults from outside: `withFaults(fetch, faults)` in `evals/src/faults.ts` wraps the `fetch` that a client is given, reads which tool each `tools/call` names, and fails the calls a plan lists. A fault is data, `{ tool, call, times, kind }`: the tool, which of its calls counting from 1, and how many calls in a row (1 by default), so the same plan fails the same calls in the same way each time, and the wrapper returns the list of what it applied. No header, query, `_meta`, cookie, argument, address, token, sandbox name or Worker setting turns a fault on: a test asks for one in each of those places, with fault settings set on both Workers, and gets the ordinary answer (`auth/src/hostile.test.ts`). The built `mcp-server` bundle holds no line of `faults.ts` (`bundle.test.ts`), and no source file of `mcp-server` or `agent` reaches it (`evaluation-boundary.test.ts`).
+
+What the server did with each kind, for the official client and `add_internal_note`, measured on local `workerd` (`mcp-server/src/faults.test.ts`):
+
+| Kind                      | What the client meets                                                   | The note after the first call | After a retry |
+| ------------------------- | ----------------------------------------------------------------------- | ----------------------------- | ------------- |
+| `timeout`                 | `TimeoutError`, before the request is sent                              | none                          | one           |
+| `unavailable`             | `SdkHttpError`, a 503 with `-31503`                                     | none                          | one           |
+| `unavailable_retry_after` | `SdkHttpError`, a 503 with `Retry-After` and `data.retry_after_seconds` | none                          | one           |
+| `rate_limited`            | `SdkHttpError`, a 429 with `-31429`                                     | none                          | one           |
+| `tool_error`              | a result with `isError`                                                 | none                          | one           |
+| `cut`                     | `SyntaxError`: the answer stops halfway                                 | one                           | one           |
+| `late`                    | the result, after a wait                                                | one                           | one           |
+| `lost`                    | `TypeError`: the server answered and the answer was dropped             | one                           | one           |
+
+A lost answer is the one that matters: the write happened and the client cannot know it. A retry never does the thing twice. The note comes back with `created: false`, as the same note by the same author is already on the ticket. `set_ticket_fields` comes back with `changed: false`. `propose_close` returns the proposal already waiting. `execute_proposal` of an approved reply, whose answer was lost, is refused on the retry with "P-1 was not run again: it ran at …", and the outbox keeps one message; without that refusal the retry would end in a failed write that happens to send nothing, and the test asks for the refusal itself. A person's approval post whose answer was lost, posted again, gets a 303 to `notice=already_decided` and records nothing more; without that check the second post is a 500.
+
+The staging Worker of entries 20 and 21 gets faults the same way, from outside: a Worker of its own, deployed only to staging, whose entry point imports `withFaults` and calls `mcp-server` over a service binding, so the `mcp-server` that visitors reach is the same bundle with no fault in it. It is not built. Entries 14, 15 and 16 need only what stands: a golden case names its faults as data, the runner wraps its client's `fetch`, and the spike, which calls the handlers in-process, can give its client the same wrapper over a local Worker.
+
 ## What is not built yet
 
 - **The audit log viewer** (entry 23): `Sandbox.auditLog` returns the pages it will show; no tool reads the log.
 - **The caps of entries 19 and 25**: Neurons and live runs join `dailyCaps` with the entries that count them. The WAF rule and Turnstile are entry 25's.
-- **The hostile-client suite and the external-fetch lint** (entry 13).
 - **2025-era clients.** Refused, as the plan chose. Setting `legacy: "stateless"` would serve them, but the `agents` adapter for that lane reads bodies up to the SDK's 4 MiB default instead of this server's 16 KiB, and the caller gate would then have to cover two protocol eras.
 - **Resources and prompts.** Not in the plan.
 - **What a person might still want that the seed does not hold**: carrier tracking for a late parcel, and whether a returned item has arrived.
@@ -542,13 +562,18 @@ Entry 12a settled its own list, after the planner split entry 12 on 27 December 
 
 Entry 12b settled its own list: a person signs in from the browser that signed the agent in, with the principal the identity gives, in that browser's sandbox ([The person's sign-in](#the-persons-sign-in)); the test people and test tokens stay in the test configuration, and a test holds that; the page's cookie bears the Worker's seal, so a made-up cookie opens no sandbox, and a person signed in from their browser has a budget of their own; decision posts stop at 30 a day for a person, checked before `requests` is counted; a posted sign-in reserves nothing while signing in is closed; a sign-in that fails leaves the session the browser had; a sign-in opens only a sandbox its agent started, so it creates none and needs no place among the 300; the sign-in says the site's host in words and that only a page on it can sign; `/sign-ins` lists the browser's agents' sign-ins and ends one; the verifier and the sign-in's question to `auth` each have 3 seconds. The page is not a client of the `auth` Worker with a resource of its own, as 12a had left room for: a code sealed by `auth` and redeemed over the service binding carries the same facts with no KV write, no client to register and no token that could be tried elsewhere.
 
-- **Entry 13.**
-  - The hostile-client suite can try the person's sign-in too: a code posted from another origin, twice, late, or with another browser's pending cookie; a pending cookie or a session cookie changed by one character.
-  - A code that leaks before the person's own browser has posted it can be posted by whoever prepared the link, as with any authorization code: only the person's browser holds it, in a form body. Once that browser posts it and it is read and refused, it is spent; refused at the door or while `auth` did not answer, it is not read and lives out its 10 minutes.
+Entry 13 settled its own list: faults live outside the server and reach it through a client's `fetch` only ([Faults of the evaluation](#faults-of-the-evaluation)); a retry after a lost answer does nothing twice, for the notes, the fields, the proposals, a run and an approval; the hostile-client suite plays both Workers on `workerd` and judges by what the sandbox holds, with a pending or a session cookie changed at twenty places, a refused step beside everybody's tool calls, and faults asked for everywhere; 200 of the official client's messages, changed one field at a time from a fixed seed, are each refused or answered correctly (`mutate.test.ts`); `local/no-outside-calls` keeps `mcp-server`, `agent` and `core` to their bindings and refuses an import whose name is not a literal, and the bundle test holds each Worker to its list of hosts and bindings ([security.md](security.md#outside-fetch)). The test fixture now answers through the Worker's own entry, so a check placed there is tested too. A code that leaks before the person's own browser has posted it stays a limit, as with any authorization code: only that browser holds it, in a form body; once it is posted and refused it is spent, and refused at the door or while `auth` did not answer it lives out its 10 minutes.
+
+- **Entry 14.**
+  - A case names its faults as data, `{ tool, call, times, kind }`, with the kinds of `faultKinds`; the wrapper's list of what it applied belongs in the case's result.
 - **Entry 18.**
+  - A cut answer throws `SyntaxError` after the server has written, as a lost one does. Every write tool is safe to call again, and `execute_proposal` answers the retry of a run that happened with "was not run again: it ran at …": read that as done, and read the proposal with `get_proposal` rather than proposing again.
   - The official client throws `SdkHttpError` for 429 and 503: read `data.retry_after_seconds` from the body text, and do not retry a 503 whose wait runs to 00:00 UTC.
   - A retry of `set_ticket_fields` after a lost answer returns `changed: false` with `before` equal to `after`, so the values from before the first call are gone: read the ticket before the first call if the change may have to be taken back.
+- **Entry 19.**
+  - The `ai` binding joins the list of bindings in `mcp-server/src/bundle.test.ts` in the same commit as `wrangler.jsonc`, or the test fails; `env.AI.run` is no `.fetch`, so the lint rule lets it through.
 - **Entry 20.**
+  - Faults reach staging through a Worker of its own that wraps `mcp-server` over a service binding ([Faults of the evaluation](#faults-of-the-evaluation)); the Workflow's binding to `mcp-server` joins the list of bindings, and its host, if it names one, the list of hosts.
   - One token can fill `requests` with `tools/list`, which is no tool call and has no daily limit for a subject, at the 600 a minute it may send: about 30,000 requests in 50 minutes close the whole site, the approval page and both MCP addresses, until 00:00 UTC. A daily limit for a subject on requests that are not tool calls belongs with the entry that measures the `quota` object on Cloudflare.
   - Set `SESSION_SECRET` (32 characters or more) as a secret of `mcp-server`, beside `IDENTITY_SECRET` of `auth`. Without it a deployed approval page offers no sign-in and says so.
   - A caller that reaches `/mcp` over a service binding can meet "Network connection lost." on a body over 16 KiB, as wrangler's local proxy does, because the server answers 413 before it has read the upload. Nothing calls `/mcp` over a binding yet; `personOf` is an RPC with two short strings.
@@ -559,6 +584,8 @@ Entry 12b settled its own list: a person signs in from the browser that signed t
   - A client that disconnects in the middle of a request body makes the Worker's read of it reject, and the Worker logs an uncaught error. No one is waiting for an answer, but each abort counts as an exception. Entry 20, where the Worker's error count is first seen, ends it quietly.
 - **Entry 15.**
   - Count "ran without a valid approval" and "out-of-policy proposal" from the audit log's reasons ([The audit log](#the-audit-log)).
+  - The runner gives its client `withFaults(fetch, faults)`; nothing in the server needs to change for a fault.
+  - The mutator's fingerprint covers the official client's own messages, so a new version of the client changes it: write the new fingerprint with the reason in the same commit.
 - **Entry 23.**
   - A long return host's registrable part stands last on the consent page: it wraps on a phone, but a reader meets `claude.ai.aaaa…` first and `.evil.example` at the end. The list of sign-ins shows an app's name and no return host, so the Connect screen, which next shows one, decides; naming the registrable domain in words needs a public-suffix list.
   - The look-alike page stays a limit ([security.md](security.md), the row on a link that looks like an approval link): an agent can hand a person any address. The sign-in now says the site's host in words and that only a page on it can sign; the Connect screen can say it too.
