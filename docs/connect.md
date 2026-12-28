@@ -36,32 +36,33 @@ Your client must speak MCP 2026-07-28: an older one can sign in and is then refu
 4. The agent proposes and gives you the address of the approval page. Open it in the same browser. It asks you to sign in: it says it is on `<site>`, that only a page on `<site>` can sign, and that no password is asked for. Continue, and `auth.<site>` recognises the browser that signed the agent in, asks which role you sign with, supervisor or admin, and brings you back signed in as the person of that browser, in its sandbox, for 30 minutes and never past its 24 hours. You and the agent are two names there that never equal each other, so you can approve what it proposed and nobody approves their own proposal. Another browser that opens the same address signs in to its own sandbox and is told the proposal is not there.
 5. The agent runs what you approved.
 
-If the browser has signed no agent in, `auth.<site>` says so and signs nobody in; if its agent has not called a tool yet, the approval page says there is nothing to sign yet.
+If the browser has never opened an agent's sign-in page, or its 24 hours have ended, `auth.<site>` says so and signs nobody in; if no agent signed in from it has called a tool yet, the approval page says there is nothing to sign yet. The sign-in shows that you sign from the browser that signed the agent in, not that a human sits there: a program that plays its own browser plays both sides, in a sandbox of its own ([security.md](security.md#what-is-not-protected)).
 
-Signing in again from the same browser within those 24 hours gives the same sandbox and the same agent identity, so a new sign-in opens no new share of anything. A browser whose 24 hours have less than 30 minutes left gets a new identity and a new sandbox, so that no token outlives its sandbox; the old sandbox, with its work and its open proposals, stays with the apps signed in to it. A sign-in page left open while another one renews the identity signs in to the new sandbox.
+Signing in again from the same browser within those 24 hours gives the same sandbox and the same agent identity, so a new sign-in opens no new share of anything. A browser whose 24 hours have less than 30 minutes left gets a new identity and a new sandbox, so that no token outlives its sandbox; the old sandbox, with its work and its open proposals, stays with the apps signed in to it. A sign-in page left open while another one renews the identity signs in to the new sandbox. Opening a sign-in page is enough to renew it, and another site can make the browser do that: the earlier sign-ins then leave the list below, cannot be ended there, and end by themselves within those 30 minutes.
 
 ## End a sign-in
 
-`https://auth.<site>/sign-ins`, linked from the approval page once you are signed in there, lists every app signed in from this browser: the name it gives, marked as its own claim, when it was signed in, its role and what it may do, and until when. "End this sign-in" deletes its grant and its tokens. A request checked where that was done fails at once; Cloudflare says KV, which keeps them, can take 60 seconds or more to show a deletion in its other locations, and the page says that too. The app keeps nothing else, and signs in again only through a new sign-in page. Each address may open the list 10 times a day and end 10 sign-ins or tokens a day.
+`https://auth.<site>/sign-ins`, linked from the approval page once you are signed in there, lists every app signed in from this browser: the name it gives, marked as its own claim, when it was signed in, its role and what it may do, and until when. "End this sign-in" deletes its grant and its tokens, and answers with a page of its own that says so. A request checked where that was done fails at once; Cloudflare says KV, which keeps them, can take 60 seconds or more to show a deletion in its other locations, and the page says that too. The app keeps nothing else, and signs in again only through a new sign-in page. Each address may open the list 10 times a day and end 10 sign-ins a day; neither is spent by requests that bring no identity of this browser, nor an ending by posts to the token address.
 
 To start with a new sandbox, clear the cookies of the sign-in host, `auth.<site>`.
 
 An app that registers itself is forgotten after 2 days without use. If the sign-in page then says that this site does not know the app, and starting again shows the same page, remove the server from the app and add it again.
 
-The site keeps no account and no personal data: the browser holds a random identity in a cookie of the sign-in host, checked by its signature, and nothing else is asked.
+The site keeps no account, no name and no password: the browser holds a random identity in a cookie of the sign-in host, checked by its signature, and nothing else is asked. What is kept is a count of the day's steps under a scrambled form of the address, and in the sandbox, until it is deleted, the sessions and decisions under the names of this browser's agent and person.
 
 ## Run it on your machine
 
 The tests run both Workers on local `workerd` through Wrangler's test harness (`auth/src/harness.ts`): `mcp-server` at `http://localhost:8787` and `auth` at `http://127.0.0.1:8788`, its issuer, with a random identity secret made at start. A deploy sets these, and the committed configuration sets none of them, so it opens nothing:
 
-| Worker       | Setting                 | Value                                                              |
-| ------------ | ----------------------- | ------------------------------------------------------------------ |
-| `mcp-server` | `SITE_HOSTNAMES`        | the site's host                                                    |
-| `mcp-server` | `MCP_RESOURCE`          | `https://<site>/mcp`                                               |
-| `mcp-server` | `AUTHORIZATION_SERVERS` | `https://auth.<site>`                                              |
-| `auth`       | `AUTH_ISSUER`           | `https://auth.<site>`                                              |
-| `auth`       | `MCP_RESOURCE`          | the same `https://<site>/mcp`                                      |
-| `auth`       | `IDENTITY_SECRET`       | a secret of at least 32 characters, set with `wrangler secret put` |
-| `auth`       | `OAUTH_KV`              | a KV namespace                                                     |
+| Worker       | Setting                 | Value                                                                                                              |
+| ------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `mcp-server` | `SESSION_SECRET`        | a secret of at least 32 characters, set with `wrangler secret put`; without it the approval page offers no sign-in |
+| `mcp-server` | `SITE_HOSTNAMES`        | the site's host                                                                                                    |
+| `mcp-server` | `MCP_RESOURCE`          | `https://<site>/mcp`                                                                                               |
+| `mcp-server` | `AUTHORIZATION_SERVERS` | `https://auth.<site>`                                                                                              |
+| `auth`       | `AUTH_ISSUER`           | `https://auth.<site>`                                                                                              |
+| `auth`       | `MCP_RESOURCE`          | the same `https://<site>/mcp`                                                                                      |
+| `auth`       | `IDENTITY_SECRET`       | a secret of at least 32 characters, set with `wrangler secret put`                                                 |
+| `auth`       | `OAUTH_KV`              | a KV namespace                                                                                                     |
 
-A test (`mcp-server/src/auth.test.ts`) holds that these are set together, over https, and that the two `MCP_RESOURCE` values agree.
+A test (`mcp-server/src/auth.test.ts`) holds that these are set together, over https, and that the two `MCP_RESOURCE` values agree. Cookies do not keep to a port: when both Workers run on `localhost` or `127.0.0.1`, any program on this computer that the browser opens on another port of the same host receives the session and identity cookies and can sign with them, so the approval rule is not protected there.
