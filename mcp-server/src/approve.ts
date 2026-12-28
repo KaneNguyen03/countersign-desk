@@ -127,7 +127,11 @@ interface Answer {
   readonly cookies?: readonly string[];
 }
 
-const respond = (request: Request, answer: Answer) => {
+const respond = (
+  request: Request,
+  answer: Answer,
+  formTarget: string | null,
+) => {
   const response = new Response(
     request.method === "HEAD" ? null : answer.body,
     {
@@ -136,6 +140,16 @@ const respond = (request: Request, answer: Answer) => {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
         ...securityHeaders,
+        ...(formTarget === null
+          ? {}
+          : {
+              "content-security-policy": securityHeaders[
+                "content-security-policy"
+              ].replace(
+                "form-action 'self'",
+                `form-action 'self' ${formTarget}`,
+              ),
+            }),
         ...answer.headers,
       },
     },
@@ -1121,5 +1135,6 @@ export const approvalPages = (config: PageConfig) => {
         console.error(error);
         return unusable(error) ?? failed;
       }),
+      config.signIn?.kind === "browser" ? config.signIn.authOrigin : null,
     );
 };

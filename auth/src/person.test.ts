@@ -376,7 +376,11 @@ describe("a person signs in on the approval page", () => {
 
   it("says where it is, that only that host can sign, that no password is asked for, what a browser without an agent meets, and what the 24 hours mean", async () => {
     const browser = new Browser(workers);
-    const words = await (await browser.fetch(`${site}/sign-in`)).text();
+    const answer = await browser.fetch(`${site}/sign-in`);
+    expect(answer.headers.get("content-security-policy")).toContain(
+      `form-action 'self' ${issuer};`,
+    );
+    const words = await answer.text();
     for (const sentence of [
       'You are on <strong class="mono">localhost:8787</strong>.',
       'Only a page on <strong class="mono">localhost:8787</strong> can sign a proposal of Countersign Desk',
