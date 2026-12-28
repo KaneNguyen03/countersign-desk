@@ -128,6 +128,9 @@ const decide = async (
   });
 };
 
+const browserIsSignedIn = (browser: Browser) =>
+  /(^|; )__Host-countersign=/.test(browser.cookie());
+
 const principalsOfBrowser = async (browser: Browser) => {
   const identity = await identityFrom(
     testSecret,
@@ -315,6 +318,31 @@ describe("a person signs in on the approval page", () => {
     expect(
       await (await stranger.fetch(`${site}/approve`)).text(),
     ).not.toContain("Signed in as");
+  });
+
+  it("leaves a stranger nothing of a refused code made before the sandbox began, or refused for its role", async () => {
+    for (const refusal of ["not started yet", "a role it may not take"]) {
+      const victim = new Browser(workers);
+      const agent = await signIn(workers, victim);
+      if (refusal !== "not started yet") {
+        await call(agent.access_token, "get_ticket", { ticket_id: "T-1003" });
+      }
+      const stranger = new Browser(workers);
+      const prepared = (await start(stranger)).headers.get("location") ?? "";
+      const { code } = await codeFor(victim, prepared);
+      const refused = await back(
+        victim,
+        code,
+        refusal === "not started yet" ? "supervisor" : "agent",
+      );
+      expect(refused.status, refusal).toBe(400);
+      if (refusal === "not started yet") {
+        await call(agent.access_token, "get_ticket", { ticket_id: "T-1003" });
+      }
+      const leaked = await back(stranger, code);
+      expect(leaked.status, refusal).toBe(409);
+      expect(browserIsSignedIn(stranger), refusal).toBe(false);
+    }
   });
 
   it("keeps the session the browser had when a sign-in fails, also after the person was checked", async () => {

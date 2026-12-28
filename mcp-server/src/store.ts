@@ -879,6 +879,7 @@ export interface SessionOpening {
   readonly subject: string;
   readonly role: SigningRole;
   readonly once?: string;
+  readonly madeAt?: number;
   readonly endsAt?: number;
 }
 

@@ -633,13 +633,7 @@ export const approvalPages = (config: PageConfig) => {
       return fields;
     }
     const role = fields.get("role");
-    if (role !== "supervisor" && role !== "admin") {
-      return notSignedIn(
-        400,
-        "Choose a role",
-        "The sign-in came back without a role you may sign with.",
-      );
-    }
+    const roleTaken = role === "supervisor" || role === "admin";
     const pending = pendingOf(request, secret, config.now());
     let person: Awaited<ReturnType<BrowserSignIn["redeem"]>>;
     try {
@@ -655,7 +649,10 @@ export const approvalPages = (config: PageConfig) => {
         "The server could not ask the sign-in just now. Try again in 30 seconds.",
       );
     }
-    if (person !== null && (pending === null || !person.thisBrowser)) {
+    if (
+      person !== null &&
+      (pending === null || !person.thisBrowser || !roleTaken)
+    ) {
       try {
         await sandboxOf(person.sandbox).spendSignIn(person.nonce);
       } catch (error) {
@@ -676,6 +673,13 @@ export const approvalPages = (config: PageConfig) => {
         "It was not made for the sign-in this browser started, it is more than 10 minutes old, or this browser's 24 hours ended.",
       );
     }
+    if (!roleTaken) {
+      return notSignedIn(
+        400,
+        "Choose a role",
+        "The sign-in came back without a role you may sign with.",
+      );
+    }
     const id = newId();
     let began: number;
     try {
@@ -684,6 +688,7 @@ export const approvalPages = (config: PageConfig) => {
         subject: person.person,
         role,
         once: person.nonce,
+        madeAt: (person.expiresAt - signInCodeSeconds) * 1000,
         endsAt: person.endsAt * 1000,
       });
       began = Date.parse(session.beganAt);

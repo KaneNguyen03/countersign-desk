@@ -1355,7 +1355,10 @@ export class Sandbox extends DurableObject<Env> {
             !/^[A-Za-z0-9_-]{22}$/.test(given.once))) ||
         (given.endsAt !== undefined &&
           (typeof given.endsAt !== "number" ||
-            !Number.isSafeInteger(given.endsAt)))
+            !Number.isSafeInteger(given.endsAt))) ||
+        (given.madeAt !== undefined &&
+          (typeof given.madeAt !== "number" ||
+            !Number.isSafeInteger(given.madeAt)))
       ) {
         refuse("a session needs a hash, a subject and a role that may sign");
       }
@@ -1374,6 +1377,12 @@ export class Sandbox extends DurableObject<Env> {
       }
       let session: Session | undefined;
       await this.write((now, nowMs, firstChange) => {
+        if (
+          given.madeAt !== undefined &&
+          given.madeAt + 1000 < Date.parse(firstChange)
+        ) {
+          refuse(sandboxNotStarted);
+        }
         if (once !== null) {
           this.exec(
             "DELETE FROM sign_in_codes WHERE used_at < ?",
