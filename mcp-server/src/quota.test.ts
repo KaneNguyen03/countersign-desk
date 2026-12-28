@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countedSteps,
   dailyCaps,
   estimatedRows,
   persistEvery,
@@ -777,4 +778,48 @@ describe("the principal of an IPv6 address", () => {
       admitted: true,
     });
   });
+});
+
+describe("a person's own budget on the approval page", () => {
+  const person = (index: number): Who => ({
+    kind: "subject",
+    subject: `person-${String(index).padStart(43, "x")}`,
+    sandbox: `sandbox-${String(index).padStart(43, "y")}`,
+  });
+
+  for (const [outcome, cap] of [
+    ["decision", "decisions"],
+    ["person_page", "person_requests"],
+  ] as const) {
+    it(`refuses a person's ${outcome} over their limit and over the site's ${cap} before a request is counted`, () => {
+      const ledger = new Ledger(memoryStore().store);
+      const ask = (who: Who, at = noon) =>
+        ledger.admit({ at, who, toolCall: false, sandboxRows: 0, outcome });
+      const own = countedSteps[outcome].perPrincipal;
+      for (let index = 0; index < own; index += 1) {
+        expect(ask(person(0))).toEqual({ admitted: true });
+      }
+      const requests = () => ledger.report(noon).used.requests;
+      const before = requests();
+      expect(ask(person(0))).toMatchObject({
+        admitted: false,
+        limit: `principal_${cap}`,
+      });
+      expect(requests()).toBe(before);
+      let index = 1;
+      while (ledger.report(noon).used[cap] < dailyCaps[cap]) {
+        for (let count = 0; count < own; count += 1) {
+          ask(person(index), noon + count * 200);
+        }
+        index += 1;
+      }
+      const full = requests();
+      expect(ask(person(index), noon + 1000)).toMatchObject({
+        admitted: false,
+        limit: cap,
+      });
+      expect(requests()).toBe(full);
+      expect(ledger.report(noon).used[cap]).toBe(dailyCaps[cap]);
+    });
+  }
 });

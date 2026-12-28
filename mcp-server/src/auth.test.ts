@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createMcpHandler } from "agents/mcp/server";
@@ -24,6 +25,7 @@ import {
 import {
   type QuotaGate,
   callContextOf,
+  configFrom,
   forwardedRequest,
   quotaUnavailableSeconds,
   rateLimitedCode,
@@ -777,6 +779,55 @@ describe("what the request cannot set", () => {
       env([], "enabled", "localhost,desk.example.com"),
     );
     expect(refused.status).toBe(401);
+  });
+
+  it("offers the test people only where the test tokens work, and signs nobody in as one of them elsewhere", async () => {
+    const page = async (workerEnv: Env, host: string) =>
+      (
+        await throughWorker(
+          new Request(`http://${host}/sign-in`, { headers: { host } }),
+          workerEnv,
+        )
+      ).text();
+    const posted = (workerEnv: Env, host: string) =>
+      throughWorker(
+        new Request(`http://${host}/sign-in`, {
+          method: "POST",
+          headers: {
+            host,
+            origin: `http://${host}`,
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: "person=lead&role=admin&return=%2Fapprove",
+        }),
+        workerEnv,
+      );
+    expect(configFrom(env([], "enabled")).signIn?.kind).toBe("test");
+    expect(await page(env([], "enabled"), "localhost")).toContain(
+      "Test lead, supervisor or admin",
+    );
+    const browserSite = (hostnames: string, setting: string) =>
+      ({
+        ...env([], setting, hostnames),
+        AUTHORIZATION_SERVERS: "https://auth.desk.example.com",
+        AUTH: { validateToken: async () => null, personOf: async () => null },
+        SESSION_SECRET: randomBytes(32).toString("base64url"),
+      }) as unknown as Env;
+    for (const [workerEnv, host] of [
+      [env([], "", "localhost"), "localhost"],
+      [env([], "enabled", "localhost,desk.example.com"), "desk.example.com"],
+      [browserSite("desk.example.com", "enabled"), "desk.example.com"],
+      [browserSite("localhost", ""), "localhost"],
+    ] as const) {
+      expect(configFrom(workerEnv).signIn?.kind).not.toBe("test");
+      expect(await page(workerEnv, host)).not.toContain("Test lead");
+      const answer = await posted(workerEnv, host);
+      expect([400, 403]).toContain(answer.status);
+      expect(answer.headers.get("set-cookie")).toBeNull();
+    }
+    expect(
+      configFrom(browserSite("desk.example.com", "enabled")).signIn?.kind,
+    ).toBe("browser");
   });
 });
 

@@ -1412,6 +1412,26 @@ export class Sandbox extends DurableObject<Env> {
     });
   }
 
+  spendSignIn(once: string): Promise<void> {
+    return this.guarded(async () => {
+      await this.prepare();
+      if (
+        !this.hasOverlay() ||
+        typeof once !== "string" ||
+        !/^[A-Za-z0-9_-]{22}$/.test(once)
+      ) {
+        return;
+      }
+      await this.write((now) => {
+        this.exec(
+          "INSERT INTO sign_in_codes (nonce_hash, used_at) VALUES (?, ?) ON CONFLICT (nonce_hash) DO NOTHING",
+          createHash("sha256").update(once).digest("hex"),
+          now,
+        );
+      });
+    });
+  }
+
   closeSession(hash: string): Promise<void> {
     return this.guarded(async () => {
       await this.prepare();

@@ -2044,3 +2044,28 @@ describe("the last reading of #11", () => {
     );
   });
 });
+
+describe("the sign-in of entry 12b", () => {
+  it("reserves no row for a posted sign-in while signing in is closed", async () => {
+    const tickets: Ticket[] = [];
+    const closed = handlerFor({ signIn: null, quota: recordingQuota(tickets) });
+    for (const path of ["/sign-in", "/sign-in/back"]) {
+      const answer = await closed(
+        new Request(`http://localhost${path}`, {
+          method: "POST",
+          headers: {
+            host: "localhost",
+            origin: "http://localhost",
+            "content-type": "application/x-www-form-urlencoded",
+          },
+          body: "person=lead&role=admin&return=%2Fapprove",
+        }),
+      );
+      expect(answer.status, path).toBe(403);
+      expect(answer.headers.get("set-cookie")).toBeNull();
+    }
+    expect(
+      tickets.map((ticket) => [ticket.outcome, ticket.sandboxRows]),
+    ).toEqual([["page", 0]]);
+  });
+});

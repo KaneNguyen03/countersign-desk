@@ -174,7 +174,7 @@ export const personPage = (facts: PersonFacts) => {
   return `<h1>Sign in to sign proposals on ${escaped(siteHost)}</h1>
 <p class="lead">This page is on ${mono(facts.authHost)}, the sign-in of Countersign Desk. It signs you in on ${mono(siteHost)} as the person of this browser. Only a page on ${mono(siteHost)} can sign a proposal of this demo; a page on any other host cannot, whatever it shows.</p>
 <section aria-labelledby="who"><h2 id="who">Who you are</h2>
-<p>No password is asked for. This browser is known here by the cookie it got when it opened an agent's sign-in page, and nothing else about you is kept. You and the agents this browser signed in share one sandbox under two names that never equal each other: they propose, and you decide. Nobody can approve what they proposed themselves.</p></section>
+<p>No password is asked for. This browser is known here by the cookie it got when it opened an agent's sign-in page, and nothing else about you is kept. You and any agent signed in from this browser share one sandbox under two names that never equal each other: the agent proposes, and you decide. Nobody can approve what they proposed themselves.</p></section>
 <section aria-labelledby="until"><h2 id="until">For how long</h2>
 <p>This browser's sandbox, and every sign-in from it, end at ${escaped(utc(facts.endsAt))}, 24 hours after this browser got its cookie here. A session on ${mono(siteHost)} lasts 30 minutes, and never past that end.</p></section>
 <form method="post" action="${escaped(facts.site)}/sign-in/back" class="sign-in">

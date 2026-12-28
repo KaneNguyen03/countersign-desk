@@ -113,6 +113,7 @@ export interface PersonCode {
   readonly endsAt: number;
   readonly nonce: string;
   readonly expiresAt: number;
+  readonly thisBrowser: boolean;
 }
 
 const challengeShape = /^[A-Za-z0-9_-]{43}$/;
@@ -180,11 +181,7 @@ export const personFromCode = async (
     typeof code === "string" && code.length <= 1000
       ? codeShape.exec(code)
       : null;
-  if (
-    match === null ||
-    typeof verifier !== "string" ||
-    !verifierShape.test(verifier)
-  ) {
+  if (match === null) {
     return null;
   }
   const [, payload = "", mac = ""] = match;
@@ -212,8 +209,17 @@ export const personFromCode = async (
     Number.isSafeInteger(x) &&
     nowSeconds < x &&
     x <= nowSeconds + personCodeSeconds + 60 &&
-    typeof c === "string" &&
-    c === (await challengeOf(verifier))
-    ? { person: p, sandbox: s, endsAt: e, nonce: n, expiresAt: x }
+    typeof c === "string"
+    ? {
+        person: p,
+        sandbox: s,
+        endsAt: e,
+        nonce: n,
+        expiresAt: x,
+        thisBrowser:
+          typeof verifier === "string" &&
+          verifierShape.test(verifier) &&
+          c === (await challengeOf(verifier)),
+      }
     : null;
 };

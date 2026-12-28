@@ -27,6 +27,7 @@ export interface PersonOfBrowser {
   readonly sandbox: string;
   readonly endsAt: number;
   readonly nonce: string;
+  readonly thisBrowser: boolean;
 }
 
 export interface BrowserSignIn {
@@ -100,7 +101,10 @@ export const personOfBrowser = (value: unknown): PersonOfBrowser | null => {
   if (typeof value !== "object" || value === null) {
     return null;
   }
-  const { person, sandbox, endsAt, nonce } = value as Record<string, unknown>;
+  const { person, sandbox, endsAt, nonce, thisBrowser } = value as Record<
+    string,
+    unknown
+  >;
   return typeof person === "string" &&
     personShape.test(person) &&
     typeof sandbox === "string" &&
@@ -108,7 +112,8 @@ export const personOfBrowser = (value: unknown): PersonOfBrowser | null => {
     typeof endsAt === "number" &&
     Number.isSafeInteger(endsAt) &&
     typeof nonce === "string" &&
-    nonceShape.test(nonce)
-    ? { person, sandbox, endsAt, nonce }
+    nonceShape.test(nonce) &&
+    typeof thisBrowser === "boolean"
+    ? { person, sandbox, endsAt, nonce, thisBrowser }
     : null;
 };

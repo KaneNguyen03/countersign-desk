@@ -618,14 +618,6 @@ export const approvalPages = (config: PageConfig) => {
     if (!(fields instanceof URLSearchParams)) {
       return fields;
     }
-    const pending = pendingOf(request, secret, config.now());
-    if (pending === null) {
-      return notSignedIn(
-        400,
-        "This sign-in was not started here",
-        "It was not started in this browser, or it was started more than 10 minutes ago.",
-      );
-    }
     const role = fields.get("role");
     if (role !== "supervisor" && role !== "admin") {
       return notSignedIn(
@@ -634,10 +626,11 @@ export const approvalPages = (config: PageConfig) => {
         "The sign-in came back without a role you may sign with.",
       );
     }
+    const pending = pendingOf(request, secret, config.now());
     let person: Awaited<ReturnType<BrowserSignIn["redeem"]>>;
     try {
       person = await withTimeout(
-        signIn.redeem(fields.get("code") ?? "", pending.verifier),
+        signIn.redeem(fields.get("code") ?? "", pending?.verifier ?? ""),
         signInTimeoutMs,
       );
     } catch (error) {
@@ -648,7 +641,21 @@ export const approvalPages = (config: PageConfig) => {
         "The server could not ask the sign-in just now. Try again in 30 seconds.",
       );
     }
-    if (person === null) {
+    if (person !== null && (pending === null || !person.thisBrowser)) {
+      try {
+        await sandboxOf(person.sandbox).spendSignIn(person.nonce);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    if (pending === null) {
+      return notSignedIn(
+        400,
+        "This sign-in was not started here",
+        "It was not started in this browser, or it was started more than 10 minutes ago.",
+      );
+    }
+    if (person === null || !person.thisBrowser) {
       return notSignedIn(
         400,
         "This sign-in cannot be used",
@@ -989,7 +996,7 @@ export const approvalPages = (config: PageConfig) => {
     const proposal = proposalPath.exec(pathname)?.[1] ?? null;
     const asset = assetPaths.get(pathname) ?? null;
     const methods =
-      pathname === "/sign-out"
+      pathname === "/sign-out" || pathname === "/sign-in/back"
         ? ["POST"]
         : pathname === "/sign-in" || proposal !== null
           ? ["GET", "HEAD", "POST"]
@@ -1013,8 +1020,8 @@ export const approvalPages = (config: PageConfig) => {
     if (
       request.method === "POST" &&
       (backPath
-        ? request.headers.get("origin") !==
-          (signIn?.kind === "browser" ? signIn.authOrigin : null)
+        ? signIn?.kind !== "browser" ||
+          request.headers.get("origin") !== signIn.authOrigin
         : !fromThisPage(request))
     ) {
       return plain(
