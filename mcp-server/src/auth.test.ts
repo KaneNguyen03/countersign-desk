@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createMcpHandler } from "agents/mcp/server";
 import { type Caller, anonymous } from "./caller.ts";
-import type { Ticket } from "./quota.ts";
+import { countedSteps } from "./caps.ts";
+import type { Limit, Ticket, Who } from "./quota.ts";
 import { toolNames } from "@countersign-desk/core";
 import { createServer, readToolNames } from "./tools.ts";
 import { testSignIn } from "./sign-in.ts";
@@ -24,6 +25,7 @@ import {
 } from "./exchange.fixture.ts";
 import {
   type QuotaGate,
+  RefusalCache,
   callContextOf,
   configFrom,
   forwardedRequest,
@@ -1280,3 +1282,57 @@ const deploymentProblems = (values: Deployment) => {
   }
   return problems;
 };
+
+describe("the Worker's memory of refusals", () => {
+  it("holds a refused counted step against that step alone, never against a tool call, and still holds a refused tool call", () => {
+    const at = Date.UTC(2026, 11, 28, 12);
+    const signedIn: Who = {
+      kind: "subject",
+      subject: "agent-a",
+      sandbox: "sandbox-a",
+    };
+    const fromAddress: Who = { kind: "address", address: "203.0.113.7" };
+    const callOf = (who: Who): Ticket => ({
+      at,
+      who,
+      toolCall: true,
+      sandboxRows: 2,
+      outcome: "admitted",
+    });
+    for (const [outcome, step] of Object.entries(countedSteps)) {
+      for (const limit of [step.cap, `principal_${step.cap}`] as Limit[]) {
+        for (const who of [signedIn, fromAddress]) {
+          const cache = new RefusalCache();
+          const refused = {
+            at,
+            who,
+            toolCall: false,
+            sandboxRows: 0,
+            outcome,
+          } as Ticket;
+          cache.keep(
+            refused,
+            { admitted: false, limit, retryAfterSeconds: 3600 },
+            at,
+          );
+          expect(cache.find(refused, at + 1000)?.limit, limit).toBe(limit);
+          for (const caller of [signedIn, fromAddress]) {
+            expect(
+              cache.find(callOf(caller), at + 1000),
+              `${limit} held against a tool call`,
+            ).toBeNull();
+          }
+        }
+      }
+    }
+    const cache = new RefusalCache();
+    cache.keep(
+      callOf(signedIn),
+      { admitted: false, limit: "tool_calls", retryAfterSeconds: 3600 },
+      at,
+    );
+    expect(cache.find(callOf(fromAddress), at + 1000)?.limit).toBe(
+      "tool_calls",
+    );
+  });
+});

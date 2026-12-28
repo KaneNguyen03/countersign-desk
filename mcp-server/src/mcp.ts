@@ -172,6 +172,10 @@ export const quotaGateOf = (
     (await quotas.get(quotas.idFromName("site")).admit(ticket)) as Admission,
 });
 
+const stepLimits: readonly Limit[] = Object.values(countedSteps).flatMap(
+  ({ cap }) => [cap, `principal_${cap}`] as const,
+);
+
 const limits: readonly Limit[] = [
   "principal_window",
   "principal_day",
@@ -181,9 +185,7 @@ const limits: readonly Limit[] = [
   "requests",
   "rows",
   "sandboxes",
-  ...Object.values(countedSteps).flatMap(
-    ({ cap }) => [cap, `principal_${cap}`] as const,
-  ),
+  ...stepLimits,
 ];
 
 const isAdmission = (value: unknown): value is Admission =>
@@ -232,6 +234,7 @@ export class RefusalCache {
         (limit === countedSteps[ticket.outcome].cap ||
           limit === `principal_${countedSteps[ticket.outcome].cap}`)) ||
       (ticket.toolCall &&
+        !stepLimits.includes(limit) &&
         limit !== "anonymous_requests" &&
         (limit !== "rows" || ticket.sandboxRows > 0) &&
         (limit !== "anonymous_tool_calls" || ticket.who.kind === "address") &&
