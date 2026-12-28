@@ -171,7 +171,19 @@ On this machine, two CPUs shared with other work at a load of 12 to 20, wall tim
 
 ## Gates and runs
 
+In the worktree: `npm run lint` and `npm run typecheck` passed. In a fresh clone of `bedd907`, after `npm ci`, `npm test` three times, one after the other, on a machine at a load of 17 to 38:
+
+| Run | Result                                                                                                                                                              | Duration |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | 833 of 834: `auth/src/binding.test.ts`, "refuses a token from an address over its limit without asking the binding", `expected 957 to be less than or equal to 600` | 1,436 s  |
+| 2   | 834 of 834                                                                                                                                                          | 1,108 s  |
+| 3   | 834 of 834                                                                                                                                                          | 1,194 s  |
+
+The failing test is entry 12a's and holds the Worker's clock, so its minute cannot pass; it ran at a load of 31 to 38, and alone right after it passed, 6 of 6 in 209 seconds. Its clock-held path is the one the fixture keeps, so the fixture change of this entry does not reach it; why 957 got through is not found. The run on the final head, and CI, are in the pull request.
+
 ## Not verified
+
+- Why `binding.test.ts` let 957 refusals through in run 1. The principal windows of the `quota` object live in its memory, so an object restarted under load would count again; that is a guess, not seen.
 
 - The suites' time on CI is read from the run above, not from a machine of known speed.
 - Faults on the staging Worker: not built; written as a plan in mcp.md.
