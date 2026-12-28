@@ -439,6 +439,86 @@ describe("a person signs in on the approval page", () => {
   });
 });
 
+describe("a sign-in to try again", () => {
+  const pendingOf = (browser: Browser) =>
+    /__Host-countersign-pending=([^;]+)/.exec(browser.cookie())?.[1] ?? null;
+
+  it("keeps the browser's open sign-in through a refusal at the door and a sign-in that could not be checked, so that trying again works", async () => {
+    const browser = new Browser(workers);
+    const { path } = await agentProposes(browser, "propose_close", {
+      ticket_id: "T-1014",
+    });
+    const started = await start(browser, path);
+    const { code } = await codeFor(
+      browser,
+      started.headers.get("location") ?? "",
+    );
+    const pending = pendingOf(browser);
+    for (let index = 0; index < 20; index += 1) {
+      await new Browser(workers, browser.address).fetch(
+        `${site}/sign-in/back`,
+        {
+          method: "POST",
+          headers: { origin: issuer, "content-type": form },
+          body: "code=x&role=supervisor",
+        },
+      );
+    }
+    const atTheDoor = await back(browser, code);
+    expect(atTheDoor.status).toBe(429);
+    expect(pendingOf(browser)).toBe(pending);
+    const elsewhere = new Browser(workers);
+    elsewhere.set("__Host-countersign-pending", pending ?? "");
+    await workers.fixture.fail("hangs");
+    try {
+      const unchecked = await back(elsewhere, code);
+      expect(unchecked.status).toBe(503);
+      expect(await unchecked.text()).toContain(
+        "the sign-in this browser started still stands",
+      );
+    } finally {
+      await workers.fixture.fail("none");
+    }
+    expect(pendingOf(elsewhere)).toBe(pending);
+    expect((await back(elsewhere, code)).status).toBe(303);
+  });
+
+  it("says what is so to a browser with no open sign-in, to a person already signed in, and to the older of two tabs", async () => {
+    const browser = new Browser(workers);
+    const { path } = await agentProposes(browser, "propose_close", {
+      ticket_id: "T-1016",
+    });
+    const older = await codeFor(
+      browser,
+      (await start(browser, path)).headers.get("location") ?? "",
+    );
+    const newer = await codeFor(
+      browser,
+      (await start(browser, path)).headers.get("location") ?? "",
+    );
+    const refused = await back(browser, older.code);
+    expect(refused.status).toBe(400);
+    const refusedText = await refused.text();
+    expect(refusedText).toContain(
+      "The sign-in this browser has open still stands.",
+    );
+    expect(refusedText).toContain(
+      `href="/sign-in?return=${encodeURIComponent(path)}"`,
+    );
+    const signedIn = await back(browser, newer.code);
+    expect(signedIn.status).toBe(303);
+    const again = await back(browser, newer.code);
+    const againText = await again.text();
+    expect(again.status).toBe(400);
+    expect(againText).toContain("This browser holds no open sign-in");
+    expect(againText).toContain(
+      "This signed nobody in; if you were signed in here, you still are.",
+    );
+    expect(againText).not.toContain("It was not started in this browser");
+    expect((await browser.fetch(`${site}${path}`)).status).toBe(200);
+  });
+});
+
 describe("what spends a person's pages", () => {
   it("is never a stylesheet, a font or a page asked for as a picture, which is refused before it is counted", async () => {
     const browser = new Browser(workers);

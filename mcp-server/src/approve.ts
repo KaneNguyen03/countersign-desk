@@ -613,14 +613,25 @@ export const approvalPages = (config: PageConfig) => {
     });
   };
 
-  const notSignedIn = (status: number, heading: string, text: string) =>
+  const notSignedIn = (
+    status: number,
+    heading: string,
+    text: string,
+    back: string | null = null,
+  ) =>
     page(
       status,
       heading,
-      messagePage(heading, `${text} Nobody was signed in.`, [
-        "/sign-in",
-        "Start the sign-in again",
-      ]),
+      messagePage(
+        heading,
+        `${text} This signed nobody in; if you were signed in here, you still are.`,
+        [
+          back === null || back === "/approve"
+            ? "/sign-in"
+            : `/sign-in?return=${encodeURIComponent(back)}`,
+          "Start the sign-in again",
+        ],
+      ),
     );
 
   const backRoute = async (
@@ -646,7 +657,8 @@ export const approvalPages = (config: PageConfig) => {
       return notSignedIn(
         503,
         "The sign-in could not be checked",
-        "The server could not ask the sign-in just now. Try again in 30 seconds.",
+        "The server could not ask the sign-in just now. Try the same button again in 30 seconds: the sign-in this browser started still stands.",
+        pending?.back ?? null,
       );
     }
     if (
@@ -654,7 +666,11 @@ export const approvalPages = (config: PageConfig) => {
       (pending === null || !person.thisBrowser || !roleTaken)
     ) {
       try {
-        await sandboxOf(person.sandbox).spendSignIn(person.nonce);
+        await withTimeout(
+          sandboxOf(person.sandbox).spendSignIn(person.nonce),
+          signInTimeoutMs,
+          "the sandbox",
+        );
       } catch (error) {
         console.error(error);
       }
@@ -662,22 +678,27 @@ export const approvalPages = (config: PageConfig) => {
     if (pending === null) {
       return notSignedIn(
         400,
-        "This sign-in was not started here",
-        "It was not started in this browser, or it was started more than 10 minutes ago.",
+        "This browser holds no open sign-in",
+        "The sign-in started in it was finished already, is more than 10 minutes old, or this browser keeps no cookie from this site.",
       );
     }
     if (person === null || !person.thisBrowser) {
       return notSignedIn(
         400,
         "This sign-in cannot be used",
-        "It was not made for the sign-in this browser started, it is more than 10 minutes old, or this browser's 24 hours ended.",
+        "It was not made for the sign-in this browser has open, it is more than 10 minutes old, or this browser's 24 hours ended. The sign-in this browser has open still stands.",
+        pending.back,
       );
     }
+    const taken = (answer: Answer) => withCookies(answer, [clearedPending]);
     if (!roleTaken) {
-      return notSignedIn(
-        400,
-        "Choose a role",
-        "The sign-in came back without a role you may sign with.",
+      return taken(
+        notSignedIn(
+          400,
+          "Choose a role",
+          "The sign-in came back without a role you may sign with.",
+          pending.back,
+        ),
       );
     }
     const id = newId();
@@ -694,33 +715,40 @@ export const approvalPages = (config: PageConfig) => {
       began = Date.parse(session.beganAt);
     } catch (error) {
       if (error instanceof Error && error.message === signInUsed) {
-        return notSignedIn(
-          409,
-          "This sign-in was used already",
-          "Each sign-in works once.",
+        return taken(
+          notSignedIn(
+            409,
+            "This sign-in was used already",
+            "Each sign-in works once.",
+            pending.back,
+          ),
         );
       }
       if (error instanceof Error && error.message === sandboxNotStarted) {
-        return page(
-          409,
-          "Nothing to sign yet",
-          messagePage(
+        return taken(
+          page(
+            409,
             "Nothing to sign yet",
-            "Your agent has not called a tool in this browser's sandbox yet, so there is nothing in it to sign. Nobody was signed in. Once your agent proposes something, open the address it gives you, in this browser.",
+            messagePage(
+              "Nothing to sign yet",
+              "No agent signed in from this browser has called a tool yet, so there is nothing to sign. Nobody was signed in. Once your agent proposes something, open the address it gives you, in this browser.",
+            ),
           ),
         );
       }
       console.error(error);
-      return unusable(error) ?? failed;
+      return taken(unusable(error) ?? failed);
     }
-    return signedIn(
-      secret,
-      { subject: person.person, sandbox: person.sandbox },
-      began,
-      id,
-      pending.back,
-      pending.previous,
-    )();
+    return taken(
+      await signedIn(
+        secret,
+        { subject: person.person, sandbox: person.sandbox },
+        began,
+        id,
+        pending.back,
+        pending.previous,
+      )(),
+    );
   };
 
   const signInRoute = async (
@@ -1105,7 +1133,7 @@ export const approvalPages = (config: PageConfig) => {
       claim !== null,
     );
     if (refused !== null) {
-      return backPath ? withCookies(refused, [clearedPending]) : refused;
+      return refused;
     }
     if (asset !== null) {
       return assetRoute(url, asset);
@@ -1115,9 +1143,7 @@ export const approvalPages = (config: PageConfig) => {
     }
     if (backPath) {
       return signIn?.kind === "browser" && config.secret !== null
-        ? withCookies(await backRoute(signIn, config.secret, request), [
-            clearedPending,
-          ])
+        ? await backRoute(signIn, config.secret, request)
         : page(403, "Sign in", signInPage(null, "/approve", null, null));
     }
     if (pathname === "/sign-out") {
