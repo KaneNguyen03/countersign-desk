@@ -541,6 +541,8 @@ export const limitTexts: Readonly<Record<Limit, string>> = {
   principal_oauth_revocations: `This address has revoked ${String(countedSteps.oauth_revocation.perPrincipal)} tokens today, the most a day.`,
   oauth_listings: "Countersign Desk has shown today's share of sign-in lists.",
   principal_oauth_listings: `This address has opened ${String(countedSteps.oauth_listing.perPrincipal)} sign-in lists today, the most a day.`,
+  oauth_endings: "Countersign Desk has taken today's share of ended sign-ins.",
+  principal_oauth_endings: `This address has ended ${String(countedSteps.oauth_ending.perPrincipal)} sign-ins today, the most a day.`,
   person_requests:
     "People signed in on the approval page have used today's share of requests.",
   principal_person_requests: `You have opened ${String(countedSteps.person_page.perPrincipal)} pages here today, the most a day.`,

@@ -27,6 +27,7 @@ export const admissionOutcomes = [
   "oauth_token",
   "oauth_revocation",
   "oauth_listing",
+  "oauth_ending",
   "person_page",
   "decision",
 ] as const;
@@ -202,6 +203,7 @@ const siteBlocks = {
   oauth_tokens: persistEvery.oauth,
   oauth_revocations: persistEvery.oauth,
   oauth_listings: persistEvery.oauth,
+  oauth_endings: persistEvery.oauth,
   person_requests: persistEvery.requests,
   decisions: persistEvery.sign_ins,
 } as const;
@@ -604,6 +606,7 @@ export class Ledger {
         oauth_tokens: used("oauth_tokens"),
         oauth_revocations: used("oauth_revocations"),
         oauth_listings: used("oauth_listings"),
+        oauth_endings: used("oauth_endings"),
         person_requests: used("person_requests"),
         decisions: used("decisions"),
       },

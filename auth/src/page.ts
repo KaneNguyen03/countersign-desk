@@ -204,31 +204,29 @@ export interface SignInFacts {
   readonly expiresAt: number | null;
 }
 
-export const signInsNotices = {
-  ended:
-    "The sign-in was ended, and its tokens were deleted. A request checked where this was done fails from now on. Cloudflare says KV, which keeps the tokens, can take 60 seconds or more to show a deletion in its other locations, so a request checked in one of those may still pass for that long.",
-  gone: "That sign-in had already ended, so nothing was changed.",
-} as const;
+export const endedPage = () =>
+  `<h1>This sign-in was ended</h1>
+<div id="news" class="news news-done" role="status" tabindex="-1" autofocus><p>The sign-in was ended, and its tokens were deleted. A request checked where this was done fails from now on. Cloudflare says KV, which keeps the tokens, can take 60 seconds or more to show a deletion in its other locations, so a request checked in one of those may still pass for that long.</p></div>
+<p><a href="/sign-ins">Back to the sign-ins of this browser's agents</a></p>`;
 
-export const signInsPage = (
-  grants: readonly SignInFacts[],
-  notice: keyof typeof signInsNotices | null,
-) => {
-  const news =
-    notice === null
-      ? ""
-      : `<div id="news" class="news ${notice === "ended" ? "news-done" : "news-deny"}" role="status" tabindex="-1" autofocus><p>${escaped(signInsNotices[notice])}</p></div>`;
+export const gonePage = () =>
+  `<h1>That sign-in had already ended</h1>
+<div id="news" class="news news-deny" role="alert" tabindex="-1" autofocus><p>That sign-in had already ended, so nothing was changed.</p></div>
+<p><a href="/sign-ins">Back to the sign-ins of this browser's agents</a></p>`;
+
+export const signInsPage = (grants: readonly SignInFacts[]) => {
   const items = grants
     .map(
       (
         grant,
-      ) => `<li class="card grant"><h2>${grant.app === null ? "An app that gave no name" : `An app that calls itself <strong>${shownName(grant.app)}</strong>`}</h2>
+        index,
+      ) => `<li class="card grant"><h2 id="grant-${String(index)}">${grant.app === null ? "An app that gave no name" : `An app that calls itself <strong>${shownName(grant.app)}</strong>`}</h2>
 <p>${grant.app === null ? "" : "The name is its own claim. "}Signed in at ${escaped(utc(grant.createdAt))}${grant.role !== null && isAgentRole(grant.role) ? ` as ${escaped(roleNames[grant.role].toLowerCase())}` : ""}${grant.expiresAt === null ? "" : `, until ${escaped(utc(grant.expiresAt))}`}. It may:</p>
 ${scopeList(grant.scopes.filter((scope) => Object.hasOwn(scopeWords, scope)))}
-<form method="post" action="/sign-ins"><input type="hidden" name="grant" value="${escaped(grant.id)}"><button class="button-secondary" type="submit">End this sign-in</button></form></li>`,
+<form method="post" action="/sign-ins"><input type="hidden" name="grant" value="${escaped(grant.id)}"><button class="button-secondary" type="submit" id="end-${String(index)}" aria-labelledby="end-${String(index)} grant-${String(index)}">End this sign-in</button></form></li>`,
     )
     .join("");
-  return `${news}<h1>The sign-ins of this browser's agents</h1>
+  return `<h1>The sign-ins of this browser's agents</h1>
 <p class="lead">Each app signed in from this browser, until its sign-in ends. Ending one deletes its tokens, so it can call the sandbox no more until it is signed in again.</p>
 ${grants.length === 0 ? "<p>No agent is signed in from this browser now.</p>" : `<ul class="grants">${items}</ul>`}`;
 };

@@ -9,6 +9,7 @@ import {
   signIn,
   startWorkers,
   testSecret,
+  tokenRequest,
 } from "./harness.ts";
 import { identityCookieOf, identityFrom, principalsOf } from "./identity.ts";
 
@@ -503,18 +504,20 @@ describe("the sign-ins of a browser's agents", () => {
         body: new URLSearchParams({ grant }).toString(),
       });
     const ended = await end();
-    expect(ended.headers.get("location")).toBe("/sign-ins?notice=ended");
+    expect(ended.status).toBe(200);
+    expect(await ended.text()).toContain(
+      "The sign-in was ended, and its tokens were deleted. A request checked where this was done fails from now on.",
+    );
     expect((await mcp(workers, agent.access_token, "tools/list")).status).toBe(
       401,
     );
-    const after = await (
-      await browser.fetch(`${issuer}/sign-ins?notice=ended`)
-    ).text();
-    expect(after).toContain(
-      "The sign-in was ended, and its tokens were deleted. A request checked where this was done fails from now on.",
-    );
+    const after = await (await browser.fetch(`${issuer}/sign-ins`)).text();
     expect(after).toContain("No agent is signed in from this browser now.");
-    expect((await end()).headers.get("location")).toBe("/sign-ins?notice=gone");
+    const again = await end();
+    expect(again.status).toBe(404);
+    expect(await again.text()).toContain(
+      "That sign-in had already ended, so nothing was changed.",
+    );
     const stranger = new Browser(workers);
     expect(await (await stranger.fetch(`${issuer}/sign-ins`)).text()).toContain(
       "No agent is signed in from this browser",
@@ -535,9 +538,75 @@ describe("the sign-ins of a browser's agents", () => {
       headers: { origin: issuer, "content-type": form },
       body: new URLSearchParams({ grant }).toString(),
     });
-    expect(tried.headers.get("location")).toBe("/sign-ins?notice=gone");
+    expect(tried.status).toBe(404);
     expect((await mcp(workers, agent.access_token, "tools/list")).status).toBe(
       200,
+    );
+  });
+});
+
+describe("ending a sign-in", () => {
+  it("shows a notice only for an ending the server made, never one a link names", async () => {
+    const browser = new Browser(workers);
+    await agentProposes(browser);
+    for (const notice of ["ended", "gone"]) {
+      const text = await (
+        await browser.fetch(`${issuer}/sign-ins?notice=${notice}`)
+      ).text();
+      expect(text, notice).not.toContain("The sign-in was ended");
+      expect(text, notice).not.toContain("had already ended");
+    }
+  });
+
+  it("is not shut by the app it should end: token posts and lists without an identity spend neither the endings nor the lists", async () => {
+    const browser = new Browser(workers);
+    const { agent } = await agentProposes(browser);
+    for (let index = 0; index < 12; index += 1) {
+      await tokenRequest(
+        workers,
+        { token: "x", client_id: agent.clientId },
+        browser.address,
+      );
+      await new Browser(workers, browser.address).fetch(`${issuer}/sign-ins`);
+    }
+    const ledger = await quota();
+    const before = (await ledger.report(Date.now())).used;
+    const list = await browser.fetch(`${issuer}/sign-ins`);
+    const grant = formValue(await list.text(), "grant");
+    expect(list.status).toBe(200);
+    expect(grant).not.toBe("");
+    expect((await ledger.report(Date.now())).used["oauth_listings"]).toBe(
+      (before["oauth_listings"] ?? 0) + 1,
+    );
+    const ended = await browser.fetch(`${issuer}/sign-ins`, {
+      method: "POST",
+      headers: { origin: issuer, "content-type": form },
+      body: new URLSearchParams({ grant }).toString(),
+    });
+    expect(ended.status).toBe(200);
+    expect((await mcp(workers, agent.access_token, "tools/list")).status).toBe(
+      401,
+    );
+  });
+
+  it("says the sign-in was ended even when the address has opened its last list", async () => {
+    const browser = new Browser(workers);
+    const { agent } = await agentProposes(browser);
+    let grant = "";
+    for (let index = 0; index < 10; index += 1) {
+      const list = await browser.fetch(`${issuer}/sign-ins`);
+      grant = formValue(await list.text(), "grant") || grant;
+    }
+    expect((await browser.fetch(`${issuer}/sign-ins`)).status).toBe(429);
+    const ended = await browser.fetch(`${issuer}/sign-ins`, {
+      method: "POST",
+      headers: { origin: issuer, "content-type": form },
+      body: new URLSearchParams({ grant }).toString(),
+    });
+    expect(ended.status).toBe(200);
+    expect(await ended.text()).toContain("The sign-in was ended");
+    expect((await mcp(workers, agent.access_token, "tools/list")).status).toBe(
+      401,
     );
   });
 });
@@ -717,18 +786,18 @@ describe("what each step of a person's sign-in costs", () => {
         delete: 0,
         list: 1,
         get: 1,
-        requests: 1,
-        quotaCalls: 1,
+        requests: 2,
+        quotaCalls: 2,
         sandboxRows: 0,
       },
       "sign-in ended": {
-        status: 303,
+        status: 200,
         put: 0,
         delete: 2,
         list: 1,
         get: 1,
-        requests: 1,
-        quotaCalls: 1,
+        requests: 2,
+        quotaCalls: 2,
         sandboxRows: 0,
       },
     });

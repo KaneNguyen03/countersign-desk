@@ -560,6 +560,10 @@ button {
   overflow-wrap: anywhere;
 }
 
+.grant form {
+  margin-top: var(--space-5);
+}
+
 .foot {
   max-width: var(--size-measure);
   margin: 0 auto;

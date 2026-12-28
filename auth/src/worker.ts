@@ -37,7 +37,8 @@ import {
   messagePage,
   noAgentPage,
   personPage,
-  signInsNotices,
+  endedPage,
+  gonePage,
   signInsPage,
 } from "./page.ts";
 
@@ -108,7 +109,8 @@ export type Step =
   | "oauth_registration"
   | "oauth_token"
   | "oauth_revocation"
-  | "oauth_listing";
+  | "oauth_listing"
+  | "oauth_ending";
 
 export interface AuthTicket {
   readonly at: number;
@@ -239,12 +241,20 @@ const limitWords: Readonly<Record<string, readonly [string, string]>> = {
     "One address may open the list of sign-ins 10 times a day, and this one has. {nothing} It opens again at 00:00 UTC.",
   ],
   oauth_revocations: [
-    "Today's endings are used up",
-    "This demo shares a small free allowance with another project, and today's share of ended sign-ins and tokens is used up. {nothing} A sign-in still ends by itself at the time it was given.",
+    "Today's revocations are used up",
+    "This demo shares a small free allowance with another project, and today's share of revoked tokens is used up. {nothing} A sign-in still ends by itself at the time it was given.",
   ],
   principal_oauth_revocations: [
+    "This address has revoked enough tokens today",
+    "One address may revoke 10 tokens a day, and this one has. {nothing} It may revoke more after 00:00 UTC.",
+  ],
+  oauth_endings: [
+    "Today's endings are used up",
+    "This demo shares a small free allowance with another project, and today's share of ended sign-ins is used up. {nothing} A sign-in still ends by itself at the time it was given.",
+  ],
+  principal_oauth_endings: [
     "This address has ended enough sign-ins today",
-    "One address may end 10 sign-ins or tokens a day, and this one has. {nothing} It may end more after 00:00 UTC.",
+    "One address may end 10 sign-ins a day, and this one has. {nothing} It may end more after 00:00 UTC.",
   ],
 };
 
@@ -431,7 +441,7 @@ const stepOf = (
     return request.method !== "POST" ? "oauth_consent" : "oauth";
   }
   if (path === "/sign-ins") {
-    return request.method === "POST" ? "oauth_revocation" : "oauth_listing";
+    return "oauth";
   }
   if (request.method !== "POST") {
     return "oauth";
@@ -463,15 +473,10 @@ interface PersonRequest {
   readonly kv: KVNamespace;
   readonly nowSeconds: number;
   readonly once: Once;
+  readonly admit: (step: Step) => Promise<Response | null>;
 }
 
 const grantIdShape = /^[A-Za-z0-9_-]{1,64}$/;
-
-const see = (location: string) =>
-  new Response(null, {
-    status: 303,
-    headers: { location, "cache-control": "no-store" },
-  });
 
 const metadataOf = (value: unknown): Partial<GrantMetadata> =>
   typeof value === "object" && value !== null
@@ -526,7 +531,10 @@ const personRoutes = async (asked: PersonRequest): Promise<Response> => {
     return answer;
   }
   if (request.method !== "POST") {
-    const notice = url.searchParams.get("notice");
+    const full = await asked.admit("oauth_listing");
+    if (full !== null) {
+      return full;
+    }
     const listed = await asked.oauth.listUserGrants(principals.agent);
     const grants: SignInFacts[] = listed.items
       .filter(
@@ -545,16 +553,7 @@ const personRoutes = async (asked: PersonRequest): Promise<Response> => {
         };
       })
       .sort((first, second) => second.createdAt - first.createdAt);
-    return html(
-      200,
-      "Sign-ins",
-      signInsPage(
-        grants,
-        notice !== null && Object.hasOwn(signInsNotices, notice)
-          ? (notice as keyof typeof signInsNotices)
-          : null,
-      ),
-    );
+    return html(200, "Sign-ins", signInsPage(grants));
   }
   const fields = asked.fields ?? new URLSearchParams();
   const grant = fields.get("grant") ?? "";
@@ -586,10 +585,14 @@ const personRoutes = async (asked: PersonRequest): Promise<Response> => {
       ),
     async () => {
       if ((await asked.kv.get(`grant:${principals.agent}:${grant}`)) === null) {
-        return see("/sign-ins?notice=gone");
+        return html(404, "Already ended", gonePage());
+      }
+      const full = await asked.admit("oauth_ending");
+      if (full !== null) {
+        return full;
       }
       await asked.oauth.revokeGrant(grant, principals.agent);
-      return see("/sign-ins?notice=ended");
+      return html(200, "Ended", endedPage());
     },
   );
 };
@@ -804,6 +807,7 @@ export const authHandler =
         kv: deps.env.OAUTH_KV,
         nowSeconds: Math.floor(deps.now() / 1000),
         once,
+        admit,
       });
     }
     if (path !== "/authorize") {

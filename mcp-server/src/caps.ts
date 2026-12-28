@@ -15,6 +15,7 @@ export const dailyCaps = deepFrozen({
   oauth_tokens: 100,
   oauth_revocations: 30,
   oauth_listings: 60,
+  oauth_endings: 30,
   person_requests: 3000,
   decisions: 300,
 });
@@ -40,6 +41,7 @@ export const countedSteps = deepFrozen({
   oauth_token: { cap: "oauth_tokens", perPrincipal: 20 },
   oauth_revocation: { cap: "oauth_revocations", perPrincipal: 10 },
   oauth_listing: { cap: "oauth_listings", perPrincipal: 10 },
+  oauth_ending: { cap: "oauth_endings", perPrincipal: 10 },
   person_page: { cap: "person_requests", perPrincipal: 300 },
   decision: { cap: "decisions", perPrincipal: 30 },
 } as const);
