@@ -264,14 +264,17 @@ describe("a fault of the evaluation, from outside the server", () => {
       ),
     ).toBe("threw TypeError");
     expect((await effects()).outbox).toBe(1);
-    expect(
-      await outcome(() =>
-        client.callTool({
-          name: "execute_proposal",
-          arguments: { proposal_id: id },
-        }),
-      ),
-    ).toBe("tool error");
+    const retried = (await client.callTool({
+      name: "execute_proposal",
+      arguments: { proposal_id: id },
+    })) as {
+      readonly isError?: boolean;
+      readonly content?: readonly { readonly text?: string }[];
+    };
+    expect(retried.isError).toBe(true);
+    expect(retried.content?.[0]?.text).toContain(
+      `${id} was not run again: it ran at`,
+    );
     expect((await effects()).outbox).toBe(1);
     expect(applied).toEqual([
       { tool: "execute_proposal", call: 2, kind: "lost" },
@@ -295,7 +298,10 @@ describe("a fault of the evaluation, from outside the server", () => {
     await (await post()).arrayBuffer();
     expect((await effects()).approvals).toBe(1);
     const again = await post();
-    expect(again.headers.get("location")).toContain("notice=already_decided");
+    expect(again.status).toBe(303);
+    expect(again.headers.get("location") ?? "").toContain(
+      "notice=already_decided",
+    );
     expect((await effects()).approvals).toBe(1);
     await client.close();
   });

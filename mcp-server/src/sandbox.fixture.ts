@@ -1,4 +1,4 @@
-import { configFrom, mcpHandler } from "./mcp.ts";
+import { configFrom, mcpHandler, worker } from "./mcp.ts";
 import { Sandbox } from "./sandbox.ts";
 
 export { Quota } from "./quota-object.ts";
@@ -11,10 +11,9 @@ const closings = { started: 0, finished: 0 };
 export default {
   fetch(request, env) {
     const frozen = workerClock;
-    return mcpHandler({
-      ...configFrom(env),
-      ...(frozen === null ? {} : { now: () => frozen }),
-    })(request);
+    return frozen === null
+      ? worker.fetch(request, env)
+      : mcpHandler({ ...configFrom(env), now: () => frozen })(request);
   },
 } satisfies ExportedHandler<Env>;
 
