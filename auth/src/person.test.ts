@@ -503,7 +503,7 @@ describe("the verifier and the sign-in when the auth Worker does not answer", ()
     } finally {
       await workers.fixture.fail("none");
     }
-  }, 60_000);
+  });
 });
 
 describe("what each step of a person's sign-in costs", () => {
