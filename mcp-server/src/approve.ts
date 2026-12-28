@@ -1050,6 +1050,15 @@ export const approvalPages = (config: PageConfig) => {
           : "This form must be sent from this page on this site.",
       );
     }
+    const destination = request.headers.get("sec-fetch-dest");
+    if (
+      request.method !== "POST" &&
+      asset === null &&
+      destination !== null &&
+      destination !== "document"
+    ) {
+      return plain(403, "The approval page opens only as a page of its own.");
+    }
     const claim = claimOf(request, config.secret, config.now());
     const opensSession =
       request.method === "POST" &&
@@ -1057,7 +1066,10 @@ export const approvalPages = (config: PageConfig) => {
       ((signIn?.kind === "test" && pathname === "/sign-in") ||
         (signIn?.kind === "browser" && backPath));
     const person =
-      claim !== null && !opensSession && signIn?.kind === "browser"
+      claim !== null &&
+      !opensSession &&
+      asset === null &&
+      signIn?.kind === "browser"
         ? claim
         : null;
     const admission = await config.admitted({

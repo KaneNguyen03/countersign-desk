@@ -439,6 +439,39 @@ describe("a person signs in on the approval page", () => {
   });
 });
 
+describe("what spends a person's pages", () => {
+  it("is never a stylesheet, a font or a page asked for as a picture, which is refused before it is counted", async () => {
+    const browser = new Browser(workers);
+    const { path } = await agentProposes(browser, "propose_close", {
+      ticket_id: "T-1013",
+    });
+    await personSignsIn(browser, path);
+    const ledger = await quota();
+    const pages = async () =>
+      (await ledger.report(Date.now())).used["person_requests"] ?? 0;
+    const before = await pages();
+    for (const asset of [
+      "/approve/assets/tokens.css",
+      "/approve/assets/approval.css",
+      "/approve/assets/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2",
+    ]) {
+      expect((await browser.fetch(`${site}${asset}`)).status, asset).toBe(200);
+    }
+    for (const destination of ["image", "iframe", "script", "empty"]) {
+      const answer = await browser.fetch(`${site}${path}`, {
+        headers: { "sec-fetch-dest": destination },
+      });
+      expect(answer.status, destination).toBe(403);
+    }
+    expect(await pages()).toBe(before);
+    const page = await browser.fetch(`${site}${path}`, {
+      headers: { "sec-fetch-dest": "document" },
+    });
+    expect(page.status).toBe(200);
+    expect(await pages()).toBe(before + 1);
+  });
+});
+
 describe("a cookie whose name begins with another space", () => {
   it("is neither the identity nor the session on workerd, sent as the UTF-8 bytes a browser sends", async () => {
     const browser = new Browser(workers);
