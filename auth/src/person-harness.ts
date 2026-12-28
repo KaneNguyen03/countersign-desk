@@ -25,10 +25,13 @@ const current = (): Workers => {
   return started;
 };
 
-export const startPersonWorkers = async () => {
+export const startPersonWorkers = async (
+  vars: Readonly<Record<string, string>> = {},
+) => {
   started = await startWorkers({
     TEST_TOKENS: "",
     SESSION_SECRET: sessionSecret,
+    ...vars,
   });
   return started;
 };
