@@ -528,7 +528,7 @@ export const limitTexts: Readonly<Record<Limit, string>> = {
   sandboxes:
     "Countersign Desk has opened today's share of sandboxes, and yours is not one of them.",
   sign_ins: "Countersign Desk has taken today's share of sign-ins.",
-  principal_sign_ins: `You have signed in ${String(principalLimits.signInsPerDay)} times today from this address, the most a day.`,
+  principal_sign_ins: `This address has tried to sign in ${String(principalLimits.signInsPerDay)} times today, the most a day.`,
   oauth_consents: "Countersign Desk has shown today's share of sign-in pages.",
   principal_oauth_consents: `This address has opened ${String(countedSteps.oauth_consent.perPrincipal)} sign-in pages today, the most a day.`,
   oauth_grants: `Countersign Desk has signed in today's ${String(dailyCaps.oauth_grants)} agents.`,
@@ -545,9 +545,9 @@ export const limitTexts: Readonly<Record<Limit, string>> = {
   principal_oauth_endings: `This address has ended ${String(countedSteps.oauth_ending.perPrincipal)} sign-ins today, the most a day.`,
   person_requests:
     "People signed in on the approval page have used today's share of requests.",
-  principal_person_requests: `You have opened ${String(countedSteps.person_page.perPrincipal)} pages here today, the most a day.`,
+  principal_person_requests: `You have made ${String(countedSteps.person_page.perPrincipal)} requests to this page today, the most a day.`,
   decisions: "People have sent today's share of decisions.",
-  principal_decisions: `You have sent ${String(countedSteps.decision.perPrincipal)} decisions today, the most a day.`,
+  principal_decisions: `You have sent ${String(countedSteps.decision.perPrincipal)} decision forms today, the most a day.`,
 };
 
 export const rateLimitedCode = -31429;

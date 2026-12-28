@@ -791,7 +791,9 @@ describe("what the page refuses outright", () => {
       headers: { "cf-connecting-ip": address },
     });
     expect(last.status).toBe(429);
-    expect(last.text).toContain("signed in 20 times today from this address");
+    expect(last.text).toContain(
+      "This address has tried to sign in 20 times today",
+    );
     expect(last.headers.get("retry-after")).not.toBeNull();
   });
 

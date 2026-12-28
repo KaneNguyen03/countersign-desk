@@ -437,27 +437,59 @@ export const approvalPages = (config: PageConfig) => {
     admission: Admission | null,
     posted: boolean,
     withSession: boolean,
+    asked: { readonly person: boolean; readonly signingOut: boolean } = {
+      person: false,
+      signingOut: false,
+    },
   ): Answer | null => {
+    const signedOut = asked.signingOut
+      ? { cookies: [clearedCookie] as const }
+      : {};
+    const outcome = asked.signingOut
+      ? "You are signed out in this browser."
+      : posted
+        ? "Nothing was signed."
+        : withSession
+          ? "A decision you made before stands."
+          : "Nothing was changed.";
     if (admission === null) {
-      return page(
-        503,
-        "Try again shortly",
-        `${newsBlock("The server could not check its daily limits just now, so it refused this request. Try again in 30 seconds.", "alert")}<h1>Try again shortly</h1>`,
-        "",
-        { "retry-after": "30" },
-      );
+      return {
+        ...page(
+          503,
+          "Try again shortly",
+          `${newsBlock("The server could not check its daily limits just now, so it refused this request. Try again in 30 seconds.", "alert")}<h1>Try again shortly</h1>${asked.signingOut ? `<p class="lead">${outcome}</p>` : ""}`,
+          "",
+          { "retry-after": "30" },
+        ),
+        ...signedOut,
+      };
     }
     if (admission.admitted) {
       return null;
     }
     const limit = config.limitText(admission);
-    return page(
-      limit.status,
-      "Limit reached",
-      `${newsBlock(limit.text, "alert")}<h1>${admission.limit === "principal_window" ? "Too many requests this minute" : "The day's share is used up"}</h1><p class="lead">${posted ? "Nothing was signed." : withSession ? "A decision you made before stands." : "Nothing was changed."} Try again in ${escaped(String(limit.seconds))} seconds.</p>`,
-      "",
-      { "retry-after": String(limit.seconds) },
-    );
+    const heading =
+      admission.limit === "principal_window"
+        ? "Too many requests this minute"
+        : admission.limit.startsWith("principal_")
+          ? asked.person
+            ? "You have reached today's limit"
+            : "This address has reached today's limit"
+          : "The day's share is used up";
+    const when =
+      admission.limit === "principal_window"
+        ? `Try again in ${escaped(String(limit.seconds))} seconds.`
+        : "Try again after 00:00 UTC.";
+    return {
+      ...page(
+        limit.status,
+        "Limit reached",
+        `${newsBlock(limit.text, "alert")}<h1>${heading}</h1><p class="lead">${outcome} ${when}</p>`,
+        "",
+        { "retry-after": String(limit.seconds) },
+      ),
+      ...signedOut,
+    };
   };
 
   const failedAt = (back?: readonly [string, string]) =>
@@ -1131,6 +1163,10 @@ export const approvalPages = (config: PageConfig) => {
       admission,
       request.method === "POST",
       claim !== null,
+      {
+        person: person !== null,
+        signingOut: pathname === "/sign-out" && claim !== null,
+      },
     );
     if (refused !== null) {
       return refused;

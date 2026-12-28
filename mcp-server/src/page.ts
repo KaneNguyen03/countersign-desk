@@ -658,7 +658,7 @@ export const browserSignInPage = (
   return `${notice === null ? "" : newsBlock(notice, "alert")}<h1>Sign in to sign proposals</h1>
 <p class="lead">You are on ${site}. Only a page on ${site} can sign a proposal of Countersign Desk; a page on any other host cannot, whatever it shows.</p>
 <p>No password is asked for, here or on the next step. The sign-in goes on at <strong class="mono">${escaped(authHost)}</strong>, which knows a browser that has opened an agent's sign-in page there, and comes back here. You sign in as the person of this browser, in the sandbox its agents work in, under a name that is never theirs, so nobody approves what they proposed.</p>
-<p>If this browser has not signed an agent in yet, the next steps say so, and nobody is signed in.</p>
+<p>If this browser has no agent that has called a tool yet, the next steps say so, and nobody is signed in.</p>
 <p>A browser keeps one sandbox for at most 24 hours, and you can sign in to it only until then. A session here lasts 30 minutes, and never past that end.</p>
 <form method="post" action="/sign-in" class="sign-in">
 <input type="hidden" name="return" value="${escaped(returnTo)}">

@@ -414,7 +414,7 @@ describe("a person signs in on the approval page", () => {
       'You are on <strong class="mono">localhost:8787</strong>.',
       'Only a page on <strong class="mono">localhost:8787</strong> can sign a proposal of Countersign Desk',
       "No password is asked for",
-      "If this browser has not signed an agent in yet, the next steps say so, and nobody is signed in.",
+      "If this browser has no agent that has called a tool yet, the next steps say so, and nobody is signed in.",
       "A browser keeps one sandbox for at most 24 hours",
       "A session here lasts 30 minutes",
       "Continue on 127.0.0.1:8788",
@@ -430,8 +430,9 @@ describe("a person signs in on the approval page", () => {
     const end = new Date(principals.endsAt * 1000).toISOString();
     for (const sentence of [
       'Only a page on <strong class="mono">localhost:8787</strong> can sign a proposal of this demo',
-      "No password is asked for.",
-      `end at ${end.slice(0, 10)} ${end.slice(11, 16)} UTC, 24 hours after this browser got its cookie here`,
+      "No password is asked for, and no name.",
+      "What is kept is a count of the day's sign-ins under a scrambled form of your address",
+      `end at ${end.slice(0, 10)} ${end.slice(11, 16)} UTC, 24 hours after this browser got its cookie here; its sandbox is deleted 24 hours after its agent's first call`,
       "This form works once, within 10 minutes",
     ]) {
       expect(text).toContain(sentence);
@@ -946,13 +947,45 @@ describe("a person's own budget", () => {
     const refused = await post();
     expect(refused.status).toBe(429);
     expect(await refused.text()).toContain(
-      "You have sent 30 decisions today, the most a day.",
+      "You have sent 30 decision forms today, the most a day.",
     );
     const after = (await ledger.report(Date.now())).used;
     expect([after["requests"], after["rows"]]).toEqual([
       before["requests"],
       before["rows"],
     ]);
+  });
+
+  it("lets a person at their limit sign out, and says so, with their own limit named as theirs and a time to come back", async () => {
+    const browser = new Browser(workers);
+    const { path } = await agentProposes(browser, "propose_close", {
+      ticket_id: "T-1017",
+    });
+    await personSignsIn(browser, path);
+    const token = formValue(
+      await (await browser.fetch(`${site}${path}`)).text(),
+      "token",
+    );
+    let last = await browser.fetch(`${site}${path}`);
+    for (let index = 0; index < 300 && last.status === 200; index += 1) {
+      last = await browser.fetch(`${site}${path}`);
+    }
+    expect(last.status).toBe(429);
+    const limit = await last.text();
+    expect(limit).toContain(
+      "You have made 300 requests to this page today, the most a day.",
+    );
+    expect(limit).toContain("<h1>You have reached today's limit</h1>");
+    expect(limit).toContain("Try again after 00:00 UTC.");
+    expect(limit).not.toContain("The day's share is used up");
+    const out = await browser.fetch(`${site}/sign-out`, {
+      method: "POST",
+      headers: { origin: site, "content-type": form },
+      body: new URLSearchParams({ token }).toString(),
+    });
+    expect(out.status).toBe(429);
+    expect(await out.text()).toContain("You are signed out in this browser.");
+    expect(browserIsSignedIn(browser)).toBe(false);
   });
 
   it("counts a signed-in person under their own principal, so they can still decide when the share without a token is used up", async () => {

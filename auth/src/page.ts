@@ -174,9 +174,9 @@ export const personPage = (facts: PersonFacts) => {
   return `<h1>Sign in to sign proposals on ${escaped(siteHost)}</h1>
 <p class="lead">This page is on ${mono(facts.authHost)}, the sign-in of Countersign Desk. It signs you in on ${mono(siteHost)} as the person of this browser. Only a page on ${mono(siteHost)} can sign a proposal of this demo; a page on any other host cannot, whatever it shows.</p>
 <section aria-labelledby="who"><h2 id="who">Who you are</h2>
-<p>No password is asked for. This browser is known here by the cookie it got when it opened an agent's sign-in page, and nothing else about you is kept. You and any agent signed in from this browser share one sandbox under two names that never equal each other: the agent proposes, and you decide. Nobody can approve what they proposed themselves.</p></section>
+<p>No password is asked for, and no name. This browser is known here by the cookie it got when it opened an agent's sign-in page. What is kept is a count of the day's sign-ins under a scrambled form of your address, and, in the sandbox, your session and each decision under the name of this browser's person, until the sandbox is deleted. You and any agent signed in from this browser share one sandbox under two names that never equal each other: the agent proposes, and you decide. Nobody can approve what they proposed themselves.</p></section>
 <section aria-labelledby="until"><h2 id="until">For how long</h2>
-<p>This browser's sandbox, and every sign-in from it, end at ${escaped(utc(facts.endsAt))}, 24 hours after this browser got its cookie here. A session on ${mono(siteHost)} lasts 30 minutes, and never past that end.</p></section>
+<p>Every sign-in from this browser will end at ${escaped(utc(facts.endsAt))}, 24 hours after this browser got its cookie here; its sandbox is deleted 24 hours after its agent's first call. A session on ${mono(siteHost)} lasts 30 minutes, and never past that end.</p></section>
 <form method="post" action="${escaped(facts.site)}/sign-in/back" class="sign-in">
 <input type="hidden" name="code" value="${escaped(facts.code)}">
 <fieldset><legend>Sign in as</legend>${roles}
@@ -190,7 +190,7 @@ export const personPage = (facts: PersonFacts) => {
 export const noAgentPage = (site: string) => {
   const siteHost = new URL(site).host;
   return `<h1>No agent is signed in from this browser</h1>
-<div id="news" class="news news-deny" role="alert" tabindex="-1" autofocus><p>This browser has not opened an agent's sign-in page here in the last 24 hours, or it keeps no cookie from here. So it has no sandbox, and there is nobody to sign you in as. Nothing was changed.</p></div>
+<div id="news" class="news news-deny" role="alert" tabindex="-1" autofocus><p>This browser's 24 hours here have ended, or it has not opened an agent's sign-in page here, or it keeps no cookie from here. So it has no sandbox, and there is nobody to sign you in as. Nothing was changed.</p></div>
 <p>Sign your agent in first, from its app and in this browser: add the server ${mono(`${site}/sandbox/mcp`)} and follow the sign-in page it opens. Then open the address the agent gives you for a proposal, in this same browser.</p>
 <p>No password is asked for, here or there. Only a page on ${mono(siteHost)} can sign a proposal of this demo.</p>`;
 };

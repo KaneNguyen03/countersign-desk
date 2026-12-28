@@ -260,7 +260,7 @@ const limitWords: Readonly<Record<string, readonly [string, string]>> = {
 
 const shareWords = [
   "Today's share is used up",
-  "This demo shares a small free allowance with another project, and today's share of sign-ins is used up. {nothing} Sign-in opens again at 00:00 UTC.",
+  "This demo shares a small free allowance with another project, and today's share of it is used up. {nothing} Try again after 00:00 UTC.",
 ] as const;
 
 const addressWords = [
