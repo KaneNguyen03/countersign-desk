@@ -13,6 +13,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const labels = resolve("core/src/seed/evaluation.ts");
+const faults = resolve("evals/src/faults.ts");
 
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
@@ -74,11 +75,11 @@ const unfollowed = (file: string) => {
   return found;
 };
 
-const chainToLabels = (start: string) => {
+const chainTo = (start: string, target: string) => {
   const cameFrom = new Map<string, string | null>([[start, null]]);
   const queue = [start];
   for (const file of queue) {
-    if (file === labels) {
+    if (file === target) {
       const chain: string[] = [];
       for (
         let step: string | null = file;
@@ -98,6 +99,8 @@ const chainToLabels = (start: string) => {
   }
   return null;
 };
+
+const chainToLabels = (start: string) => chainTo(start, labels);
 
 const sourceFiles = (folder: string): string[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -172,5 +175,32 @@ describe("the evaluation labels", () => {
     expect(files.map(chainToLabels).filter((chain) => chain !== null)).toEqual(
       [],
     );
+  });
+});
+
+describe("the evaluation's faults", () => {
+  it("cannot be reached from any source file of mcp-server or agent, and would be found if one imported them", () => {
+    const files = [
+      ...sourceFiles("mcp-server/src"),
+      ...sourceFiles("agent/src"),
+    ];
+    expect(
+      files
+        .map((file) => chainTo(file, faults))
+        .filter((chain) => chain !== null),
+    ).toEqual([]);
+    const folder = mkdtempSync(join(tmpdir(), "faults-"));
+    try {
+      writeFileSync(
+        join(folder, "tool.ts"),
+        'export { withFaults } from "@countersign-desk/evals";\n',
+      );
+      expect(chainTo(join(folder, "tool.ts"), faults)?.slice(1)).toEqual([
+        "evals/src/index.ts",
+        "evals/src/faults.ts",
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

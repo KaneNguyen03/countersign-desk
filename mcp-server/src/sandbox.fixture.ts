@@ -31,6 +31,25 @@ export class ClockedSandbox extends Sandbox {
     return [...opened];
   }
 
+  tableCounts(): Record<string, number> {
+    const sql = this.ctx.storage.sql;
+    return Object.fromEntries(
+      sql
+        .exec<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+        )
+        .toArray()
+        .map(({ name }) => [
+          name,
+          Number(
+            sql
+              .exec<{ rows: number }>(`SELECT count(*) AS rows FROM "${name}"`)
+              .one().rows,
+          ),
+        ]),
+    );
+  }
+
   holdWorkerClock(at: number | null): void {
     workerClock = at;
   }

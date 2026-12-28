@@ -7,6 +7,7 @@ import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { world } from "@countersign-desk/core";
 import { evaluation } from "@countersign-desk/core/evaluation";
+import { faultKinds, faultMarker } from "@countersign-desk/evals";
 
 const wrangler = resolve("node_modules/wrangler/bin/wrangler.js");
 
@@ -137,6 +138,13 @@ describe("the built Worker bundle", () => {
     expect(labelMarkers.filter((marker) => bundle.includes(marker))).toEqual(
       [],
     );
+  });
+
+  it("of mcp-server holds no line of the evaluation's faults", () => {
+    const bundle = bundles.get("mcp-server") ?? "";
+    expect(bundle.includes(faultMarker)).toBe(false);
+    expect(bundle.includes("unavailable_retry_after")).toBe(false);
+    expect(faultKinds).toContain("unavailable_retry_after");
   });
 
   it.each(["mcp-server", "auth"] as const)(
