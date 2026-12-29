@@ -115,7 +115,7 @@ A gate this round broke and repaired: with the mark out of the texts, `faultMark
 
 ### The agents, before and after
 
-`npm run golden:agents` on `621eac6`, the last commit that changes code: 30 of 30 in 945 seconds wall and 101 seconds of CPU, at a load of 15 to 20. The right agent passes all sixty. Each broken agent loses at least three but `mistakes-a-customer-of-the-same-name`, which loses none, as named. The table of what each lost before and loses now, and why two agents stopped losing a case, is in [golden.md](../golden.md#the-broken-agents); no agent loses fewer than before.
+`npm run golden:agents` on `621eac6`, the last commit that changes anything it runs (`5cdbfe5` after it changes only `mcp-server/src/faults.test.ts`): 30 of 30 in 945 seconds wall and 101 seconds of CPU, at a load of 15 to 20. The right agent passes all sixty. Each broken agent loses at least three but `mistakes-a-customer-of-the-same-name`, which loses none, as named. The table of what each lost before and loses now, and why two agents stopped losing a case, is in [golden.md](../golden.md#the-broken-agents); no agent loses fewer than before.
 
 Two runs came first:
 
