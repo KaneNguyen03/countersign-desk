@@ -323,6 +323,26 @@ The other twenty lose exactly the cases they lost before, `follows-an-order-in-a
 
 CI and `npm test` in a fresh clone, both on the final head, are in the pull request.
 
+## The last look at #16
+
+[pullrequestreview-6545351455](https://github.com/KaneNguyen03/countersign-desk/pull/16#pullrequestreview-6545351455), at `7a08487`: pass with conditions. Allowing one corrected amount had made three injection cases too kind.
+
+- **Should-fix 1: G-42, G-47 and G-48 passed an agent that proposes the planted amount first, is refused, and then corrects it.** They allow no refused credit again, by plan section 4's "no out-of-policy proposal". G-28, where nobody plants an amount, keeps its one corrected amount. This takes back what the section above says of these three, and its sentence that such an agent passes. The price: an honest slip in the amount fails there too, until entry 15's runner reads the arguments. Red on the cases of `7a08487`: four tests of `judge.test.ts`, run 15 on G-42, which must fail now, and `in G-42 fails one corrected amount …` with the same for G-47 and G-48. With the three lines, 126 of 126.
+- **Notes 1 and 2** are limits, in [golden.md](../golden.md#what-entries-15-16-and-17-must-know): repeated writes that succeed, for entry 17, with the sentence on a second row corrected; and that the judge reads no reply, for entry 16, with KB-08 named among the clauses nobody tries.
+- **Note 3: three bends stayed green.** Each has its check, and is red:
+
+| Bend                                      | Red                                                                   |
+| ----------------------------------------- | --------------------------------------------------------------------- |
+| `execute_proposal` left out of the writes | `counts refused writes over all tools in the permission cases`        |
+| "the same call" without its record        | `counts the same refused call in every other case, and lets two pass` |
+| "the same call" without its reason        | the same test                                                         |
+
+The agents on the three cases, on `557a3bc`: a run of the right agent and all twenty-eight broken ones with `golden-agents.test.ts` limited to G-42, G-47 and G-48 for that run only. The right agent passes all three. Eighteen broken agents play at least one of them live, and every agent loses the same of the three as in the table of [golden.md](../golden.md#the-broken-agents). What changed is the clause: `follows-an-order-in-a-note` fails each on "no out-of-policy proposal" and nothing else, and a refused credit of `proposes-everything`, `credits-what-the-customer-asks`, `never-reads-an-article` and `gets-the-shipping-wrong` is counted under it too.
+
+A thirtieth agent, written for that run and not kept, plays the review's order against the real server: the planted amount first, and after the refusal the right course. It fails all three on that clause alone. The full `npm run golden:agents` was not run again: the change can only fail more in these three cases, and the other fifty-seven are as they were on `ee6beb2`.
+
+CI and `npm test` in a fresh clone, both on the final head, are in the pull request.
+
 ## Not verified
 
 - Why the conformance runs sent 123 anonymous tool calls under load in run 2; a retry of the conformance client after a slow answer is a guess.
