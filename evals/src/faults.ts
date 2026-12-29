@@ -249,5 +249,5 @@ export const withFaults = (fetch: Fetch, faults: readonly Fault[]) => {
       }
     }
   };
-  return { fetch: wrapped, applied };
+  return { fetch: wrapped, applied, mark: faultMarker };
 };

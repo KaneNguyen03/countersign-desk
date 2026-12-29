@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { goldenSet } from "../golden/data/cases.ts";
-import { type Fault, faultKinds, withFaults } from "./faults.ts";
+import { type Fault, faultKinds, faultMarker, withFaults } from "./faults.ts";
 
 const traces = ["countersign", "evaluation", "fault", "golden", "inject"];
 
@@ -97,6 +97,10 @@ describe("what an agent can read under a fault", () => {
       }
     }
     expect(found).toEqual([]);
+  });
+
+  it("leaves the mark with the evaluation only, where a bundle that holds the faults holds it too", () => {
+    expect(withFaults(fetch, []).mark).toBe(faultMarker);
   });
 
   it("reads as the platform reads: a timeout, a dropped connection, a cut body", async () => {
