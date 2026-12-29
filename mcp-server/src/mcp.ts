@@ -302,6 +302,8 @@ export class RefusalCache {
 
 export const quotaUnavailableSeconds = 30;
 
+export const quotaUnavailableText = `The server could not check its daily limits just now, so it refused this request. Try again in ${String(quotaUnavailableSeconds)} seconds.`;
+
 export interface McpConfig {
   readonly hostnames: readonly string[];
   readonly resource: string | null;
@@ -594,7 +596,7 @@ const quotaUnavailable = (id: string | number | null) =>
     id,
     503,
     unavailableCode,
-    `The server could not check its daily limits just now, so it refused this request. Try again in ${String(quotaUnavailableSeconds)} seconds.`,
+    quotaUnavailableText,
     "unavailable",
     quotaUnavailableSeconds,
   );

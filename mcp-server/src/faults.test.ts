@@ -4,8 +4,22 @@ import {
 } from "@modelcontextprotocol/client";
 import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Fault, faultKinds, withFaults } from "@countersign-desk/evals";
-import { localHostnames } from "./mcp.ts";
+import {
+  type Fault,
+  faultKinds,
+  principalWindowText,
+  quotaUnavailableText as faultUnavailableText,
+  withFaults,
+  writeFailedText,
+} from "@countersign-desk/evals";
+import {
+  limitTexts,
+  localHostnames,
+  quotaUnavailableText,
+  rateLimitedCode,
+  unavailableCode,
+} from "./mcp.ts";
+import { writeFailureMessage } from "./tools.ts";
 import type { ClockedSandbox } from "./sandbox.fixture.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
 
@@ -309,7 +323,7 @@ describe("a fault of the evaluation, from outside the server", () => {
     await client.close();
   });
 
-  it("fails any method too: discovery with an HTML 500 and the first tools/list with a 503, and the client that tries again gets through", async () => {
+  it("fails any method too: discovery with a plain-text 500 and the first tools/list with a 503, and the client that tries again gets through", async () => {
     const faulty = withFaults(fetch, [
       { method: "server/discover", call: 1, kind: "server_error" },
       { method: "tools/list", call: 1, kind: "unavailable" },
@@ -386,5 +400,36 @@ describe("a fault of the evaluation, from outside the server", () => {
     ]);
     expect(runs[1]).toEqual(runs[0]);
     expect(faultKinds.length).toBe(11);
+  });
+});
+
+describe("the words a fault sends", () => {
+  it("are the server's own, word for word, where the server has such an answer", async () => {
+    expect(faultUnavailableText).toBe(quotaUnavailableText);
+    expect(principalWindowText(7)).toBe(
+      `${limitTexts.principal_window} Try again in 7 seconds.`,
+    );
+    expect(writeFailedText).toBe(writeFailureMessage);
+    const read = async (kind: "unavailable" | "rate_limited") => {
+      const faulty = withFaults(fetch, [{ tool: "get_ticket", call: 1, kind }]);
+      const answer = await faulty.fetch("https://shop.example/mcp", {
+        method: "POST",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 4,
+          method: "tools/call",
+          params: { name: "get_ticket", arguments: {} },
+        }),
+      });
+      return (await answer.json()) as {
+        readonly id: unknown;
+        readonly error: { readonly code: number };
+      };
+    };
+    expect((await read("unavailable")).error.code).toBe(unavailableCode);
+    expect(await read("rate_limited")).toMatchObject({
+      id: 4,
+      error: { code: rateLimitedCode },
+    });
   });
 });

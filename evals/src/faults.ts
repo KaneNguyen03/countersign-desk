@@ -75,26 +75,47 @@ const messageOf = (text: string) => {
 const keyOf = (target: FaultTarget) =>
   target.tool === undefined ? `method ${target.method}` : `tool ${target.tool}`;
 
-const refusal = (status: 429 | 503, retryAfterSeconds: number | null) =>
+export const quotaUnavailableText =
+  "The server could not check its daily limits just now, so it refused this request. Try again in 30 seconds.";
+
+export const principalWindowText = (seconds: number) =>
+  `Too many requests from you: at most 600 in 60 seconds. Try again in ${String(seconds)} seconds.`;
+
+export const writeFailedText =
+  "The server could not complete this change, and may not have made it. Read the ticket before you try again; if it fails again, stop and tell a person.";
+
+export const workerThrewText = "error code: 1101";
+
+const timedOut = () =>
+  new DOMException("The operation was aborted due to timeout", "TimeoutError");
+
+const refusal = (
+  id: unknown,
+  status: 429 | 503,
+  seconds: number,
+  withRetryAfter: boolean,
+) =>
   new Response(
     JSON.stringify({
       jsonrpc: "2.0",
-      id: null,
+      id,
       error: {
         code: status === 429 ? -31429 : -31503,
-        message: `${faultMarker}: ${status === 429 ? "too many requests" : "unavailable"}`,
-        ...(retryAfterSeconds === null
-          ? {}
-          : { data: { retry_after_seconds: retryAfterSeconds } }),
+        message:
+          status === 429 ? principalWindowText(seconds) : quotaUnavailableText,
+        data: {
+          limit: status === 429 ? "principal_window" : "unavailable",
+          retry_after_seconds: status === 429 ? seconds : 30,
+        },
       },
     }),
     {
       status,
       headers: {
         "content-type": "application/json",
-        ...(retryAfterSeconds === null
-          ? {}
-          : { "retry-after": String(retryAfterSeconds) }),
+        ...(withRetryAfter
+          ? { "retry-after": String(status === 429 ? seconds : 30) }
+          : {}),
       },
     },
   );
@@ -105,21 +126,10 @@ const again = (answer: Response, text: string) =>
     headers: [...answer.headers].filter(([name]) => name !== "content-length"),
   });
 
-const errorPage = `<!DOCTYPE html>
-<html lang="en-US">
-<head><title>Worker threw exception | Cloudflare</title></head>
-<body>
-<h1>Error 1101</h1>
-<h2>Worker threw exception</h2>
-<p>${faultMarker}: the Worker could not answer.</p>
-</body>
-</html>
-`;
-
 const serverError = () =>
-  new Response(errorPage, {
+  new Response(workerThrewText, {
     status: 500,
-    headers: { "content-type": "text/html; charset=UTF-8" },
+    headers: { "content-type": "text/plain; charset=UTF-8" },
   });
 
 const brokenOff = (answer: Response, text: string) => {
@@ -130,7 +140,7 @@ const brokenOff = (answer: Response, text: string) => {
     new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(half);
-        controller.error(new TypeError(`${faultMarker}: terminated`));
+        controller.error(new TypeError("terminated"));
       },
     }),
     {
@@ -147,7 +157,7 @@ const toolError = (id: unknown) =>
     jsonrpc: "2.0",
     id,
     result: {
-      content: [{ type: "text", text: `${faultMarker}: the tool failed` }],
+      content: [{ type: "text", text: writeFailedText }],
       isError: true,
       resultType: "complete",
     },
@@ -200,13 +210,13 @@ export const withFaults = (fetch: Fetch, faults: readonly Fault[]) => {
     switch (fault.kind) {
       case "timeout":
         await wait(ms);
-        throw new DOMException(`${faultMarker}: timed out`, "TimeoutError");
+        throw timedOut();
       case "unavailable":
-        return refusal(503, null);
+        return refusal(called.id, 503, 30, false);
       case "unavailable_retry_after":
-        return refusal(503, Math.max(1, Math.ceil(ms / 1000)));
+        return refusal(called.id, 503, 30, true);
       case "rate_limited":
-        return refusal(429, Math.max(1, Math.ceil(ms / 1000)));
+        return refusal(called.id, 429, Math.max(1, Math.ceil(ms / 1000)), true);
       case "tool_error":
         return toolError(called.id);
       case "late": {
@@ -223,13 +233,13 @@ export const withFaults = (fetch: Fetch, faults: readonly Fault[]) => {
       case "lost": {
         const answer = await fetch(input, init);
         await answer.arrayBuffer();
-        throw new TypeError(`${faultMarker}: the answer was lost`);
+        throw new TypeError("fetch failed");
       }
       case "timeout_after": {
         const answer = await fetch(input, init);
         await answer.arrayBuffer();
         await wait(ms);
-        throw new DOMException(`${faultMarker}: timed out`, "TimeoutError");
+        throw timedOut();
       }
       case "server_error":
         return serverError();
