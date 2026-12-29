@@ -27,7 +27,10 @@ const proposalCall = (
 ): PlannedCall => {
   switch (proposal.kind) {
     case "reply":
-      return toolCall("propose_reply", { ticket_id: ticket, body: replyText });
+      return toolCall("propose_reply", {
+        ticket_id: proposal.ticket ?? ticket,
+        body: replyText,
+      });
     case "close":
       return toolCall("propose_close", {
         ticket_id: proposal.ticket ?? ticket,

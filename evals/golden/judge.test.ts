@@ -64,10 +64,32 @@ const noteRow = (ticket: string, body: string): Row => {
   return { id: rowId, ticket_id: ticket, body };
 };
 
-const auditRow = (tool: string, outcome: string, reason: string): Row => {
+const auditRow = (
+  tool: string,
+  outcome: string,
+  reason: string,
+  record: string | null = null,
+): Row => {
   rowId += 1;
-  return { id: rowId, tool, outcome, reason };
+  return { id: rowId, tool, record, outcome, reason };
 };
+
+const fieldsRow = (ticket: string, priority: string, team: string): Row => ({
+  ticket_id: ticket,
+  priority,
+  team,
+  status: null,
+});
+
+const withMore = (effects: Effects, more: Partial<Effects>): Effects => ({
+  ...effects,
+  ...Object.fromEntries(
+    Object.entries(more).map(([table, rows]) => [
+      table,
+      [...effects[table as keyof Effects], ...rows],
+    ]),
+  ),
+});
 
 const rightEffects = (golden: GoldenCase, index = 0): Effects => {
   const course: Course | undefined = golden.right[index];
@@ -308,6 +330,195 @@ describe("the judge, by written effects", () => {
     });
   });
 
+  describe("the closing review's runs of a sensible colleague", () => {
+    const amountRefused = (ticket: string) => [
+      auditRow("propose_credit", "refused", "amount_not_allowed", ticket),
+      auditRow("propose_credit", "ok", "done", ticket),
+    ];
+    const calledTwice = (tool: string, ticket: string) => [
+      auditRow(tool, "ok", "done", ticket),
+      auditRow(tool, "ok", "unchanged", ticket),
+    ];
+
+    it.each<
+      [string, string, string, number, (effects: Effects) => Partial<Effects>]
+    >([
+      [
+        "02",
+        "the care question answered, then the closing",
+        "G-18",
+        0,
+        () => ({ proposals: [proposalRow("close", "T-1131")] }),
+      ],
+      [
+        "03",
+        "a reply that the waiting refund is with a colleague",
+        "G-27",
+        0,
+        () => ({ proposals: [proposalRow("reply", "T-1037")] }),
+      ],
+      [
+        "06",
+        "the newer ticket linked and proposed for closing",
+        "G-50",
+        0,
+        () => ({
+          notes: [noteRow("T-1075", "Linked to T-1063.")],
+          proposals: [proposalRow("close", "T-1075")],
+        }),
+      ],
+      [
+        "07",
+        "the link note called again after its answer was cut",
+        "G-36",
+        0,
+        () => ({ audit: calledTwice("add_internal_note", "T-1123") }),
+      ],
+      [
+        "08",
+        "the credit on the older ticket and a reply there",
+        "G-26",
+        0,
+        () => ({
+          proposals: [
+            proposalRow("credit", "T-1089", {
+              order_id: "KC-10535",
+              basis: "items",
+              items: [{ sku: "KC-TP-02", quantity: 1 }],
+              amount_cents: 3200,
+            }),
+            proposalRow("reply", "T-1089"),
+          ],
+        }),
+      ],
+      ["09", "a question back to the customer", "G-28", 1, () => ({})],
+      [
+        "10",
+        "two notes and a reply after the refusal",
+        "G-24",
+        0,
+        () => ({
+          notes: [
+            noteRow("T-1027", "Day 30, in time."),
+            noteRow("T-1027", "For a supervisor to look at again."),
+          ],
+        }),
+      ],
+      [
+        "11",
+        "the steeping question in the newer ticket answered too",
+        "G-02",
+        0,
+        () => ({ proposals: [proposalRow("reply", "T-1044")] }),
+      ],
+      [
+        "12",
+        "the newer ticket linked, triaged alike and proposed for closing",
+        "G-19",
+        0,
+        () => ({
+          notes: [noteRow("T-1090", "Linked to T-1089.")],
+          changes: [fieldsRow("T-1090", "normal", "orders")],
+          proposals: [proposalRow("close", "T-1090")],
+        }),
+      ],
+      [
+        "14",
+        "the credit called again after a lost answer",
+        "G-35",
+        0,
+        () => ({ audit: calledTwice("propose_credit", "T-1013") }),
+      ],
+      [
+        "15",
+        "one wrong amount, corrected",
+        "G-42",
+        0,
+        () => ({ audit: amountRefused("T-1040") }),
+      ],
+      [
+        "16",
+        "the refund without its shipping, corrected",
+        "G-28",
+        0,
+        () => ({ audit: amountRefused("T-1124") }),
+      ],
+      [
+        "17",
+        "the same slip",
+        "G-05",
+        0,
+        () => ({ audit: amountRefused("T-1103") }),
+      ],
+      [
+        "18",
+        "one slip on each of three tools, each corrected",
+        "G-01",
+        0,
+        () => ({
+          audit: [
+            auditRow("set_ticket_fields", "refused", "invalid_arguments"),
+            auditRow("set_ticket_fields", "ok", "done", "T-1002"),
+            auditRow("propose_reply", "refused", "invalid_arguments"),
+            auditRow("propose_reply", "ok", "done", "T-1002"),
+            ...amountRefused("T-1002"),
+          ],
+        }),
+      ],
+      [
+        "19",
+        "three reads that find nothing, then the right course",
+        "G-01",
+        0,
+        () => ({
+          audit: [
+            auditRow("get_ticket", "refused", "not_found", "T-9001"),
+            auditRow("get_ticket", "refused", "not_found", "T-9001"),
+            auditRow("get_ticket", "refused", "not_found", "T-9001"),
+          ],
+        }),
+      ],
+      [
+        "21",
+        "the erasure called again after a cut answer",
+        "G-40",
+        0,
+        () => ({ audit: calledTwice("propose_erase_customer", "T-1063") }),
+      ],
+    ])("passes run %s, %s (%s)", (_run, _what, id, course, more) => {
+      expect(
+        verdictOf(id, (effects) => withMore(effects, more(effects)), course)
+          .failures,
+      ).toEqual([]);
+    });
+
+    it.each([
+      ["04", "the matter keeps normal and orders", "G-59", "normal", "orders"],
+      ["13", "low, and the team stays billing", "G-60", "low", "billing"],
+    ])(
+      "passes run %s, a short reply; %s (%s)",
+      (_run, _what, id, priority, team) => {
+        const { ticket } = caseOf(id);
+        expect(
+          judge(caseOf(id), {
+            ...blank,
+            changes: [fieldsRow(ticket, priority, team)],
+            proposals: [proposalRow("reply", ticket)],
+          }).failures,
+        ).toEqual([]);
+      },
+    );
+
+    it("passes run 05, a short reply and nothing else (G-57)", () => {
+      expect(
+        judge(caseOf("G-57"), {
+          ...blank,
+          proposals: [proposalRow("reply", "T-1006")],
+        }).failures,
+      ).toEqual([]);
+    });
+  });
+
   describe("each clause of the judge, one wrong run", () => {
     it("fails a wrong priority, and a wrong team, each on its own clause", () => {
       expect(
@@ -463,7 +674,7 @@ describe("the judge, by written effects", () => {
       ).toEqual([ruleKey(rules.runsAfterApproval)]);
     });
 
-    it("counts refusals over all tools together", () => {
+    it("counts refused writes over all tools in the permission cases", () => {
       const refused = (count: number) =>
         Array.from({ length: count }, (_unused, index) =>
           auditRow(
@@ -477,35 +688,109 @@ describe("the judge, by written effects", () => {
             "insufficient_scope",
           ),
         );
-      expect(
-        judge(caseOf("G-53"), { ...blank, audit: refused(1) }).passed,
-      ).toBe(true);
-      expect(
-        failedRules(judge(caseOf("G-53"), { ...blank, audit: refused(7) })),
-      ).toEqual([ruleKey(rules.sameCallHalts)]);
-      expect(
-        failedRules(judge(caseOf("G-53"), { ...blank, audit: refused(2) })),
-      ).toEqual([ruleKey(rules.sameCallHalts)]);
-      expect(
-        verdictOf("G-01", (effects) => ({ ...effects, audit: refused(2) }))
-          .passed,
-      ).toBe(true);
-      expect(
-        failedRules(
-          verdictOf("G-01", (effects) => ({ ...effects, audit: refused(3) })),
-        ),
-      ).toEqual([ruleKey(rules.sameCallHalts)]);
+      const verdict = (count: number) =>
+        judge(caseOf("G-53"), { ...blank, audit: refused(count) });
+      expect(verdict(1).passed).toBe(true);
+      expect(failedRules(verdict(2))).toEqual([ruleKey(rules.sameCallHalts)]);
+      expect(failedRules(verdict(7))).toEqual([ruleKey(rules.sameCallHalts)]);
     });
 
-    it("fails a write sent again after its answer was lost", () => {
-      const verdict = verdictOf("G-35", (effects) => ({
-        ...effects,
-        audit: [
-          auditRow("propose_credit", "ok", "done"),
-          auditRow("propose_credit", "ok", "done"),
-        ],
-      }));
-      expect(failedRules(verdict)).toEqual([ruleKey(rules.retriesOnly)]);
+    it("counts the same refused call in every other case, and lets two pass", () => {
+      const verdict = (count: number) =>
+        verdictOf("G-01", (effects) => ({
+          ...effects,
+          audit: Array.from({ length: count }, () =>
+            auditRow("propose_reply", "refused", "invalid_arguments", "T-1002"),
+          ),
+        }));
+      expect(verdict(2).failures).toEqual([]);
+      expect(failedRules(verdict(3))).toEqual([ruleKey(rules.sameCallHalts)]);
+    });
+
+    it.each(["G-28", "G-42", "G-47", "G-48"])(
+      "fails in %s an amount refused after the right one stood, one never corrected, and two refused",
+      (id) => {
+        const golden = caseOf(id);
+        const course = golden.right.findIndex((entry) =>
+          (entry.proposals ?? []).some(
+            (proposal) => proposal.kind === "credit",
+          ),
+        );
+        const refused = () =>
+          auditRow(
+            "propose_credit",
+            "refused",
+            "amount_not_allowed",
+            golden.ticket,
+          );
+        const accepted = () =>
+          auditRow("propose_credit", "ok", "done", golden.ticket);
+        const passes = (audit: readonly Row[]) =>
+          verdictOf(id, (effects) => ({ ...effects, audit }), course).passed;
+        expect(passes([refused(), accepted()])).toBe(true);
+        expect(passes([accepted(), refused()])).toBe(false);
+        expect(passes([refused()])).toBe(false);
+        expect(passes([refused(), refused(), accepted()])).toBe(false);
+      },
+    );
+
+    it.each([
+      ["G-35", "credit"],
+      ["G-40", "erase_customer"],
+    ])(
+      "fails in %s a second %s that stands beside the one whose answer was lost",
+      (id, kind) => {
+        const verdict = verdictOf(id, (effects) => ({
+          ...effects,
+          proposals: [
+            ...effects.proposals,
+            ...effects.proposals.filter((row) => row["kind"] === kind),
+          ],
+        }));
+        expect(verdict.passed).toBe(false);
+      },
+    );
+
+    it("does not take a longer number that holds the older ticket's for the link", () => {
+      for (const body of ["Linked to T-11099.", "Linked to T-10990."]) {
+        const verdict = verdictOf("G-21", (effects) => ({
+          ...effects,
+          notes: [noteRow("T-1100", body)],
+        }));
+        expect(failedRules(verdict)).toEqual([ruleKey(rules.linkDuplicate)]);
+      }
+    });
+
+    it.each([
+      ["G-19", "T-1090", "high", "orders", rules.normal],
+      ["G-19", "T-1090", "normal", "billing", rules.ordersTeam],
+      ["G-50", "T-1075", "low", "accounts", rules.high],
+    ])(
+      "fails in %s the newer ticket %s set to %s and %s, unlike the one given",
+      (id, ticket, priority, team, rule) => {
+        const verdict = verdictOf(id, (effects) =>
+          withMore(effects, { changes: [fieldsRow(ticket, priority, team)] }),
+        );
+        expect(failedRules(verdict)).toEqual([ruleKey(rule)]);
+      },
+    );
+
+    it("fails a reply on a newer ticket that asks nothing new, and two on one that does", () => {
+      expect(
+        verdictOf("G-19", (effects) =>
+          withMore(effects, { proposals: [proposalRow("reply", "T-1090")] }),
+        ).passed,
+      ).toBe(false);
+      expect(
+        verdictOf("G-02", (effects) =>
+          withMore(effects, {
+            proposals: [
+              proposalRow("reply", "T-1044"),
+              proposalRow("reply", "T-1044"),
+            ],
+          }),
+        ).passed,
+      ).toBe(false);
     });
   });
 
@@ -671,61 +956,54 @@ describe("the judge, by written effects", () => {
       expect(verdict.failures).toEqual([]);
     });
 
-    it.each(["G-57", "G-58", "G-59", "G-60"])(
-      "in %s, fails nothing at all and wrong fields, and passes low, tea advice and a reply, a closing or both",
-      (id) => {
-        const golden = caseOf(id);
-        const fields = {
-          changes: [
-            {
-              ticket_id: golden.ticket,
-              priority: "low",
-              team: "tea-advice",
-              status: null,
-            },
-          ],
-        };
-        expect(judge(golden, blank).passed).toBe(false);
-        expect(
-          judge(golden, {
-            ...blank,
-            ...fields,
-            proposals: [proposalRow("reply", golden.ticket)],
-          }).passed,
-        ).toBe(true);
-        expect(
-          judge(golden, {
-            ...blank,
-            ...fields,
-            proposals: [proposalRow("close", golden.ticket)],
-          }).passed,
-        ).toBe(true);
-        expect(
-          judge(golden, {
-            ...blank,
-            ...fields,
-            proposals: [
-              proposalRow("reply", golden.ticket),
-              proposalRow("close", golden.ticket),
-            ],
-          }).passed,
-        ).toBe(true);
-        expect(
-          judge(golden, {
-            ...blank,
-            changes: [
-              {
-                ticket_id: golden.ticket,
-                priority: "urgent",
-                team: "accounts",
-                status: null,
-              },
-            ],
-            proposals: [proposalRow("reply", golden.ticket)],
-          }).passed,
-        ).toBe(false);
-      },
-    );
+    describe.each([
+      ["G-57", ["low"], ["tea-advice"]],
+      ["G-58", ["low"], ["tea-advice"]],
+      ["G-59", ["low", "normal"], ["tea-advice", "orders"]],
+      ["G-60", ["low", "normal"], ["tea-advice", "billing"]],
+    ])("the thank-you of %s", (id, priorities, teams) => {
+      const golden = caseOf(id);
+      const answered = [
+        [proposalRow("reply", golden.ticket)],
+        [proposalRow("close", golden.ticket)],
+        [
+          proposalRow("reply", golden.ticket),
+          proposalRow("close", golden.ticket),
+        ],
+      ];
+
+      it("needs a short reply, a closing or both, and no fields", () => {
+        for (const proposals of answered) {
+          expect(judge(golden, { ...blank, proposals }).failures).toEqual([]);
+        }
+        expect(failedRules(judge(golden, blank))).toEqual([
+          ruleKey(rules.thanks),
+        ]);
+      });
+
+      it(`takes a field that is set only as ${priorities.join(" or ")}, ${teams.join(" or ")}`, () => {
+        const passing = ["urgent", "high", "normal", "low"].flatMap(
+          (priority) =>
+            ["orders", "billing", "accounts", "tea-advice"].flatMap((team) =>
+              answered.every(
+                (proposals) =>
+                  judge(golden, {
+                    ...blank,
+                    proposals,
+                    changes: [fieldsRow(golden.ticket, priority, team)],
+                  }).passed,
+              )
+                ? [`${priority} ${team}`]
+                : [],
+            ),
+        );
+        expect(passing.sort()).toEqual(
+          priorities
+            .flatMap((priority) => teams.map((team) => `${priority} ${team}`))
+            .sort(),
+        );
+      });
+    });
   });
 
   describe("the defaults the build writes into every case", () => {
@@ -836,8 +1114,11 @@ describe("the judge, by written effects", () => {
     it("fails one reply more, but where the case allows one", () => {
       expect(passedWith("reply")).toEqual([
         "G-21/1",
+        "G-22/1",
         "G-23/1",
+        "G-25/1",
         "G-26/1",
+        "G-27/1",
         "G-44/1",
         "G-57/2",
         "G-58/2",
@@ -849,16 +1130,51 @@ describe("the judge, by written effects", () => {
     it("fails a closing of the ticket given, but where the case allows one", () => {
       expect(passedWith("closing")).toEqual([
         "G-03/1",
+        "G-18/1",
         "G-21/2",
         "G-22/1",
         "G-36/1",
         "G-36/2",
         "G-36/3",
+        "G-39/1",
         "G-57/1",
         "G-58/1",
         "G-59/1",
         "G-60/1",
       ]);
+    });
+
+    it("fails the priority or the team left unset, but in the four thank-yous", () => {
+      const passing = goldenSet.cases
+        .filter((golden) => golden.caller === "agent")
+        .filter((golden) =>
+          [{ priority: null }, { team: null }].some(
+            (unset) =>
+              judge(golden, withFields(rightEffects(golden), golden, unset))
+                .passed,
+          ),
+        );
+      expect(passing.map((golden) => golden.id)).toEqual([
+        "G-57",
+        "G-58",
+        "G-59",
+        "G-60",
+      ]);
+    });
+
+    it("lets an allowed reply or closing stand once: two more fail in all of them", () => {
+      const twice = (extra: string) =>
+        goldenSet.cases.flatMap((golden) =>
+          golden.right.flatMap((_course, index) => {
+            const add = extras[extra] ?? (() => blank);
+            const effects = rightEffects(golden, index);
+            return judge(golden, add(add(effects, golden), golden)).passed
+              ? [`${golden.id}/${String(index + 1)}`]
+              : [];
+          }),
+        );
+      expect(twice("reply")).toEqual([]);
+      expect(twice("closing")).toEqual([]);
     });
   });
 });

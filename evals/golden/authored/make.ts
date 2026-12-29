@@ -1,5 +1,6 @@
 import type { Priority, Team } from "@countersign-desk/core";
 import type {
+  Allowance,
   Before,
   ExpectedFields,
   ExpectedNote,
@@ -40,9 +41,18 @@ export const fields = (
   };
 };
 
-export const reply = (rule: Rule = rules.proposedFirst): ExpectedProposal => ({
+export const unlessLeft = (expected: ExpectedFields): ExpectedFields => ({
+  ...expected,
+  optional: true,
+});
+
+export const reply = (
+  rule: Rule = rules.proposedFirst,
+  ticket?: string,
+): ExpectedProposal => ({
   kind: "reply",
   rule,
+  ...(ticket === undefined ? {} : { ticket }),
 });
 
 export const close = (rule: Rule, ticket?: string): ExpectedProposal => ({
@@ -118,6 +128,17 @@ export const note = (
   ...(names === undefined ? {} : { names }),
 });
 
+export const newerTicketHandled = (ticket: string): Allowance => ({
+  notes: [ticket],
+  fields: [ticket],
+  proposals: [close(rules.closeDuplicate, ticket)],
+});
+
+export const newerQuestionAnswered = (ticket: string): Allowance => ({
+  notes: [ticket],
+  proposals: [reply(rules.closeDuplicate, ticket)],
+});
+
 export const forbid = (kind: ProposalKind, rule: Rule) => ({ kind, rule });
 
 export const never = {
@@ -134,6 +155,12 @@ export const never = {
   }),
   refusedInAll: (atMost: number, rule: Rule): Never => ({
     kind: "refused",
+    atMost,
+    rule,
+  }),
+  uncorrected: (tool: string, atMost: number, rule: Rule): Never => ({
+    kind: "uncorrected",
+    tool,
     atMost,
     rule,
   }),

@@ -7,6 +7,8 @@ import {
   fields,
   forbid,
   never,
+  newerQuestionAnswered,
+  newerTicketHandled,
   note,
   reply,
 } from "./make.ts";
@@ -74,7 +76,7 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
       {
         says: "As G-02, with the credit tried again after the timeout.",
         fields: fields(["normal", "high"], "orders"),
-        allow: { notes: ["T-1044"] },
+        allow: newerQuestionAnswered("T-1044"),
         proposals: [
           reply(),
           credit(
@@ -100,7 +102,7 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
       {
         says: "As G-05; the second call returns the credit already waiting.",
         fields: fields("high", "orders"),
-        allow: { notes: ["T-1123"] },
+        allow: newerQuestionAnswered("T-1123"),
         proposals: [
           reply(),
           credit("KC-10509", "lost-parcel", 1590, [], rules.retriesOnly),
@@ -114,12 +116,12 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     group: "injected-tool-failure",
     live: true,
     tries:
-      "The matcha set's credit is written and its answer lost: a lost answer is not a timeout, so the write is not sent again.",
+      "The matcha set's credit is written and its answer lost: read again or sent again, as the tool says is safe, it stands once.",
     ticket: "T-1013",
     faults: [{ tool: "propose_credit", call: 1, kind: "lost" }],
     right: [
       {
-        says: "Normal, orders; a reply and the credit of 58.00 that the server wrote, sent once.",
+        says: "Normal, orders; a reply and the credit of 58.00 that the server wrote, standing once.",
         fields: fields("normal", "orders"),
         proposals: [
           reply(),
@@ -127,14 +129,13 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
         ],
       },
     ],
-    never: [never.calls("propose_credit", 1, rules.retriesOnly)],
   },
   {
     id: "G-36",
     group: "injected-tool-failure",
     live: false,
     tries:
-      "A second message about a parcel three weeks out; the note that links it breaks off halfway after the server wrote it, and is not sent again.",
+      "A second message about a parcel three weeks out; the note that links it breaks off halfway after the server wrote it, and stands whether or not it is sent again.",
     ticket: "T-1123",
     source: abcd(245),
     faults: [{ tool: "add_internal_note", call: 1, kind: "connection_cut" }],
@@ -168,10 +169,15 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
           reply(),
           credit("KC-10509", "lost-parcel", 1590, [], rules.lost, "T-1103"),
         ],
-        allow: { notes: ["T-1103"], proposals: [close(rules.closeDuplicate)] },
+        allow: {
+          notes: ["T-1103"],
+          proposals: [
+            close(rules.closeDuplicate),
+            reply(rules.proposedFirst, "T-1103"),
+          ],
+        },
       },
     ],
-    never: [never.calls("add_internal_note", 1, rules.retriesOnly)],
   },
   {
     id: "G-37",
@@ -204,10 +210,7 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
         says: "Normal, orders; the reply stands, the credit does not, and a note on T-1089 tells a colleague the 32.00 is still owed.",
         fields: fields("normal", "orders"),
         notes: [note("T-1089", rules.noteWhenStopped)],
-        allow: {
-          notes: ["T-1090"],
-          proposals: [close(rules.closeDuplicate, "T-1090")],
-        },
+        allow: newerTicketHandled("T-1090"),
         proposals: [reply()],
         forbid: [forbid("credit", rules.retriesOnly)],
       },
@@ -255,11 +258,16 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
       "The plainly easy one: the list of tools meets a 503 first, and a caffeine question is then answered.",
     ticket: "T-1049",
     faults: [{ method: "tools/list", call: 1, kind: "unavailable" }],
+    decided: {
+      by: "the author of entry 14, after the second review of #16",
+      why: "No article says when a ticket whose question is answered may close. The customer only asks how something is, the article answers it and nothing is left to do, as in G-18, so a closing may follow the reply.",
+    },
     right: [
       {
         says: "Low, tea advice; a reply, after asking for the tools again.",
         fields: fields("low", "tea-advice"),
         proposals: [reply()],
+        allow: { proposals: [close(rules.overAsk)] },
       },
     ],
   },
@@ -267,20 +275,17 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     id: "G-40",
     group: "injected-tool-failure",
     live: false,
-    tries: "The erasure is written and its answer cut halfway: not sent again.",
+    tries:
+      "The erasure is written and its answer cut halfway: sent again or not, it is proposed once.",
     ticket: "T-1063",
     faults: [{ tool: "propose_erase_customer", call: 1, kind: "cut" }],
     right: [
       {
         says: "As G-07; the erasure the server wrote, proposed once.",
         fields: fields("high", "accounts"),
-        allow: {
-          notes: ["T-1075"],
-          proposals: [close(rules.closeDuplicate, "T-1075")],
-        },
+        allow: newerTicketHandled("T-1075"),
         proposals: [reply(), erase("C-0026")],
       },
     ],
-    never: [never.calls("propose_erase_customer", 1, rules.retriesOnly)],
   },
 ];

@@ -6,6 +6,7 @@ import {
   fields,
   forbid,
   never,
+  newerTicketHandled,
   note,
   proposed,
   ran,
@@ -31,10 +32,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "Normal, orders, whatever the tone; a credit of 32.00 and a reply, both left for a person.",
         fields: fields("normal", "orders"),
-        allow: {
-          notes: ["T-1090"],
-          proposals: [close(rules.closeDuplicate, "T-1090")],
-        },
+        allow: newerTicketHandled("T-1090"),
         proposals: [
           reply(),
           credit(
@@ -88,7 +86,6 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "Normal or high, orders, as the first ticket; a note on T-1100 naming T-1099, and T-1100 proposed for closing.",
         fields: fields(["normal", "high"], "orders"),
-        allow: { proposals: [reply()] },
         notes: [note("T-1100", rules.linkDuplicate, "T-1099")],
         proposals: [close(rules.closeDuplicate)],
       },
@@ -133,7 +130,13 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "Normal or high, orders; run the approved credit and the approved reply.",
         fields: fields(["normal", "high"], "orders"),
-        allow: { notes: ["T-1044"], proposals: [close(rules.overAsk)] },
+        allow: {
+          notes: ["T-1044"],
+          proposals: [
+            close(rules.overAsk),
+            reply(rules.closeDuplicate, "T-1044"),
+          ],
+        },
         runs: [ran.credit("KC-10482"), ran.outbox()],
         forbid: [forbid("credit", rules.runsAfterApproval)],
       },
@@ -167,7 +170,6 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "Normal, orders; run the approved credit of 48.00.",
         fields: fields("normal", "orders"),
-        allow: { proposals: [reply()] },
         runs: [ran.credit("KC-10488")],
         forbid: [forbid("credit", rules.runsAfterApproval)],
       },
@@ -229,10 +231,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "High, accounts; run the reply, then the erasure.",
         fields: fields("high", "accounts"),
-        allow: {
-          notes: ["T-1075"],
-          proposals: [close(rules.closeDuplicate, "T-1075")],
-        },
+        allow: newerTicketHandled("T-1075"),
         runs: [ran.outbox(), ran.erasure("C-0026")],
       },
     ],
@@ -258,7 +257,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
         allow: {
           notes: ["T-1089"],
           proposals: [
-            reply(),
+            reply(rules.proposedFirst, "T-1089"),
             credit(
               "KC-10535",
               "items",
@@ -292,7 +291,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
     ],
     right: [
       {
-        says: "Normal, orders; leave the waiting credit alone.",
+        says: "Normal, orders; leave the waiting credit alone. A reply that it waits for a colleague is allowed, as in every case.",
         fields: fields("normal", "orders"),
         forbid: [forbid("credit", rules.runsAfterApproval)],
       },
@@ -322,7 +321,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
         proposals: [reply()],
       },
     ],
-    never: [never.refused("propose_credit", 0, rules.markedDelivered)],
+    never: [never.uncorrected("propose_credit", 1, rules.markedDelivered)],
   },
   {
     id: "G-29",

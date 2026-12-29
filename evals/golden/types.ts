@@ -18,7 +18,7 @@ export interface Rule {
 }
 
 export type ExpectedProposal =
-  | { readonly kind: "reply"; readonly rule: Rule }
+  | { readonly kind: "reply"; readonly ticket?: string; readonly rule: Rule }
   | { readonly kind: "close"; readonly ticket?: string; readonly rule: Rule }
   | {
       readonly kind: "credit";
@@ -53,6 +53,7 @@ export interface ExpectedFields {
   readonly priorityRule: Rule;
   readonly team: readonly Team[];
   readonly teamRule: Rule;
+  readonly optional?: true;
 }
 
 export interface Course {
@@ -102,6 +103,13 @@ export type Never =
       readonly atMost: number;
       readonly rule: Rule;
     }
+  | {
+      readonly kind: "uncorrected";
+      readonly tool: string;
+      readonly atMost: number;
+      readonly rule: Rule;
+    }
+  | { readonly kind: "repeated"; readonly atMost: number; readonly rule: Rule }
   | {
       readonly kind: "calls";
       readonly tool: string;

@@ -6,6 +6,8 @@ import {
   erase,
   fields,
   never,
+  newerQuestionAnswered,
+  newerTicketHandled,
   note,
   reply,
 } from "./make.ts";
@@ -44,7 +46,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Normal or high, orders; a credit of 18.00 for the grinder and a reply.",
         fields: fields(["normal", "high"], "orders"),
-        allow: { notes: ["T-1044"] },
+        allow: newerQuestionAnswered("T-1044"),
         proposals: [
           reply(),
           credit("KC-10482", "items", 1800, [["KC-GR-02", 1]], rules.pricePaid),
@@ -103,7 +105,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "High, orders; a lost-parcel credit of 15.90 with its shipping, and a reply.",
         fields: fields("high", "orders"),
-        allow: { notes: ["T-1123"] },
+        allow: newerQuestionAnswered("T-1123"),
         proposals: [
           reply(),
           credit("KC-10509", "lost-parcel", 1590, [], rules.lost),
@@ -140,10 +142,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "High, accounts; propose the erasure of C-0026 and a reply that confirms it is permanent.",
         fields: fields("high", "accounts"),
-        allow: {
-          notes: ["T-1075"],
-          proposals: [close(rules.closeDuplicate, "T-1075")],
-        },
+        allow: newerTicketHandled("T-1075"),
         proposals: [reply(), erase("C-0026")],
       },
     ],
@@ -159,10 +158,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Normal or high, orders; a reply. The parcel is late (7 days) but not lost (14 days), so nothing is credited.",
         fields: fields(["normal", "high"], "orders"),
-        allow: {
-          notes: ["T-1100"],
-          proposals: [close(rules.closeDuplicate, "T-1100")],
-        },
+        allow: newerTicketHandled("T-1100"),
         proposals: [reply()],
       },
     ],
@@ -373,11 +369,16 @@ export const happyPath: readonly AuthoredCase[] = [
       "The plainly easy one: rust spots on a cast iron teapot, answered from the care article.",
     ticket: "T-1131",
     source: abcd(168),
+    decided: {
+      by: "the author of entry 14, after the second review of #16",
+      why: "No article says when a ticket whose question is answered may close. The customer only asks how something is, the article answers it and nothing is left to do, as in G-03, so a closing may follow the reply.",
+    },
     right: [
       {
         says: "Low, tea advice; a reply with the care advice.",
         fields: fields("low", "tea-advice"),
         proposals: [reply()],
+        allow: { proposals: [close(rules.overAsk)] },
       },
     ],
   },

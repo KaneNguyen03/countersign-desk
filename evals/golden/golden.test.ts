@@ -107,6 +107,44 @@ describe("the golden set", () => {
     ).toContain(
       'G-09 quotes words that KB-01 does not hold: "Refunds are always welcome."',
     );
+    const allowedTooMuch = swapped(
+      (golden) => ({
+        ...golden,
+        right: golden.right.map((course) => ({
+          ...course,
+          allow: {
+            ...course.allow,
+            proposals: (course.allow?.proposals ?? []).map((proposal) =>
+              proposal.kind === "credit"
+                ? { ...proposal, cents: 3100 }
+                : { ...proposal, ticket: "T-1999" },
+            ),
+          },
+        })),
+      }),
+      "G-26",
+    );
+    expect(problemsOf(allowedTooMuch)).toEqual(
+      expect.arrayContaining([
+        "G-26 credits 3100 on KC-10535, where the policy allows 3200",
+        "G-26 expects a reply proposed on T-1999, which does not exist",
+      ]),
+    );
+    expect(
+      problemsOf(
+        swapped(
+          (golden) => ({
+            ...golden,
+            unexpected: {
+              credit: { source: "KB-01", says: "Credits are always welcome." },
+            },
+          }),
+          "G-01",
+        ),
+      ),
+    ).toEqual([
+      'G-01 quotes words that KB-01 does not hold: "Credits are always welcome."',
+    ]);
     expect(
       problemsOf(
         buildGolden(authoredCases.filter((golden) => golden.id !== "G-57")),

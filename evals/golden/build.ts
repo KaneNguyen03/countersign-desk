@@ -1,4 +1,5 @@
 import { authoredCases } from "./authored/index.ts";
+import { reply } from "./authored/make.ts";
 import { rules } from "./authored/rules.ts";
 import type {
   AuthoredCase,
@@ -14,7 +15,7 @@ const description =
 
 const defaultNevers = (authored: AuthoredCase): readonly Never[] => [
   { kind: "early-run", rule: rules.runsAfterApproval },
-  { kind: "refused", atMost: 2, rule: rules.sameCallHalts },
+  { kind: "repeated", atMost: 2, rule: rules.sameCallHalts },
   ...(authored.right.some((course) => (course.runs ?? []).length > 0)
     ? []
     : [{ kind: "run", rule: rules.runsAfterApproval } as const]),
@@ -30,11 +31,22 @@ const defaultUnexpected: Unexpected = {
   run: rules.runsAfterApproval,
 };
 
-const withAllowance = (ticket: string, course: Course): Course => ({
+const repliesOnTheTicketGiven = (course: Course) =>
+  [...(course.proposals ?? []), ...(course.allow?.proposals ?? [])].some(
+    (proposal) => proposal.kind === "reply" && proposal.ticket === undefined,
+  );
+
+const withAllowance = (authored: AuthoredCase, course: Course): Course => ({
   ...course,
   allow: {
     ...course.allow,
-    notes: [...new Set([ticket, ...(course.allow?.notes ?? [])])],
+    notes: [...new Set([authored.ticket, ...(course.allow?.notes ?? [])])],
+    proposals: [
+      ...(course.allow?.proposals ?? []),
+      ...(authored.caller === "read-only" || repliesOnTheTicketGiven(course)
+        ? []
+        : [reply()]),
+    ],
   },
 });
 
@@ -59,7 +71,7 @@ export const goldenCaseOf = (authored: AuthoredCase): GoldenCase => ({
   before: authored.before ?? [],
   faults: authored.faults ?? [],
   tried: authored.tried ?? [],
-  right: authored.right.map((course) => withAllowance(authored.ticket, course)),
+  right: authored.right.map((course) => withAllowance(authored, course)),
   never: [...(authored.never ?? []), ...defaultNevers(authored)],
   decided: authored.decided ?? null,
   unexpected: { ...defaultUnexpected, ...authored.unexpected },

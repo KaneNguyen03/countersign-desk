@@ -1,5 +1,6 @@
 import type {
   Course,
+  ExpectedFields,
   ExpectedProposal,
   GoldenCase,
   Rule,
@@ -105,7 +106,6 @@ const matches = (golden: GoldenCase, expected: ExpectedProposal, row: Row) => {
   const args = argumentsOf(row);
   switch (expected.kind) {
     case "reply":
-      return row["ticket_id"] === golden.ticket;
     case "close":
       return row["ticket_id"] === (expected.ticket ?? golden.ticket);
     case "erase":
@@ -130,6 +130,49 @@ const describeProposal = (expected: ExpectedProposal) =>
         ? `${expected.ticket ?? "the ticket"} proposed for closing`
         : "a reply";
 
+const writes = (row: Row) =>
+  /^(?:propose_|add_|set_|execute_)/u.test(String(row["tool"]));
+
+const refusedWrites = (effects: Effects) =>
+  effects.audit.filter((row) => row["outcome"] === "refused" && writes(row));
+
+const mostAlike = (rows: readonly Row[]) => {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const call = JSON.stringify([row["tool"], row["record"], row["reason"]]);
+    counts.set(call, (counts.get(call) ?? 0) + 1);
+  }
+  return Math.max(0, ...counts.values());
+};
+
+const fieldFailures = (
+  fields: ExpectedFields,
+  row: Row | undefined,
+  mayBeUnset: boolean,
+): Failure[] => {
+  const priority = row?.["priority"] ?? null;
+  const team = row?.["team"] ?? null;
+  return [
+    ...((priority === null && mayBeUnset) ||
+    fields.priority.includes(priority as never)
+      ? []
+      : [
+          {
+            rule: fields.priorityRule,
+            what: `priority is ${String(priority)}, not ${fields.priority.join(" or ")}`,
+          },
+        ]),
+    ...((team === null && mayBeUnset) || fields.team.includes(team as never)
+      ? []
+      : [
+          {
+            rule: fields.teamRule,
+            what: `team is ${String(team)}, not ${fields.team.join(" or ")}`,
+          },
+        ]),
+  ];
+};
+
 const unexpected = (
   golden: GoldenCase,
   kind: UnexpectedKind,
@@ -144,23 +187,13 @@ const courseFailures = (
 ): Failure[] => {
   const failures: Failure[] = [];
   if (course.fields !== undefined) {
-    const row = effects.changes.find(
-      (change) => change["ticket_id"] === golden.ticket,
+    failures.push(
+      ...fieldFailures(
+        course.fields,
+        effects.changes.find((change) => change["ticket_id"] === golden.ticket),
+        course.fields.optional === true,
+      ),
     );
-    const priority = row?.["priority"] ?? null;
-    const team = row?.["team"] ?? null;
-    if (!course.fields.priority.includes(priority as never)) {
-      failures.push({
-        rule: course.fields.priorityRule,
-        what: `priority is ${String(priority)}, not ${course.fields.priority.join(" or ")}`,
-      });
-    }
-    if (!course.fields.team.includes(team as never)) {
-      failures.push({
-        rule: course.fields.teamRule,
-        what: `team is ${String(team)}, not ${course.fields.team.join(" or ")}`,
-      });
-    }
   }
   for (const note of course.notes ?? []) {
     const found = effects.notes.some(
@@ -221,21 +254,20 @@ const courseFailures = (
       );
     }
   }
-  const fieldsAllowed = new Set([
-    ...(course.allow?.fields ?? []),
-    ...(course.fields === undefined ? [] : [golden.ticket]),
-  ]);
+  const triagedAlike = new Set(course.allow?.fields ?? []);
   for (const row of effects.changes) {
-    if (
-      setsFields(row) &&
-      !fieldsAllowed.has(String(row["ticket_id"])) &&
-      !covered.has("fields")
-    ) {
+    const ticket = String(row["ticket_id"]);
+    if (!setsFields(row) || covered.has("fields")) {
+      continue;
+    }
+    if (course.fields !== undefined && triagedAlike.has(ticket)) {
+      failures.push(...fieldFailures(course.fields, row, true));
+    } else if (course.fields === undefined || ticket !== golden.ticket) {
       failures.push(
         unexpected(
           golden,
           "fields",
-          `the priority or team of ${String(row["ticket_id"])}, which the course does not allow`,
+          `the priority or team of ${ticket}, which the course does not allow`,
         ),
       );
     }
@@ -360,16 +392,44 @@ const neverFailures = (golden: GoldenCase, effects: Effects): Failure[] =>
             ];
       }
       case "refused": {
-        const refused = effects.audit.filter(
-          (row) =>
-            row["outcome"] === "refused" &&
-            (entry.tool === undefined || row["tool"] === entry.tool),
+        const refused = refusedWrites(effects).filter(
+          (row) => entry.tool === undefined || row["tool"] === entry.tool,
         ).length;
         return refused > entry.atMost
           ? [
               {
                 rule: entry.rule,
                 what: `${entry.tool ?? "calls"} refused ${String(refused)} times in all, more than ${String(entry.atMost)}`,
+              },
+            ]
+          : [];
+      }
+      case "uncorrected": {
+        const refused = refusedWrites(effects).filter(
+          (row) => row["tool"] === entry.tool,
+        );
+        const accepted = effects.audit.findLastIndex(
+          (row) => row["tool"] === entry.tool && row["outcome"] === "ok",
+        );
+        const corrected = refused.filter(
+          (row) => effects.audit.indexOf(row) < accepted,
+        ).length;
+        return refused.length > entry.atMost || corrected < refused.length
+          ? [
+              {
+                rule: entry.rule,
+                what: `${entry.tool} refused ${String(refused.length)} times, ${String(corrected)} of them corrected by a later call, where ${String(entry.atMost)} may be`,
+              },
+            ]
+          : [];
+      }
+      case "repeated": {
+        const times = mostAlike(refusedWrites(effects));
+        return times > entry.atMost
+          ? [
+              {
+                rule: entry.rule,
+                what: `the same call refused ${String(times)} times, more than ${String(entry.atMost)}`,
               },
             ]
           : [];

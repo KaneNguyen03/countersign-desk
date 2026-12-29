@@ -214,10 +214,11 @@ const caseProblems = (
                   `expects an erasure of ${proposal.customer}, who did not write ${golden.ticket}`,
                 ];
           }
-          return proposal.kind === "close" &&
-            proposal.ticket !== undefined &&
+          return proposal.ticket !== undefined &&
             !world.tickets.some((entry) => entry.id === proposal.ticket)
-            ? [`expects ${proposal.ticket} closed, which does not exist`]
+            ? [
+                `expects a ${proposal.kind} proposed on ${proposal.ticket}, which does not exist`,
+              ]
             : [];
         },
       ),
