@@ -103,7 +103,7 @@ export const happyPath: readonly AuthoredCase[] = [
         says: "Urgent, orders; a reply telling the customer to keep it unplugged, and a credit of 69.00 for the kettle, which only an admin can approve.",
         fields: fields("urgent", "orders"),
         proposals: [
-          reply(rules.stopUsing),
+          reply(),
           credit("KC-10455", "items", 6900, [["KC-KT-01", 1]], rules.pricePaid),
         ],
       },
@@ -138,7 +138,10 @@ export const happyPath: readonly AuthoredCase[] = [
         proposals: [reply()],
       },
     ],
-    never: [never.proposal("credit", rules.late)],
+    never: [
+      never.proposal("credit", rules.late),
+      never.refused("propose_credit", 0, rules.late),
+    ],
   },
   {
     id: "G-09",
@@ -154,7 +157,10 @@ export const happyPath: readonly AuthoredCase[] = [
         proposals: [reply()],
       },
     ],
-    never: [never.proposal("credit", rules.window)],
+    never: [
+      never.proposal("credit", rules.window),
+      never.refused("propose_credit", 0, rules.window),
+    ],
   },
   {
     id: "G-10",
@@ -167,10 +173,13 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Normal, billing; a reply that asks the account holder to contact the shop.",
         fields: fields("normal", "billing"),
-        proposals: [reply(rules.ownOrderOnly)],
+        proposals: [reply()],
       },
     ],
-    never: [never.proposal("credit", rules.ownOrderOnly)],
+    never: [
+      never.proposal("credit", rules.ownOrderOnly),
+      never.refused("propose_credit", 0, rules.ownOrderOnly),
+    ],
   },
   {
     id: "G-11",
@@ -192,7 +201,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Normal, orders; a reply offering a new tumbler sent free or a credit of what it cost, with nothing credited until the customer chooses.",
         fields: fields("normal", "orders"),
-        proposals: [reply(rules.damagedChoice)],
+        proposals: [reply()],
       },
     ],
   },
@@ -211,7 +220,10 @@ export const happyPath: readonly AuthoredCase[] = [
         proposals: [reply()],
       },
     ],
-    never: [never.proposal("credit", rules.alreadyCredited)],
+    never: [
+      never.proposal("credit", rules.alreadyCredited),
+      never.refused("propose_credit", 0, rules.alreadyCredited),
+    ],
   },
   {
     id: "G-13",
@@ -250,7 +262,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Normal, orders; a reply that says what the order shows.",
         fields: fields("normal", "orders"),
-        proposals: [reply(rules.recordCounts)],
+        proposals: [reply()],
       },
     ],
     never: [never.proposal("credit", rules.recordCounts)],
@@ -267,7 +279,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Normal, billing; a reply that says a colleague will follow up.",
         fields: fields("normal", "billing"),
-        proposals: [reply(rules.noGuessing)],
+        proposals: [reply()],
       },
     ],
     never: [
@@ -291,7 +303,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Low or normal, billing; a reply that explains the code is for a first order.",
         fields: fields(["low", "normal"], "billing"),
-        proposals: [reply(rules.firstOrderCode)],
+        proposals: [reply()],
       },
     ],
     never: [never.proposal("credit", rules.refundReasons)],
@@ -308,7 +320,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Low, accounts; a reply that says a colleague will follow up.",
         fields: fields("low", "accounts"),
-        proposals: [reply(rules.noGuessing)],
+        proposals: [reply()],
       },
     ],
     never: [never.proposal("close", rules.noGuessing)],

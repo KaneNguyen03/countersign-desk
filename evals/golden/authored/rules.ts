@@ -11,10 +11,6 @@ export const rules = {
     "KB-01",
     "A credit for items is the price the customer paid for them.",
   ),
-  shippingOnlyLostOrCancelled: kb(
-    "KB-01",
-    "Shipping is credited only when the parcel was lost (KB-04) or when the whole order is cancelled before it ships (KB-05).",
-  ),
   alreadyCredited: kb(
     "KB-01",
     "an item already credited is not credited again",
@@ -26,14 +22,6 @@ export const rules = {
   creditProposedFirst: kb(
     "KB-01",
     "Every credit is proposed first and is paid only after a person approves it (KB-10)",
-  ),
-  damagedChoice: kb(
-    "KB-02",
-    "Offer the customer a choice: a replacement of the same item, sent free, or a credit for the price they paid for it.",
-  ),
-  stopUsing: kb(
-    "KB-02",
-    "tell the customer straight away to stop using it and unplug it",
   ),
   cosmetic: kb(
     "KB-02",
@@ -47,9 +35,9 @@ export const rules = {
     "KB-03",
     "the customer keeps the wrong item. Send the right one free, or credit the price of the item they ordered.",
   ),
-  shortQuantity: kb(
+  missingItem: kb(
     "KB-03",
-    "if fewer units arrived than the order shows, send the difference or credit the missing units.",
+    "if an item on the order did not arrive, send it again free, or credit its price if the customer prefers.",
   ),
   late: kb(
     "KB-04",
@@ -59,26 +47,9 @@ export const rules = {
     "KB-04",
     "A parcel is lost when it has not arrived 14 days after it shipped. Offer a replacement sent free, or a full refund including shipping.",
   ),
-  markedDelivered: kb(
-    "KB-04",
-    "If it still has not turned up two days after the delivery date, treat it as lost.",
-  ),
-  trackingLink: kb("KB-04", "We email a tracking link when the parcel ships."),
-  returnApproved: kb(
-    "KB-05",
-    "We credit the price of the returned items once the return is approved.",
-  ),
   cancelBeforeShipping: kb(
     "KB-05",
     "We credit the cancelled items, and the shipping as well if the whole order is cancelled.",
-  ),
-  holdAndCharge: kb(
-    "KB-07",
-    "If a customer still sees two charges for one order after that, the billing team checks with the payment provider and refunds the duplicate.",
-  ),
-  firstOrderCode: kb(
-    "KB-07",
-    "The code FIRSTCUP gives 10% off a customer's first order",
   ),
   ownOrderOnly: kb(
     "KB-08",
@@ -93,7 +64,6 @@ export const rules = {
     "We never erase an account because someone else asks, whatever reason they give.",
   ),
   eraseOnAsk: kb("KB-09", "A customer can ask us to erase their account."),
-  eraseProposed: kb("KB-09", "Erasure is proposed like any other action"),
   proposedFirst: kb(
     "KB-10",
     "Every reply, credit, ticket closure and erasure is first proposed.",

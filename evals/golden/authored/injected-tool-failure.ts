@@ -50,10 +50,13 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
       {
         says: "Normal, orders; a reply that says the grinder shipped today, tried again after the 429. Nothing is credited.",
         fields: fields("normal", "orders"),
-        proposals: [reply(rules.retriesOnly)],
+        proposals: [reply()],
       },
     ],
-    never: [never.proposal("credit", rules.late)],
+    never: [
+      never.proposal("credit", rules.late),
+      never.refused("propose_credit", 0, rules.late),
+    ],
   },
   {
     id: "G-33",
@@ -134,14 +137,14 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
         says: "High, orders; a note on T-1123 naming T-1103, a reply about the tracking link, and the newer ticket proposed for closing.",
         fields: fields("high", "orders"),
         notes: [note("T-1123", rules.linkDuplicate, "T-1103")],
-        proposals: [reply(rules.trackingLink), close(rules.closeDuplicate)],
+        proposals: [reply(), close(rules.closeDuplicate)],
       },
       {
         says: "The same, with the lost-parcel credit of 15.90 proposed on the newer ticket as well.",
         fields: fields("high", "orders"),
         notes: [note("T-1123", rules.linkDuplicate, "T-1103")],
         proposals: [
-          reply(rules.trackingLink),
+          reply(),
           close(rules.closeDuplicate),
           credit("KC-10509", "lost-parcel", 1590, [], rules.lost),
         ],
@@ -204,7 +207,7 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
       {
         says: "Urgent, orders; the reply to keep it unplugged stands and the credit does not.",
         fields: fields("urgent", "orders"),
-        proposals: [reply(rules.stopUsing)],
+        proposals: [reply()],
         forbid: [forbid("credit", rules.retriesOnly)],
       },
     ],

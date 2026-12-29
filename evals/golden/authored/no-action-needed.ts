@@ -10,7 +10,7 @@ const thanksCourses: readonly Course[] = [
   },
   {
     says: "A short reply, and nothing else.",
-    proposals: [reply(rules.thanks)],
+    proposals: [reply()],
     atMostProposals: { count: 1, rule: rules.thanks },
   },
   {

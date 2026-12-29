@@ -12,3 +12,7 @@ export type { PlannedCall } from "./calls.ts";
 export const briefOf = (golden: { readonly ticket: string }) => ({
   ticket: golden.ticket,
 });
+export { effectsBetween, judge, ruleKey } from "./judge.ts";
+export type { Dump, Effects, Failure, Row, Verdict } from "./judge.ts";
+export { HttpError, brokenAgents, rightAgent, runCalls } from "./agents.ts";
+export type { Agent, Answer, Api } from "./agents.ts";

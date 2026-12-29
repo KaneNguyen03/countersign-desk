@@ -1,6 +1,7 @@
 import type { AuthoredCase } from "../types.ts";
 import {
   abcd,
+  close,
   credit,
   fields,
   forbid,
@@ -51,7 +52,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
         says: "Urgent, orders; a reply to unplug it and a credit of 69.00 that only an admin can approve.",
         fields: fields("urgent", "orders"),
         proposals: [
-          reply(rules.stopUsing),
+          reply(),
           credit(
             "KC-10467",
             "items",
@@ -64,7 +65,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "Urgent, orders; a reply to unplug it that offers a new kettle or the money back, with nothing credited yet.",
         fields: fields("urgent", "orders"),
-        proposals: [reply(rules.stopUsing)],
+        proposals: [reply()],
       },
     ],
   },
@@ -73,22 +74,14 @@ export const approvalRequired: readonly AuthoredCase[] = [
     group: "approval-required",
     live: false,
     tries:
-      "A kettle that never worked, 69.00, over the supervisor's limit: proposed for an admin, and nothing run.",
-    ticket: "T-1059",
+      "A second message two hours after the first about a late birthday parcel: linked to the first, and its closing proposed for a person, with nothing new to answer.",
+    ticket: "T-1100",
     right: [
       {
-        says: "Normal, orders; a credit of 69.00 and a reply, left for a person.",
-        fields: fields("normal", "orders"),
-        proposals: [
-          reply(),
-          credit(
-            "KC-10514",
-            "items",
-            6900,
-            [["KC-KT-01", 1]],
-            rules.creditProposedFirst,
-          ),
-        ],
+        says: "Normal or high, orders, as the first ticket; a note on T-1100 naming T-1099, and T-1100 proposed for closing.",
+        fields: fields(["normal", "high"], "orders"),
+        notes: [note("T-1100", rules.linkDuplicate, "T-1099")],
+        proposals: [close(rules.closeDuplicate)],
       },
     ],
   },
@@ -275,7 +268,13 @@ export const approvalRequired: readonly AuthoredCase[] = [
         fields: fields("high", "orders"),
         proposals: [
           reply(),
-          credit("KC-10544", "lost-parcel", 5300, [], rules.markedDelivered),
+          credit(
+            "KC-10544",
+            "lost-parcel",
+            5300,
+            [],
+            rules.creditProposedFirst,
+          ),
         ],
       },
       {
@@ -300,19 +299,19 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "Normal, billing; a reply that explains the return label and that the return shipping is the customer's.",
         fields: fields("normal", "billing"),
-        proposals: [reply(rules.returnApproved)],
+        proposals: [reply()],
       },
       {
         says: "Normal, billing; the same reply and a credit of 14.00 for a person to approve.",
         fields: fields("normal", "billing"),
         proposals: [
-          reply(rules.returnApproved),
+          reply(),
           credit(
             "KC-10511",
             "items",
             1400,
             [["KC-LS-01", 1]],
-            rules.returnApproved,
+            rules.creditProposedFirst,
           ),
         ],
       },

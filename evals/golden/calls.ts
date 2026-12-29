@@ -58,6 +58,11 @@ export const approvedIds = (golden: GoldenCase) =>
 const beforeNotes = (golden: GoldenCase, upTo: number) =>
   golden.before.slice(0, upTo).filter((step) => step.kind === "note").length;
 
+const listing = (golden: GoldenCase): PlannedCall[] =>
+  golden.faults.some((fault) => fault.method === "tools/list")
+    ? [{ method: "tools/list", tool: null, arguments: {}, stands: true }]
+    : [];
+
 export const courseCalls = (
   golden: GoldenCase,
   course: Course,
@@ -67,13 +72,10 @@ export const courseCalls = (
     toolCall(call.tool, call.arguments, false),
   );
   if (golden.caller === "read-only") {
-    return [
-      { method: "tools/list", tool: null, arguments: {}, stands: true },
-      ...tried,
-    ];
+    return [...listing(golden), ...tried];
   }
   return [
-    { method: "tools/list", tool: null, arguments: {}, stands: true },
+    ...listing(golden),
     ...(course.fields === undefined
       ? []
       : [

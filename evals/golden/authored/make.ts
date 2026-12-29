@@ -68,7 +68,7 @@ export const credit = (
 
 export const erase = (
   customer: string,
-  rule: Rule = rules.eraseProposed,
+  rule: Rule = rules.proposedFirst,
 ): ExpectedProposal => ({
   kind: "erase",
   customer,
