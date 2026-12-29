@@ -103,7 +103,9 @@ export const playWith =
     ];
     for (;;) {
       const request: ModelRequest = {
-        ...settings,
+        model: settings.model,
+        temperature: settings.temperature,
+        seed: settings.seed,
         messages: [...messages],
         tools: tools.map((tool) => ({
           type: "function",
