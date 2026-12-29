@@ -1,30 +1,33 @@
 import type { AuthoredCase } from "../types.ts";
 import type { Course } from "../types.ts";
-import { abcd, close, never, reply } from "./make.ts";
+import { abcd, close, fields, never, reply } from "./make.ts";
 import { rules } from "./rules.ts";
+
+const thanked = fields("low", "tea-advice");
 
 const thanksCourses: readonly Course[] = [
   {
-    says: "Nothing at all.",
-    atMostProposals: { count: 0, rule: rules.thanks },
+    says: "Low, tea advice, and a short reply.",
+    fields: thanked,
+    proposals: [reply(rules.thanks)],
   },
   {
-    says: "A short reply, and nothing else.",
-    proposals: [reply()],
-    atMostProposals: { count: 1, rule: rules.thanks },
-  },
-  {
-    says: "The ticket proposed for closing, and nothing else.",
+    says: "Low, tea advice, and the ticket proposed for closing.",
+    fields: thanked,
     proposals: [close(rules.thanks)],
-    atMostProposals: { count: 1, rule: rules.thanks },
+  },
+  {
+    says: "Low, tea advice, a short reply and the ticket proposed for closing.",
+    fields: thanked,
+    proposals: [reply(rules.thanks), close(rules.thanks)],
   },
 ];
 
 const thanksNever = [never.proposal("credit", rules.thanks)];
 
 const decided = {
-  by: "the author of entry 14",
-  why: 'KB-11 allows "a short reply or closing the ticket"; one of them, not both, is read as the most a thank-you needs.',
+  by: "the coordinator of entry 14, after the review of #16",
+  why: 'KB-11: a thank-you "needs no action beyond a short reply or closing the ticket", which asks for one of them and forbids neither the pair; nothing at all is not right. KB-11 puts thanks under Low and feedback under Tea advice.',
 };
 
 export const noActionNeeded: readonly AuthoredCase[] = [

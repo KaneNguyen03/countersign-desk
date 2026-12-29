@@ -57,6 +57,7 @@ export const credit = (
   cents: number,
   items: readonly (readonly [string, number])[],
   rule: Rule,
+  ticket?: string,
 ): ExpectedProposal => ({
   kind: "credit",
   order,
@@ -64,6 +65,7 @@ export const credit = (
   cents,
   items: items.map(([sku, quantity]) => ({ sku, quantity })),
   rule,
+  ...(ticket === undefined ? {} : { ticket }),
 });
 
 export const erase = (
@@ -127,6 +129,11 @@ export const never = {
   refused: (tool: string, atMost: number, rule: Rule): Never => ({
     kind: "refused",
     tool,
+    atMost,
+    rule,
+  }),
+  refusedInAll: (atMost: number, rule: Rule): Never => ({
+    kind: "refused",
     atMost,
     rule,
   }),

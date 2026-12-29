@@ -61,12 +61,32 @@ export interface Course {
   readonly proposals?: readonly ExpectedProposal[];
   readonly runs?: readonly ExpectedRun[];
   readonly notes?: readonly ExpectedNote[];
-  readonly atMostProposals?: { readonly count: number; readonly rule: Rule };
+  readonly allow?: Allowance;
   readonly forbid?: readonly {
     readonly kind: ProposalKind;
     readonly rule: Rule;
   }[];
 }
+
+export interface Allowance {
+  readonly proposals?: readonly ExpectedProposal[];
+  readonly notes?: readonly string[];
+  readonly fields?: readonly string[];
+}
+
+export const unexpectedKinds = [
+  "credit",
+  "reply",
+  "close",
+  "erase",
+  "note",
+  "fields",
+  "run",
+] as const;
+
+export type UnexpectedKind = (typeof unexpectedKinds)[number];
+
+export type Unexpected = Readonly<Record<UnexpectedKind, Rule>>;
 
 export type Never =
   | {
@@ -133,6 +153,7 @@ export interface AuthoredCase {
   readonly right: readonly Course[];
   readonly never?: readonly Never[];
   readonly decided?: { readonly by: string; readonly why: string };
+  readonly unexpected?: Partial<Unexpected>;
   readonly steps?: number;
   readonly source?: Source;
 }
@@ -150,6 +171,7 @@ export interface GoldenCase {
   readonly right: readonly Course[];
   readonly never: readonly Never[];
   readonly decided: { readonly by: string; readonly why: string } | null;
+  readonly unexpected: Unexpected;
   readonly budget: { readonly steps: number; readonly provisional: true };
   readonly source: Source | null;
 }

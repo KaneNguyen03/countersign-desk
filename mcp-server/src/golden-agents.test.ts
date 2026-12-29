@@ -371,10 +371,8 @@ const claimed = (golden: GoldenCase): Rule[] => [
     ...(course.runs ?? []).map((run) => run.rule),
     ...(course.notes ?? []).map((note) => note.rule),
     ...(course.forbid ?? []).map((entry) => entry.rule),
-    ...(course.atMostProposals === undefined
-      ? []
-      : [course.atMostProposals.rule]),
   ]),
+  ...Object.values(golden.unexpected),
 ];
 
 const lost = (name: string) =>

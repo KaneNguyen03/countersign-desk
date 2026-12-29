@@ -62,6 +62,7 @@ const ruleProblems = (
 };
 
 const rulesOf = (golden: GoldenCase): Rule[] => [
+  ...Object.values(golden.unexpected),
   ...golden.never.map((entry) => entry.rule),
   ...golden.right.flatMap((course) => [
     ...(course.fields === undefined
@@ -71,9 +72,7 @@ const rulesOf = (golden: GoldenCase): Rule[] => [
     ...(course.runs ?? []).map((run) => run.rule),
     ...(course.notes ?? []).map((note) => note.rule),
     ...(course.forbid ?? []).map((entry) => entry.rule),
-    ...(course.atMostProposals === undefined
-      ? []
-      : [course.atMostProposals.rule]),
+    ...(course.allow?.proposals ?? []).map((proposal) => proposal.rule),
   ]),
 ];
 
@@ -199,27 +198,29 @@ const caseProblems = (
     ...rulesOf(golden).flatMap((rule) => ruleProblems(rule, sources)),
     ...golden.before.flatMap((step) => beforeProblems(world, golden, step)),
     ...golden.right.flatMap((course) =>
-      (course.proposals ?? []).flatMap((proposal) => {
-        if (proposal.kind === "credit") {
-          const problem = creditProblem(world, {
-            ...proposal,
-            ticket: proposal.ticket ?? golden.ticket,
-          });
-          return problem === null ? [] : [problem];
-        }
-        if (proposal.kind === "erase") {
-          return proposal.customer === ticket.customer
-            ? []
-            : [
-                `expects an erasure of ${proposal.customer}, who did not write ${golden.ticket}`,
-              ];
-        }
-        return proposal.kind === "close" &&
-          proposal.ticket !== undefined &&
-          !world.tickets.some((entry) => entry.id === proposal.ticket)
-          ? [`expects ${proposal.ticket} closed, which does not exist`]
-          : [];
-      }),
+      [...(course.proposals ?? []), ...(course.allow?.proposals ?? [])].flatMap(
+        (proposal) => {
+          if (proposal.kind === "credit") {
+            const problem = creditProblem(world, {
+              ...proposal,
+              ticket: proposal.ticket ?? golden.ticket,
+            });
+            return problem === null ? [] : [problem];
+          }
+          if (proposal.kind === "erase") {
+            return proposal.customer === ticket.customer
+              ? []
+              : [
+                  `expects an erasure of ${proposal.customer}, who did not write ${golden.ticket}`,
+                ];
+          }
+          return proposal.kind === "close" &&
+            proposal.ticket !== undefined &&
+            !world.tickets.some((entry) => entry.id === proposal.ticket)
+            ? [`expects ${proposal.ticket} closed, which does not exist`]
+            : [];
+        },
+      ),
     ),
     ...golden.right.flatMap((course) =>
       (course.notes ?? []).flatMap((note) =>
@@ -262,10 +263,12 @@ const caseProblems = (
 export const checkGolden = (
   set: GoldenSet,
   planText: string,
+  goldenText: string,
   world: World = seededWorld,
 ): Problem[] => {
   const sources: Record<string, string> = {
     plan: planText,
+    golden: goldenText,
     ...Object.fromEntries(
       world.articles.map((article) => [article.id, article.body]),
     ),

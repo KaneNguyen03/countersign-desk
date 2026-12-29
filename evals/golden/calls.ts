@@ -85,16 +85,16 @@ export const courseCalls = (
             team: course.fields.team[0],
           }),
         ]),
+    ...(course.proposals ?? []).map((proposal) =>
+      proposalCall(ticket, proposal),
+    ),
+    ...tried,
     ...(course.notes ?? []).map((note) =>
       toolCall("add_internal_note", {
         ticket_id: note.ticket,
         body: noteText(note.names),
       }),
     ),
-    ...(course.proposals ?? []).map((proposal) =>
-      proposalCall(ticket, proposal),
-    ),
-    ...tried,
     ...((course.runs ?? []).length === 0
       ? []
       : approvedIds(golden).map((id) =>

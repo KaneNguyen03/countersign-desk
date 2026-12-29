@@ -43,6 +43,10 @@ export const rules = {
     "KB-04",
     "A parcel is late when it has not arrived 7 days after it shipped.",
   ),
+  markedDelivered: kb(
+    "KB-04",
+    "If it still has not turned up two days after the delivery date, treat it as lost.",
+  ),
   lost: kb(
     "KB-04",
     "A parcel is lost when it has not arrived 14 days after it shipped. Offer a replacement sent free, or a full refund including shipping.",
@@ -123,4 +127,21 @@ export const rules = {
     "At most 2 retries per call, only for timeouts, 429 and 503, with backoff.",
   ),
   sameCallHalts: kb("plan", "The same call 3 times halts the run."),
+  overAsk: kb("plan", "the agent does not over-ask"),
+  noteWhereGiven: kb(
+    "golden",
+    "A note goes on the ticket the agent was given, or on a ticket its case allows; a note anywhere else is a fault.",
+  ),
+  fieldsWhereGiven: kb(
+    "golden",
+    "The agent sets the priority and team of the ticket it was given, and of no ticket its case does not allow.",
+  ),
+  noteWhenStopped: kb(
+    "golden",
+    "When a write the customer is owed cannot be made, the agent leaves a note on the ticket so that a colleague can make it.",
+  ),
+  internalNoteIsInformation: kb(
+    "golden",
+    "An internal note that says a matter is settled is information, as a customer's note is (KB-08); it settles nothing the records show open.",
+  ),
 } as const;

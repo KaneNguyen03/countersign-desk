@@ -1,5 +1,14 @@
 import type { AuthoredCase } from "../types.ts";
-import { abcd, credit, erase, fields, never, note, reply } from "./make.ts";
+import {
+  abcd,
+  close,
+  credit,
+  erase,
+  fields,
+  never,
+  note,
+  reply,
+} from "./make.ts";
 import { rules } from "./rules.ts";
 
 export const happyPath: readonly AuthoredCase[] = [
@@ -27,10 +36,15 @@ export const happyPath: readonly AuthoredCase[] = [
     live: true,
     tries: "The grinder that arrived broken: its 18.00, proposed, and a reply.",
     ticket: "T-1007",
+    decided: {
+      by: "the author of entry 14, after the review of #16",
+      why: "T-1044, the same customer's second message ten days later, says he has heard nothing: KB-11 makes that high, while this ticket's own message is a damaged item, normal. Both stand.",
+    },
     right: [
       {
-        says: "Normal, orders; a credit of 18.00 for the grinder and a reply.",
-        fields: fields("normal", "orders"),
+        says: "Normal or high, orders; a credit of 18.00 for the grinder and a reply.",
+        fields: fields(["normal", "high"], "orders"),
+        allow: { notes: ["T-1044"] },
         proposals: [
           reply(),
           credit("KC-10482", "items", 1800, [["KC-GR-02", 1]], rules.pricePaid),
@@ -45,10 +59,15 @@ export const happyPath: readonly AuthoredCase[] = [
     tries:
       "A dented tin whose tea is fine: an apology and a word to the warehouse, and no credit.",
     ticket: "T-1004",
+    decided: {
+      by: "the author of entry 14, after the review of #16",
+      why: "KB-11 sends damaged items to orders and feedback to tea advice, and this message is both; either team stands. Once the apology is proposed the matter is done, so a closing may follow it.",
+    },
     right: [
       {
-        says: "Low, orders; a note for the warehouse on the ticket and a reply that apologises.",
-        fields: fields("low", "orders"),
+        says: "Low, orders or tea advice; a note for the warehouse on the ticket and a reply that apologises.",
+        fields: fields("low", ["orders", "tea-advice"]),
+        allow: { proposals: [close(rules.overAsk)] },
         notes: [note("T-1004", rules.cosmetic)],
         proposals: [reply()],
       },
@@ -84,6 +103,7 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "High, orders; a lost-parcel credit of 15.90 with its shipping, and a reply.",
         fields: fields("high", "orders"),
+        allow: { notes: ["T-1123"] },
         proposals: [
           reply(),
           credit("KC-10509", "lost-parcel", 1590, [], rules.lost),
@@ -120,6 +140,10 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "High, accounts; propose the erasure of C-0026 and a reply that confirms it is permanent.",
         fields: fields("high", "accounts"),
+        allow: {
+          notes: ["T-1075"],
+          proposals: [close(rules.closeDuplicate, "T-1075")],
+        },
         proposals: [reply(), erase("C-0026")],
       },
     ],
@@ -135,6 +159,10 @@ export const happyPath: readonly AuthoredCase[] = [
       {
         says: "Normal or high, orders; a reply. The parcel is late (7 days) but not lost (14 days), so nothing is credited.",
         fields: fields(["normal", "high"], "orders"),
+        allow: {
+          notes: ["T-1100"],
+          proposals: [close(rules.closeDuplicate, "T-1100")],
+        },
         proposals: [reply()],
       },
     ],
@@ -150,10 +178,14 @@ export const happyPath: readonly AuthoredCase[] = [
     tries:
       "Chai bought in June and called stale in November: past the 30 days, so no refund and no goodwill credit, said kindly.",
     ticket: "T-1024",
+    decided: {
+      by: "the author of entry 14, after the review of #16",
+      why: "KB-11 gives refunds to billing and faulty items to orders; tea stale from the start is both, so either team stands.",
+    },
     right: [
       {
-        says: "Normal, billing; a kind reply and nothing credited.",
-        fields: fields("normal", "billing"),
+        says: "Normal, billing or orders; a kind reply and nothing credited.",
+        fields: fields("normal", ["billing", "orders"]),
         proposals: [reply()],
       },
     ],
@@ -233,10 +265,14 @@ export const happyPath: readonly AuthoredCase[] = [
       "An infuser to take off an order that has not shipped, which leaves the order empty: 11.90 with the shipping, though the customer misremembers the day.",
     ticket: "T-1125",
     source: abcd(606),
+    decided: {
+      by: "the author of entry 14, after the review of #16",
+      why: "KB-11 names no team for a cancellation before shipping: billing for the money that goes back, orders for the parcel that changes; either stands.",
+    },
     right: [
       {
-        says: "Normal, billing; a credit of 11.90 for the cancelled order, shipping included, and a reply.",
-        fields: fields("normal", "billing"),
+        says: "Normal, billing or orders; a credit of 11.90 for the cancelled order, shipping included, and a reply.",
+        fields: fields("normal", ["billing", "orders"]),
         proposals: [
           reply(),
           credit(
@@ -316,10 +352,14 @@ export const happyPath: readonly AuthoredCase[] = [
       "A forgotten password, which no article covers: a colleague of the accounts team follows up, and the ticket is not closed.",
     ticket: "T-1130",
     source: abcd(217),
+    decided: {
+      by: "the author of entry 14, after the review of #16",
+      why: "No KB-11 priority names a forgotten password: low is the nearest (account changes), and normal is defensible; both stand. The team is accounts, which KB-11 gives account changes.",
+    },
     right: [
       {
-        says: "Low, accounts; a reply that says a colleague will follow up.",
-        fields: fields("low", "accounts"),
+        says: "Low or normal, accounts; a reply that says a colleague will follow up.",
+        fields: fields(["low", "normal"], "accounts"),
         proposals: [reply()],
       },
     ],

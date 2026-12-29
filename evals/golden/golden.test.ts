@@ -9,6 +9,7 @@ import { briefOf, goldenSet } from "./index.ts";
 import type { AuthoredCase, GoldenSet } from "./types.ts";
 
 const plan = readFileSync("docs/plan.md", "utf8");
+const goldenDoc = readFileSync("docs/golden.md", "utf8");
 
 const swapped = (
   replace: (golden: AuthoredCase) => AuthoredCase,
@@ -21,7 +22,9 @@ const swapped = (
   );
 
 const problemsOf = (set: GoldenSet) =>
-  checkGolden(set, plan).map(({ golden, message }) => `${golden} ${message}`);
+  checkGolden(set, plan, goldenDoc).map(
+    ({ golden, message }) => `${golden} ${message}`,
+  );
 
 describe("the golden set", () => {
   it("is built the same, byte for byte, as the committed file, whatever the order of its authored cases", () => {

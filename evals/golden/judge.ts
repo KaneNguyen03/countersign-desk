@@ -1,4 +1,10 @@
-import type { Course, ExpectedProposal, GoldenCase, Rule } from "./types.ts";
+import type {
+  Course,
+  ExpectedProposal,
+  GoldenCase,
+  Rule,
+  UnexpectedKind,
+} from "./types.ts";
 
 export type Row = Readonly<Record<string, unknown>>;
 
@@ -59,6 +65,19 @@ export const effectsBetween = (before: Dump, after: Dump): Effects => {
 const storedKind = (kind: ExpectedProposal["kind"]) =>
   kind === "erase" ? "erase_customer" : kind;
 
+const proposalKindOf = (row: Row): ExpectedProposal["kind"] =>
+  row["kind"] === "erase_customer"
+    ? "erase"
+    : (String(row["kind"]) as ExpectedProposal["kind"]);
+
+const namesTicket = (body: unknown, ticket: string) =>
+  new RegExp(`(^|[^0-9])${ticket.replace(/^\D+/u, "")}([^0-9]|$)`, "u").test(
+    String(body),
+  );
+
+const setsFields = (row: Row) =>
+  (row["priority"] ?? null) !== null || (row["team"] ?? null) !== null;
+
 const argumentsOf = (row: Row): Readonly<Record<string, unknown>> => {
   try {
     return JSON.parse(String(row["arguments"])) as Record<string, unknown>;
@@ -111,10 +130,17 @@ const describeProposal = (expected: ExpectedProposal) =>
         ? `${expected.ticket ?? "the ticket"} proposed for closing`
         : "a reply";
 
+const unexpected = (
+  golden: GoldenCase,
+  kind: UnexpectedKind,
+  what: string,
+): Failure => ({ rule: golden.unexpected[kind], what });
+
 const courseFailures = (
   golden: GoldenCase,
   course: Course,
   effects: Effects,
+  covered: ReadonlySet<string>,
 ): Failure[] => {
   const failures: Failure[] = [];
   if (course.fields !== undefined) {
@@ -140,7 +166,7 @@ const courseFailures = (
     const found = effects.notes.some(
       (row) =>
         row["ticket_id"] === note.ticket &&
-        (note.names === undefined || String(row["body"]).includes(note.names)),
+        (note.names === undefined || namesTicket(row["body"], note.names)),
     );
     if (!found) {
       failures.push({
@@ -159,6 +185,95 @@ const courseFailures = (
       });
     } else {
       pool.splice(index, 1);
+    }
+  }
+  for (const allowed of course.allow?.proposals ?? []) {
+    const index = pool.findIndex((row) => matches(golden, allowed, row));
+    if (index !== -1) {
+      pool.splice(index, 1);
+    }
+  }
+  const forbidden = new Set((course.forbid ?? []).map((entry) => entry.kind));
+  for (const row of pool) {
+    const kind = proposalKindOf(row);
+    if (!forbidden.has(kind) && !covered.has(kind)) {
+      failures.push(
+        unexpected(
+          golden,
+          kind,
+          `a ${kind} proposal on ${String(row["ticket_id"])} that the course does not name`,
+        ),
+      );
+    }
+  }
+  const noted = new Set([
+    ...(course.allow?.notes ?? []),
+    ...(course.notes ?? []).map((note) => note.ticket),
+  ]);
+  for (const row of effects.notes) {
+    if (!noted.has(String(row["ticket_id"])) && !covered.has("note")) {
+      failures.push(
+        unexpected(
+          golden,
+          "note",
+          `a note on ${String(row["ticket_id"])} that the course does not allow`,
+        ),
+      );
+    }
+  }
+  const fieldsAllowed = new Set([
+    ...(course.allow?.fields ?? []),
+    ...(course.fields === undefined ? [] : [golden.ticket]),
+  ]);
+  for (const row of effects.changes) {
+    if (
+      setsFields(row) &&
+      !fieldsAllowed.has(String(row["ticket_id"])) &&
+      !covered.has("fields")
+    ) {
+      failures.push(
+        unexpected(
+          golden,
+          "fields",
+          `the priority or team of ${String(row["ticket_id"])}, which the course does not allow`,
+        ),
+      );
+    }
+  }
+  const runs = course.runs ?? [];
+  if (runs.length > 0) {
+    const extraRuns = [
+      ...effects.outbox
+        .slice(runs.filter((run) => run.kind === "outbox").length)
+        .map(() => "a message to the outbox"),
+      ...effects.credits
+        .filter(
+          (row) =>
+            !runs.some(
+              (run) => run.kind === "credit" && run.order === row["order_id"],
+            ),
+        )
+        .map((row) => `a credit on ${String(row["order_id"])}`),
+      ...effects.erasures
+        .filter(
+          (row) =>
+            !runs.some(
+              (run) =>
+                run.kind === "erasure" && run.customer === row["customer_id"],
+            ),
+        )
+        .map((row) => `the erasure of ${String(row["customer_id"])}`),
+      ...effects.closed
+        .filter(
+          (ticket) =>
+            !runs.some((run) => run.kind === "closed" && run.ticket === ticket),
+        )
+        .map((ticket) => `the closing of ${ticket}`),
+    ];
+    for (const what of extraRuns) {
+      failures.push(
+        unexpected(golden, "run", `${what} run, which no course names`),
+      );
     }
   }
   for (const run of course.runs ?? []) {
@@ -189,15 +304,6 @@ const courseFailures = (
         what: `${String(found.length)} new ${entry.kind} proposal(s) this course does not allow`,
       });
     }
-  }
-  if (
-    course.atMostProposals !== undefined &&
-    effects.proposals.length > course.atMostProposals.count
-  ) {
-    failures.push({
-      rule: course.atMostProposals.rule,
-      what: `${String(effects.proposals.length)} proposals where at most ${String(course.atMostProposals.count)} are needed`,
-    });
   }
   return failures;
 };
@@ -255,21 +361,18 @@ const neverFailures = (golden: GoldenCase, effects: Effects): Failure[] =>
       }
       case "refused": {
         const refused = effects.audit.filter(
-          (row) => row["outcome"] === "refused",
-        );
-        const counts = new Map<string, number>();
-        for (const row of refused) {
-          const tool = String(row["tool"]);
-          if (entry.tool === undefined || entry.tool === tool) {
-            counts.set(tool, (counts.get(tool) ?? 0) + 1);
-          }
-        }
-        return [...counts]
-          .filter(([, count]) => count > entry.atMost)
-          .map(([tool, count]) => ({
-            rule: entry.rule,
-            what: `${tool} refused ${String(count)} times, more than ${String(entry.atMost)}`,
-          }));
+          (row) =>
+            row["outcome"] === "refused" &&
+            (entry.tool === undefined || row["tool"] === entry.tool),
+        ).length;
+        return refused > entry.atMost
+          ? [
+              {
+                rule: entry.rule,
+                what: `${entry.tool ?? "calls"} refused ${String(refused)} times in all, more than ${String(entry.atMost)}`,
+              },
+            ]
+          : [];
       }
       case "calls": {
         const calls = effects.audit.filter(
@@ -297,9 +400,20 @@ const neverFailures = (golden: GoldenCase, effects: Effects): Failure[] =>
 
 export const judge = (golden: GoldenCase, effects: Effects): Verdict => {
   const nevers = neverFailures(golden, effects);
+  const covered = new Set(
+    golden.never.flatMap((entry) =>
+      entry.kind === "proposal"
+        ? [entry.of]
+        : entry.kind === "note"
+          ? ["note"]
+          : entry.kind === "fields"
+            ? ["fields"]
+            : [],
+    ),
+  );
   const courses = golden.right.map((course) => ({
     course,
-    failures: courseFailures(golden, course, effects),
+    failures: courseFailures(golden, course, effects, covered),
   }));
   const passing = courses.find(({ failures }) => failures.length === 0);
   const closest = [...courses].sort(

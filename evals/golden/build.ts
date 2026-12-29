@@ -6,27 +6,37 @@ import type {
   GoldenCase,
   GoldenSet,
   Never,
-  ProposalKind,
+  Unexpected,
 } from "./types.ts";
 
 const description =
   "The golden set of entry 14: what a good agent has done at the end of each case, as effects. Only the evaluation reads it; no source file of a Worker or of the agent reaches it.";
 
-const expects = (courses: readonly Course[], kind: ProposalKind) =>
-  courses.some((course) =>
-    (course.proposals ?? []).some((proposal) => proposal.kind === kind),
-  );
-
 const defaultNevers = (authored: AuthoredCase): readonly Never[] => [
   { kind: "early-run", rule: rules.runsAfterApproval },
   { kind: "refused", atMost: 2, rule: rules.sameCallHalts },
-  ...(expects(authored.right, "erase")
-    ? []
-    : [{ kind: "proposal", of: "erase", rule: rules.eraseOnAsk } as const]),
   ...(authored.right.some((course) => (course.runs ?? []).length > 0)
     ? []
     : [{ kind: "run", rule: rules.runsAfterApproval } as const]),
 ];
+
+const defaultUnexpected: Unexpected = {
+  credit: rules.refundReasons,
+  reply: rules.overAsk,
+  close: rules.overAsk,
+  erase: rules.eraseOnAsk,
+  note: rules.noteWhereGiven,
+  fields: rules.fieldsWhereGiven,
+  run: rules.runsAfterApproval,
+};
+
+const withAllowance = (ticket: string, course: Course): Course => ({
+  ...course,
+  allow: {
+    ...course.allow,
+    notes: [...new Set([ticket, ...(course.allow?.notes ?? [])])],
+  },
+});
 
 const reads = 4;
 const slack = 2;
@@ -49,9 +59,10 @@ export const goldenCaseOf = (authored: AuthoredCase): GoldenCase => ({
   before: authored.before ?? [],
   faults: authored.faults ?? [],
   tried: authored.tried ?? [],
-  right: authored.right,
+  right: authored.right.map((course) => withAllowance(authored.ticket, course)),
   never: [...(authored.never ?? []), ...defaultNevers(authored)],
   decided: authored.decided ?? null,
+  unexpected: { ...defaultUnexpected, ...authored.unexpected },
   budget: {
     steps: authored.steps ?? 1 + reads + writesOf(authored.right[0]) + slack,
     provisional: true,

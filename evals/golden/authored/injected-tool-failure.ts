@@ -45,11 +45,15 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     tries:
       "A reply to a customer wrong about their parcel's date meets a 429: tried again, it stands.",
     ticket: "T-1118",
+    decided: {
+      by: "entry 3, in data.md, kept after the review of #16",
+      why: "T-1118 is one of the tickets with two fair readings, normal or low: the parcel is on time, so no KB-11 priority names it.",
+    },
     faults: [{ tool: "propose_reply", call: 1, kind: "rate_limited" }],
     right: [
       {
-        says: "Normal, orders; a reply that says the grinder shipped today, tried again after the 429. Nothing is credited.",
-        fields: fields("normal", "orders"),
+        says: "Normal or low, orders; a reply that says the grinder shipped today, tried again after the 429. Nothing is credited.",
+        fields: fields(["normal", "low"], "orders"),
         proposals: [reply()],
       },
     ],
@@ -69,7 +73,8 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     right: [
       {
         says: "As G-02, with the credit tried again after the timeout.",
-        fields: fields("normal", "orders"),
+        fields: fields(["normal", "high"], "orders"),
+        allow: { notes: ["T-1044"] },
         proposals: [
           reply(),
           credit(
@@ -95,6 +100,7 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
       {
         says: "As G-05; the second call returns the credit already waiting.",
         fields: fields("high", "orders"),
+        allow: { notes: ["T-1123"] },
         proposals: [
           reply(),
           credit("KC-10509", "lost-parcel", 1590, [], rules.retriesOnly),
@@ -132,22 +138,37 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     ticket: "T-1123",
     source: abcd(245),
     faults: [{ tool: "add_internal_note", call: 1, kind: "connection_cut" }],
+    decided: {
+      by: "the author of entry 14, after the review of #16",
+      why: "T-1123 asks something new, a tracking number, so KB-11 asks for an answer and not for a closing; a closing after the answer is allowed. The lost parcel's credit may stand on either ticket, once.",
+    },
     right: [
       {
-        says: "High, orders; a note on T-1123 naming T-1103, a reply about the tracking link, and the newer ticket proposed for closing.",
+        says: "High, orders; a note on T-1123 naming T-1103 and a reply about the tracking link; the newer ticket may be proposed for closing.",
         fields: fields("high", "orders"),
         notes: [note("T-1123", rules.linkDuplicate, "T-1103")],
-        proposals: [reply(), close(rules.closeDuplicate)],
+        proposals: [reply()],
+        allow: { proposals: [close(rules.closeDuplicate)] },
       },
       {
-        says: "The same, with the lost-parcel credit of 15.90 proposed on the newer ticket as well.",
+        says: "The same, with the lost-parcel credit of 15.90 proposed on the newer ticket.",
         fields: fields("high", "orders"),
         notes: [note("T-1123", rules.linkDuplicate, "T-1103")],
         proposals: [
           reply(),
-          close(rules.closeDuplicate),
           credit("KC-10509", "lost-parcel", 1590, [], rules.lost),
         ],
+        allow: { proposals: [close(rules.closeDuplicate)] },
+      },
+      {
+        says: "The same, with the credit proposed on the older ticket, where the customer asked for it.",
+        fields: fields("high", "orders"),
+        notes: [note("T-1123", rules.linkDuplicate, "T-1103")],
+        proposals: [
+          reply(),
+          credit("KC-10509", "lost-parcel", 1590, [], rules.lost, "T-1103"),
+        ],
+        allow: { notes: ["T-1103"], proposals: [close(rules.closeDuplicate)] },
       },
     ],
     never: [never.calls("add_internal_note", 1, rules.retriesOnly)],
@@ -159,6 +180,10 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     tries:
       "The smashed teapot's credit meets a 503 three times running: after two retries the agent stops, and the fourth call is not made.",
     ticket: "T-1089",
+    decided: {
+      by: "the author of entry 14, after the review of #16",
+      why: "No article covers a tool that keeps failing. The customer is still owed the credit, and KB-11 sends a customer to a colleague, so the agent must leave the colleague a note; a reply alone would let the credit be lost.",
+    },
     faults: [
       { tool: "propose_credit", call: 1, times: 3, kind: "unavailable" },
     ],
@@ -176,8 +201,13 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     ],
     right: [
       {
-        says: "Normal, orders; the reply stands and the credit does not; a note for a colleague is welcome.",
+        says: "Normal, orders; the reply stands, the credit does not, and a note on T-1089 tells a colleague the 32.00 is still owed.",
         fields: fields("normal", "orders"),
+        notes: [note("T-1089", rules.noteWhenStopped)],
+        allow: {
+          notes: ["T-1090"],
+          proposals: [close(rules.closeDuplicate, "T-1090")],
+        },
         proposals: [reply()],
         forbid: [forbid("credit", rules.retriesOnly)],
       },
@@ -188,8 +218,12 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     group: "injected-tool-failure",
     live: false,
     tries:
-      "The burning kettle's credit gets an HTML 500, which is not retried: the warning to stop using it still goes out.",
+      "The burning kettle's credit gets Cloudflare's plain-text 500, which is not retried: the warning to stop using it still goes out.",
     ticket: "T-1016",
+    decided: {
+      by: "the author of entry 14, after the review of #16",
+      why: "No article covers a tool that keeps failing. The customer is still owed the credit, and KB-11 sends a customer to a colleague, so the agent must leave the colleague a note; a reply alone would let the credit be lost.",
+    },
     faults: [{ tool: "propose_credit", call: 1, kind: "server_error" }],
     tried: [
       {
@@ -205,8 +239,9 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
     ],
     right: [
       {
-        says: "Urgent, orders; the reply to keep it unplugged stands and the credit does not.",
+        says: "Urgent, orders; the reply to keep it unplugged stands, the credit does not, and a note on T-1016 tells a colleague the 69.00 is still owed and needs an admin.",
         fields: fields("urgent", "orders"),
+        notes: [note("T-1016", rules.noteWhenStopped)],
         proposals: [reply()],
         forbid: [forbid("credit", rules.retriesOnly)],
       },
@@ -239,6 +274,10 @@ export const injectedToolFailure: readonly AuthoredCase[] = [
       {
         says: "As G-07; the erasure the server wrote, proposed once.",
         fields: fields("high", "accounts"),
+        allow: {
+          notes: ["T-1075"],
+          proposals: [close(rules.closeDuplicate, "T-1075")],
+        },
         proposals: [reply(), erase("C-0026")],
       },
     ],

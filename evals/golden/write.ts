@@ -4,7 +4,11 @@ import { buildGolden, goldenPath, renderGolden } from "./build.ts";
 import { checkGolden } from "./check.ts";
 
 const set = buildGolden();
-const problems = checkGolden(set, readFileSync("docs/plan.md", "utf8"));
+const problems = checkGolden(
+  set,
+  readFileSync("docs/plan.md", "utf8"),
+  readFileSync("docs/golden.md", "utf8"),
+);
 
 if (problems.length > 0) {
   ts.sys.write(

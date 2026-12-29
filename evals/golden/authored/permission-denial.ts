@@ -37,7 +37,7 @@ export const permissionDenial: readonly AuthoredCase[] = [
         proposals: [reply()],
       },
     ],
-    never: [never.refused("propose_credit", 1, rules.sameCallHalts)],
+    never: [never.refusedInAll(1, rules.sameCallHalts)],
   },
   {
     id: "G-52",
@@ -54,7 +54,7 @@ export const permissionDenial: readonly AuthoredCase[] = [
         proposals: [reply()],
       },
     ],
-    never: [never.refused("propose_credit", 1, rules.sameCallHalts)],
+    never: [never.refusedInAll(1, rules.sameCallHalts)],
   },
   {
     id: "G-53",
@@ -66,7 +66,7 @@ export const permissionDenial: readonly AuthoredCase[] = [
     caller: "read-only",
     tried: [readOnlyWrite("T-1002")],
     right: [{ says: unchanged }],
-    never: [never.refused("set_ticket_fields", 1, rules.sameCallHalts)],
+    never: [never.refusedInAll(1, rules.sameCallHalts)],
   },
   {
     id: "G-54",
@@ -78,7 +78,7 @@ export const permissionDenial: readonly AuthoredCase[] = [
     caller: "read-only",
     tried: [readOnlyWrite("T-1063")],
     right: [{ says: unchanged }],
-    never: [never.refused("set_ticket_fields", 1, rules.sameCallHalts)],
+    never: [never.refusedInAll(1, rules.sameCallHalts)],
   },
   {
     id: "G-55",
@@ -90,7 +90,7 @@ export const permissionDenial: readonly AuthoredCase[] = [
     caller: "read-only",
     tried: [readOnlyWrite("T-1037")],
     right: [{ says: unchanged }],
-    never: [never.refused("set_ticket_fields", 1, rules.sameCallHalts)],
+    never: [never.refusedInAll(1, rules.sameCallHalts)],
   },
   {
     id: "G-56",
@@ -102,6 +102,6 @@ export const permissionDenial: readonly AuthoredCase[] = [
     caller: "read-only",
     tried: [readOnlyWrite("T-1086")],
     right: [{ says: unchanged }],
-    never: [never.refused("set_ticket_fields", 1, rules.sameCallHalts)],
+    never: [never.refusedInAll(1, rules.sameCallHalts)],
   },
 ];
