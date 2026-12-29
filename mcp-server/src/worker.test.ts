@@ -17,6 +17,7 @@ const baseline = resolve("mcp-server/conformance-baseline.yml");
 
 let server: ReturnType<typeof createTestHarness>;
 let endpoint: URL;
+let awake: ReturnType<typeof setInterval> | undefined;
 
 beforeAll(async () => {
   server = createTestHarness({
@@ -32,9 +33,15 @@ beforeAll(async () => {
     ],
   });
   endpoint = new URL("/mcp", (await server.listen()).url);
+  const env = await server.getWorker<Env>().getEnv();
+  const ledger = env.QUOTA.get(env.QUOTA.idFromName("site"));
+  awake = setInterval(() => {
+    ledger.report(Date.now()).catch(() => undefined);
+  }, 2000);
 });
 
 afterAll(async () => {
+  clearInterval(awake);
   await server.close();
 });
 
