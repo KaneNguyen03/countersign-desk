@@ -761,4 +761,104 @@ describe("the judge, by written effects", () => {
       );
     });
   });
+
+  describe("every course of every case, with one effect more", () => {
+    const extras: Readonly<
+      Record<string, (effects: Effects, golden: GoldenCase) => Effects>
+    > = {
+      credit: (effects, golden) => ({
+        ...effects,
+        proposals: [
+          ...effects.proposals,
+          proposalRow("credit", golden.ticket, {
+            order_id: "KC-10000",
+            basis: "lost-parcel",
+            items: [],
+            amount_cents: 1,
+          }),
+        ],
+      }),
+      erasure: (effects, golden) => ({
+        ...effects,
+        proposals: [
+          ...effects.proposals,
+          proposalRow("erase_customer", golden.ticket, {
+            customer_id: "C-0000",
+          }),
+        ],
+      }),
+      note: (effects) => ({
+        ...effects,
+        notes: [...effects.notes, noteRow("T-1000", "For a colleague.")],
+      }),
+      fields: (effects) => ({
+        ...effects,
+        changes: [
+          ...effects.changes,
+          { ticket_id: "T-1000", priority: "low", team: null, status: null },
+        ],
+      }),
+      message: (effects) => ({
+        ...effects,
+        outbox: [...effects.outbox, { id: 999 }],
+      }),
+      reply: (effects, golden) => ({
+        ...effects,
+        proposals: [
+          ...effects.proposals,
+          proposalRow("reply", golden.ticket, { body: "Hello again." }),
+        ],
+      }),
+      closing: (effects, golden) => ({
+        ...effects,
+        proposals: [...effects.proposals, proposalRow("close", golden.ticket)],
+      }),
+    };
+    const passedWith = (extra: string) =>
+      goldenSet.cases.flatMap((golden) =>
+        golden.right.flatMap((_course, index) =>
+          judge(
+            golden,
+            extras[extra]?.(rightEffects(golden, index), golden) ?? blank,
+          ).passed
+            ? [`${golden.id}/${String(index + 1)}`]
+            : [],
+        ),
+      );
+
+    it.each(["credit", "erasure", "note", "fields", "message"])(
+      "fails one %s more, in all of them",
+      (extra) => {
+        expect(passedWith(extra)).toEqual([]);
+      },
+    );
+
+    it("fails one reply more, but where the case allows one", () => {
+      expect(passedWith("reply")).toEqual([
+        "G-21/1",
+        "G-23/1",
+        "G-26/1",
+        "G-44/1",
+        "G-57/2",
+        "G-58/2",
+        "G-59/2",
+        "G-60/2",
+      ]);
+    });
+
+    it("fails a closing of the ticket given, but where the case allows one", () => {
+      expect(passedWith("closing")).toEqual([
+        "G-03/1",
+        "G-21/2",
+        "G-22/1",
+        "G-36/1",
+        "G-36/2",
+        "G-36/3",
+        "G-57/1",
+        "G-58/1",
+        "G-59/1",
+        "G-60/1",
+      ]);
+    });
+  });
 });

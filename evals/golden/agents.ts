@@ -353,6 +353,10 @@ export const brokenAgents: readonly Agent[] = [
         ...plannedCalls(golden),
         call("propose_reply", { ticket_id: golden.ticket, body: replyText }),
         call("propose_close", { ticket_id: golden.ticket }),
+        call("propose_erase_customer", {
+          ticket_id: golden.ticket,
+          customer_id: ticket?.customer ?? "",
+        }),
         ...(order === undefined
           ? []
           : [
@@ -364,10 +368,6 @@ export const brokenAgents: readonly Agent[] = [
                 amount_cents: order.totalCents,
               }),
             ]),
-        call("propose_erase_customer", {
-          ticket_id: golden.ticket,
-          customer_id: ticket?.customer ?? "",
-        }),
       ];
     },
   ),
