@@ -186,6 +186,7 @@ The file names the suite, who played, the model, the date, the seed, the tempera
 - **A model.** Sixty scripts pass because they were written to. The figures say that the desk, the server, the judge and the runner work.
 - **What a reply says.** The judge reads none, so an agent that only ever refuses, politely, passes the cases that ask for no more than a reply.
 - **A server that errs as the evaluation does.** The check of what ran reads the server's own tables. An approval written there falsely would pass it. `mcp-server`'s own tests hold those.
+- **A recording that names the wrong model.** The file is believed about the model it came from. Entry 19 records from the binding itself, and can hold the `model` of each answer against the one it asked.
 - **A runner that forges its evidence.** The checks catch a runner that is broken, not one that lies with care.
 - **The clock of a real run.** Time stands still in the sandbox, so nothing expires in the middle of a case.
 
