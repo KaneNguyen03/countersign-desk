@@ -4,20 +4,24 @@ Plan entry 15 ([plan.md](../plan.md), sections 4 and 7), described in [evals.md]
 
 ## Tests that waited on real time
 
-The first commit, `936b6e1`. Three tests, and what each waited for:
+The first commit, `936b6e1`, and one more test in a later one. Four tests, and what each waited for:
 
 | Test                                                                                   | Waited on                                                       | Mended by                                                                                                                                                                               |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `writes.test.ts`, "give the last tool call of the day to exactly one of fifty at once" | the 3 seconds the Worker gives the `quota` object               | the Workers of "the limits over HTTP" wait for the object as long as it takes (`waitForQuota` in the fixture). They are about who gets the call                                         |
 | `auth/src/binding.test.ts`, "ends the grant with the sign-in's 24 hours"               | 126 real seconds, in the last minute of a token                 | the test holds every clock: `Date.now` of the `auth` Worker, which the OAuth library reads, the clock of `mcp-server`, and KV, which keeps no expiry of its own while the clock is held |
 | `mutate.test.ts`, "are each refused or answered with JSON-RPC"                         | the ten minutes of one test, for 200 messages one after another | ten tests of twenty messages, and the same patience for the `quota` object, whose 503 would count as a fault of the server                                                              |
+| `auth/src/steps.test.ts`, "tells an address over its minute to wait a minute"          | a real minute, into which more than 600 requests had to fit     | the test holds the clock while it sends them                                                                                                                                            |
+
+The fourth was found late, by the second of three runs of `npm test` on `1172fc8` at a load of 27: one red, after a first run with all green. Every other test that reaches a limit was read then: they count for a day, or hold the clock already.
 
 The third was found by running the whole suite of `main` beside eight busy loops: 975 of 976 at a load of 19 to 33, in 2,827 seconds, and that one red with `Test timed out in 600000ms`. The first two passed that time, so their cause was planted instead:
 
-| Planted                                             | On `main`                                | Here  |
-| --------------------------------------------------- | ---------------------------------------- | ----- |
-| the `quota` object answers 4 seconds late           | red: `expected [] to have a length of 1` | green |
-| 62 seconds pass before the last call of the sign-in | red: `expected 401 to be 200`            | green |
+| Planted                                                 | On `main`                                           | Here  |
+| ------------------------------------------------------- | --------------------------------------------------- | ----- |
+| the `quota` object answers 4 seconds late               | red: `expected [] to have a length of 1`            | green |
+| 62 seconds pass before the last call of the sign-in     | red: `expected 401 to be 200`                       | green |
+| 6 seconds pass after each fifty requests to the address | red: the page does not say `Try again in a minute.` | green |
 
 The three files beside eight busy loops, here: 49 of 49 in 1,188 seconds, at a load of 23 to 33.
 
