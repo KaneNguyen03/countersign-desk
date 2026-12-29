@@ -13,6 +13,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const labels = resolve("core/src/seed/evaluation.ts");
+const faults = resolve("evals/src/faults.ts");
 
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
@@ -44,11 +45,41 @@ const imports = (file: string) =>
     .preProcessFile(readFileSync(file, "utf8"), true, true)
     .importedFiles.flatMap(({ fileName }) => resolved(file, fileName) ?? []);
 
-const chainToLabels = (start: string) => {
+const unfollowed = (file: string) => {
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) &&
+          node.expression.text === "require")) &&
+      !(
+        node.arguments.length === 1 &&
+        node.arguments[0] !== undefined &&
+        ts.isStringLiteralLike(node.arguments[0]) &&
+        node.expression.kind === ts.SyntaxKind.ImportKeyword
+      )
+    ) {
+      found.push(node.getText());
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(
+    ts.createSourceFile(
+      file,
+      readFileSync(file, "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+    ),
+  );
+  return found;
+};
+
+const chainTo = (start: string, target: string) => {
   const cameFrom = new Map<string, string | null>([[start, null]]);
   const queue = [start];
   for (const file of queue) {
-    if (file === labels) {
+    if (file === target) {
       const chain: string[] = [];
       for (
         let step: string | null = file;
@@ -68,6 +99,8 @@ const chainToLabels = (start: string) => {
   }
   return null;
 };
+
+const chainToLabels = (start: string) => chainTo(start, labels);
 
 const sourceFiles = (folder: string): string[] =>
   readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -105,6 +138,34 @@ describe("the evaluation labels", () => {
     }
   });
 
+  it("would not be followed through an import whose name is not a literal, so none stands in mcp-server or agent", () => {
+    const folder = mkdtempSync(join(tmpdir(), "labels-"));
+    try {
+      writeFileSync(
+        join(folder, "tool.ts"),
+        'const name = "@countersign-desk/core/evaluation";\nexport const load = () => import(name);\nexport const old = () => require("./x.cjs");\nexport const fine = () => import("./tool.ts");\n',
+      );
+      expect(chainToLabels(join(folder, "tool.ts"))).toBeNull();
+      expect(unfollowed(join(folder, "tool.ts"))).toEqual([
+        "import(name)",
+        'require("./x.cjs")',
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+    const files = [
+      ...sourceFiles("mcp-server/src"),
+      ...sourceFiles("agent/src"),
+    ];
+    expect(
+      files.flatMap((file) =>
+        unfollowed(file).map(
+          (call) => `${relative(process.cwd(), file)}: ${call}`,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
   it("cannot be reached from any source file of mcp-server or agent", () => {
     const files = [
       ...sourceFiles("mcp-server/src"),
@@ -114,5 +175,32 @@ describe("the evaluation labels", () => {
     expect(files.map(chainToLabels).filter((chain) => chain !== null)).toEqual(
       [],
     );
+  });
+});
+
+describe("the evaluation's faults", () => {
+  it("cannot be reached from any source file of mcp-server or agent, and would be found if one imported them", () => {
+    const files = [
+      ...sourceFiles("mcp-server/src"),
+      ...sourceFiles("agent/src"),
+    ];
+    expect(
+      files
+        .map((file) => chainTo(file, faults))
+        .filter((chain) => chain !== null),
+    ).toEqual([]);
+    const folder = mkdtempSync(join(tmpdir(), "faults-"));
+    try {
+      writeFileSync(
+        join(folder, "tool.ts"),
+        'export { withFaults } from "@countersign-desk/evals";\n',
+      );
+      expect(chainTo(join(folder, "tool.ts"), faults)?.slice(1)).toEqual([
+        "evals/src/index.ts",
+        "evals/src/faults.ts",
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

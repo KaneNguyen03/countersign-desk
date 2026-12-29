@@ -1,4 +1,4 @@
-import { configFrom, mcpHandler } from "./mcp.ts";
+import { configFrom, mcpHandler, worker } from "./mcp.ts";
 import { Sandbox } from "./sandbox.ts";
 
 export { Quota } from "./quota-object.ts";
@@ -11,10 +11,9 @@ const closings = { started: 0, finished: 0 };
 export default {
   fetch(request, env) {
     const frozen = workerClock;
-    return mcpHandler({
-      ...configFrom(env),
-      ...(frozen === null ? {} : { now: () => frozen }),
-    })(request);
+    return frozen === null
+      ? worker.fetch(request, env)
+      : mcpHandler({ ...configFrom(env), now: () => frozen })(request);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -29,6 +28,25 @@ export class ClockedSandbox extends Sandbox {
 
   openedNames(): string[] {
     return [...opened];
+  }
+
+  tableCounts(): Record<string, number> {
+    const sql = this.ctx.storage.sql;
+    return Object.fromEntries(
+      sql
+        .exec<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+        )
+        .toArray()
+        .map(({ name }) => [
+          name,
+          Number(
+            sql
+              .exec<{ rows: number }>(`SELECT count(*) AS rows FROM "${name}"`)
+              .one().rows,
+          ),
+        ]),
+    );
   }
 
   holdWorkerClock(at: number | null): void {

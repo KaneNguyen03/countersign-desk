@@ -1,0 +1,155 @@
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+const mainPass = new ESLint();
+
+const refusals = async (filePath: string, code: string) =>
+  (await mainPass.lintText(code, { filePath }))
+    .flatMap((result) => result.messages)
+    .filter((message) => message.ruleId === "local/no-outside-calls")
+    .map((message) => message.message);
+
+const refused = [
+  ["a global fetch", 'export const send = () => fetch("https://example.com");'],
+  ["fetch passed on", "export const send = [fetch];"],
+  ["an alias", 'const call = fetch;\nexport const send = () => call("/");'],
+  ["globalThis.fetch", 'export const send = () => globalThis.fetch("/");'],
+  ["self.fetch", 'export const send = () => self.fetch("/");'],
+  ["window.fetch", 'export const send = () => window.fetch("/");'],
+  [
+    'globalThis["fetch"]',
+    'export const send = () => globalThis["fetch"]("/");',
+  ],
+  [
+    "globalThis[`fetch`]",
+    'export const send = () => globalThis[`fetch`]("/");',
+  ],
+  [
+    "a destructured fetch",
+    "const { fetch: call } = globalThis;\nexport const send = call;",
+  ],
+  [
+    "Reflect.apply",
+    'export const send = () => Reflect.apply(fetch, undefined, ["/"]);',
+  ],
+  [
+    "Reflect.get",
+    'export const send = () => Reflect.get(globalThis, "fetch");',
+  ],
+  [
+    "a WebSocket",
+    'export const open = () => new WebSocket("wss://example.com");',
+  ],
+  ["an EventSource", 'export const open = () => new EventSource("/");'],
+  ["XMLHttpRequest", "export const open = () => new XMLHttpRequest();"],
+  [
+    "caches",
+    'export const read = () => caches.default.match("https://example.com");',
+  ],
+  [
+    "navigator.sendBeacon",
+    'export const send = () => navigator.sendBeacon("/", "x");',
+  ],
+  [
+    "cloudflare:sockets",
+    'import { connect } from "cloudflare:sockets";\nexport const open = () => connect("example.com:443");',
+  ],
+  [
+    "cloudflare:email",
+    'import { EmailMessage } from "cloudflare:email";\nexport const mail = EmailMessage;',
+  ],
+  [
+    "node:https",
+    'import { request } from "node:https";\nexport const send = request;',
+  ],
+  ["a re-export of node:net", 'export { connect } from "node:net";'],
+  [
+    "a binding's fetch not on the list",
+    'export const send = (env: { OTHER: Fetcher }) => env.OTHER.fetch("https://example.com");',
+  ],
+  [
+    "an import whose name is computed",
+    "export const load = (name: string) => import(`./${name}.ts`);",
+  ],
+  [
+    "an import of a string sum",
+    'export const load = (name: string) => import("./" + name);',
+  ],
+  ["require", 'export const load = () => require("./x.cjs");'],
+  [
+    "createRequire",
+    'import { createRequire } from "node:module";\nexport const load = createRequire;',
+  ],
+  [
+    "a literal import of cloudflare:sockets",
+    'export const load = () => import("cloudflare:sockets");',
+  ],
+] as const;
+
+const allowed = [
+  [
+    "the assets binding",
+    'export const read = (config: { assets: Fetcher }) => config.assets.fetch("https://site/a.css");',
+  ],
+  [
+    "the MCP handler",
+    "export const pass = (handler: { fetch(r: Request): Promise<Response> }, r: Request) => handler.fetch(r);",
+  ],
+  [
+    "a Worker's own fetch handler",
+    "export default { fetch(request: Request) { return new Response(request.url); } };",
+  ],
+  ["a literal import", 'export const load = () => import("./tools.ts");'],
+  [
+    "a local name fetch",
+    "const fetch = (n: number) => n;\nexport const twice = fetch(2);",
+  ],
+] as const;
+
+describe("local/no-outside-calls", () => {
+  it.each(refused)("refuses %s in mcp-server", async (_label, code) => {
+    expect(await refusals("mcp-server/src/probe.ts", code)).not.toEqual([]);
+  });
+
+  it.each(allowed)("allows %s in mcp-server", async (_label, code) => {
+    expect(await refusals("mcp-server/src/probe.ts", code)).toEqual([]);
+  });
+
+  it("holds agent and a wrapper function in core as it holds mcp-server", async () => {
+    const wrapper = "export const get = (url: string) => fetch(url);";
+    expect(await refusals("agent/src/probe.ts", wrapper)).not.toEqual([]);
+    expect(await refusals("core/src/probe.ts", wrapper)).not.toEqual([]);
+  });
+
+  it("holds auth to its own two receivers, and leaves tests and fixtures alone", async () => {
+    expect(
+      await refusals(
+        "auth/src/probe.ts",
+        'export const send = () => fetch("/");',
+      ),
+    ).not.toEqual([]);
+    expect(
+      await refusals(
+        "auth/src/probe.ts",
+        'export const read = (deps: { assets: Fetcher }) => deps.assets.fetch("https://site/a.css");',
+      ),
+    ).toEqual([]);
+    expect(
+      await refusals(
+        "auth/src/probe.ts",
+        'export const read = (config: { assets: Fetcher }) => config.assets.fetch("https://site/a.css");',
+      ),
+    ).not.toEqual([]);
+    for (const path of [
+      "mcp-server/src/probe.test.ts",
+      "mcp-server/src/probe.fixture.ts",
+      "auth/src/harness.ts",
+      "evals/src/probe.ts",
+    ]) {
+      expect(
+        await refusals(path, 'export const send = () => fetch("/");'),
+        path,
+      ).toEqual([]);
+    }
+  });
+});

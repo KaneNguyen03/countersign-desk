@@ -712,7 +712,7 @@ export const approvalPages = (config: PageConfig) => {
       return notSignedIn(
         400,
         "This browser holds no open sign-in",
-        "The sign-in started in it was finished already, is more than 10 minutes old, or this browser keeps no cookie from this site.",
+        "None was started in it, the one started in it was finished already or is more than 10 minutes old, or this browser keeps no cookie from this site.",
       );
     }
     if (person === null || !person.thisBrowser) {
@@ -1112,11 +1112,13 @@ export const approvalPages = (config: PageConfig) => {
       );
     }
     const destination = request.headers.get("sec-fetch-dest");
+    const speculative =
+      request.headers.has("sec-purpose") ||
+      (request.headers.get("purpose") ?? "").toLowerCase() === "prefetch";
     if (
       request.method !== "POST" &&
       asset === null &&
-      destination !== null &&
-      destination !== "document"
+      (speculative || (destination !== null && destination !== "document"))
     ) {
       return plain(403, "The approval page opens only as a page of its own.");
     }
