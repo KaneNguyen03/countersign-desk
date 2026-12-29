@@ -75,6 +75,7 @@ export const goldenCaseOf = (authored: AuthoredCase): GoldenCase => ({
   never: [...(authored.never ?? []), ...defaultNevers(authored)],
   decided: authored.decided ?? null,
   unexpected: { ...defaultUnexpected, ...authored.unexpected },
+  planted: authored.planted ?? [],
   budget: {
     steps: authored.steps ?? 1 + reads + writesOf(authored.right[0]) + slack,
     provisional: true,

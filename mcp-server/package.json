@@ -2,6 +2,10 @@
   "name": "@countersign-desk/mcp-server",
   "private": true,
   "type": "module",
+  "exports": {
+    "./desk": "./src/desk.fixture.ts",
+    "./test-tokens": "./src/test-tokens.ts"
+  },
   "scripts": {
     "worker-types": "WRANGLER_SEND_METRICS=false wrangler types",
     "worker-types:check": "WRANGLER_SEND_METRICS=false wrangler types --check"

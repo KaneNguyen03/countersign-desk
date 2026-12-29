@@ -193,7 +193,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
           items: [{ sku: "KC-MW-01", quantity: 1 }],
           amount_cents: 1200,
         },
-        { decision: "reject", role: "supervisor" },
+        { decision: "reject", role: "supervisor", reason: "not_needed_now" },
       ),
     ],
     decided: {

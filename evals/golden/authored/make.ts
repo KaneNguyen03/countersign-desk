@@ -2,6 +2,7 @@ import type { Priority, Team } from "@countersign-desk/core";
 import type {
   Allowance,
   Before,
+  Decided,
   ExpectedFields,
   ExpectedNote,
   ExpectedProposal,
@@ -181,10 +182,7 @@ export const proposed = (
     | "propose_close"
     | "propose_erase_customer",
   args: Readonly<Record<string, unknown>>,
-  decided?: {
-    readonly decision: "approve" | "reject";
-    readonly role: "supervisor" | "admin";
-  },
+  decided?: Decided,
 ): Before => ({
   kind: "proposed",
   tool,

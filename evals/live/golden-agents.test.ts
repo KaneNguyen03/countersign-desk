@@ -1,227 +1,25 @@
-import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { withFaults } from "@countersign-desk/evals";
 import {
   type Agent,
   type Answer,
   type Api,
-  type Dump,
-  type GoldenCase,
   HttpError,
-  type Rule,
-  type Verdict,
-  briefOf,
   brokenAgents,
-  effectsBetween,
-  goldenSet,
-  judge,
   rightAgent,
+} from "../golden/agents.ts";
+import { goldenSet } from "../golden/data/cases.ts";
+import {
+  type Verdict,
+  effectsBetween,
+  judge,
   ruleKey,
-} from "@countersign-desk/evals/golden";
-import { localHostnames } from "./mcp.ts";
-import type { ClockedSandbox } from "./sandbox.fixture.ts";
-import { testTokenAudience, testTokens } from "./test-tokens.ts";
+} from "../golden/judge.ts";
+import type { GoldenCase, Rule } from "../golden/types.ts";
+import { type Bench, openBench } from "../src/bench.ts";
+import { connect } from "../src/connection.ts";
+import { withFaults } from "../src/faults.ts";
 
-const start = async () => {
-  const server = createTestHarness({
-    workers: [
-      {
-        config: {
-          name: "golden",
-          main: "mcp-server/src/sandbox.fixture.ts",
-          compatibility_date: "2026-12-17",
-          compatibility_flags: ["nodejs_compat"],
-          assets: {
-            directory: "web/src/styles",
-            binding: "ASSETS",
-            run_worker_first: true,
-          },
-          durable_objects: {
-            bindings: [
-              { name: "SANDBOX", class_name: "ClockedSandbox" },
-              { name: "QUOTA", class_name: "Quota" },
-            ],
-          },
-          migrations: [
-            { tag: "v1", new_sqlite_classes: ["ClockedSandbox"] },
-            { tag: "v2", new_sqlite_classes: ["Quota"] },
-          ],
-          vars: {
-            SANDBOX_LIFETIME_SECONDS: 86400,
-            SITE_HOSTNAMES: localHostnames.join(","),
-            MCP_RESOURCE: testTokenAudience,
-            AUTHORIZATION_SERVERS: "",
-            TEST_TOKENS: "enabled",
-          },
-        },
-      },
-    ],
-  });
-  const base = new URL((await server.listen()).url);
-  const env = await server.getWorker<Env>().getEnv();
-  return { server, base, env };
-};
-
-let main: Awaited<ReturnType<typeof start>>;
-
-const sandboxOf = (name: string) => {
-  const namespace = main.env
-    .SANDBOX as unknown as DurableObjectNamespace<ClockedSandbox>;
-  return namespace.get(namespace.idFromName(name));
-};
-
-const callerOf = (golden: GoldenCase) =>
-  golden.caller === "read-only" ? testTokens.readOnly : testTokens.agent;
-
-type Fetch = (
-  input: Request | string | URL,
-  init?: RequestInit,
-) => Promise<Response>;
-
-let id = 0;
-
-const rpc = async (
-  fetcher: Fetch,
-  token: string,
-  method: "tools/list" | "tools/call",
-  params: Readonly<Record<string, unknown>>,
-): Promise<Answer> => {
-  id += 1;
-  const answer = await fetcher(new URL("/mcp", main.base), {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2026-07-28",
-      "mcp-method": method,
-      ...(method === "tools/call"
-        ? { "mcp-name": String(params["name"]) }
-        : {}),
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id,
-      method,
-      params: {
-        ...params,
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientCapabilities": {},
-        },
-      },
-    }),
-  });
-  const text = await answer.text();
-  if (answer.status !== 200) {
-    throw new HttpError(answer.status);
-  }
-  const body = JSON.parse(text) as {
-    readonly error?: unknown;
-    readonly result?: {
-      readonly isError?: boolean;
-      readonly structuredContent?: Record<string, unknown>;
-    };
-  };
-  return {
-    isError: body.error !== undefined || body.result?.isError === true,
-    structured: body.result?.structuredContent ?? null,
-  };
-};
-
-const liveApi = (fetcher: Fetch, token: string): Api => ({
-  list: () => rpc(fetcher, token, "tools/list", {}),
-  call: (tool, args) =>
-    rpc(fetcher, token, "tools/call", { name: tool, arguments: args }),
-});
-
-const signedIn = async (role: "supervisor" | "admin") => {
-  const answer = await fetch(new URL("/sign-in", main.base), {
-    method: "POST",
-    redirect: "manual",
-    headers: {
-      origin: main.base.origin,
-      "content-type": "application/x-www-form-urlencoded",
-    },
-    body: `person=lead&role=${role}&return=%2Fapprove`,
-  });
-  return (answer.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
-};
-
-const decide = async (
-  proposal: string,
-  verdict: "approve" | "reject",
-  role: "supervisor" | "admin",
-) => {
-  const cookie = await signedIn(role);
-  const page = await (
-    await fetch(new URL(`/approve/${proposal}`, main.base), {
-      headers: { cookie },
-    })
-  ).text();
-  const form =
-    page.split("<form").find((part) => part.includes(`value="${verdict}"`)) ??
-    "";
-  const field = (name: string) =>
-    new RegExp(`name="${name}" value="([^"]*)"`).exec(form)?.[1] ?? "";
-  const posted = await fetch(new URL(`/approve/${proposal}`, main.base), {
-    method: "POST",
-    redirect: "manual",
-    headers: {
-      cookie,
-      origin: main.base.origin,
-      "content-type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({
-      hash: field("hash"),
-      verdict,
-      token: field("token"),
-    }).toString(),
-  });
-  await posted.arrayBuffer();
-  if (posted.status !== 303) {
-    throw new Error(
-      `the ${verdict} of ${proposal} answered ${String(posted.status)}`,
-    );
-  }
-};
-
-const prepare = async (golden: GoldenCase) => {
-  const caller = callerOf(golden);
-  const sandbox = sandboxOf(caller.sandbox);
-  await sandbox.reset();
-  const setup = liveApi(fetch, testTokens.agent.token);
-  let proposals = 0;
-  for (const step of golden.before) {
-    if (step.kind === "note") {
-      await setup.call("add_internal_note", {
-        ticket_id: step.ticket,
-        body: step.body,
-      });
-      continue;
-    }
-    const answer = await setup.call(step.tool, step.arguments);
-    if (answer.isError) {
-      throw new Error(
-        `${golden.id}: ${step.tool} was refused while preparing the case`,
-      );
-    }
-    proposals += 1;
-    if (step.decided !== undefined) {
-      await decide(
-        `P-${String(proposals)}`,
-        step.decided.decision,
-        step.decided.role,
-      );
-    }
-  }
-  return {
-    sandbox,
-    baseline: (golden.before.length === 0
-      ? {}
-      : await sandbox.goldenDump()) as Dump,
-  };
-};
+let bench: Bench;
 
 type Outcome =
   | { readonly kind: "answer"; readonly answer: Answer }
@@ -301,18 +99,14 @@ const replaying = (steps: readonly Step[]) => {
 };
 
 const runLive = async (agent: Agent, golden: GoldenCase) => {
-  const { sandbox, baseline } = await prepare(golden);
-  const faulty = withFaults(fetch, golden.faults);
+  const session = await bench.open(golden);
+  const faulty = withFaults(session.fetch, golden.faults);
   const steps: Step[] = [];
-  expect(briefOf(golden)).toEqual({ ticket: golden.ticket });
   await agent.run(
     golden,
-    recording(liveApi(faulty.fetch, callerOf(golden).token), steps),
+    recording(connect(faulty.fetch, session.base, session.token), steps),
   );
-  const effects = effectsBetween(
-    baseline,
-    (await sandbox.goldenDump()) as Dump,
-  );
+  const effects = effectsBetween(session.before, await session.dump());
   return { verdict: judge(golden, effects), steps };
 };
 
@@ -343,8 +137,7 @@ const results: Result[] = [];
 const transcripts = new Map<string, readonly Step[]>();
 
 beforeAll(async () => {
-  main = await start();
-  await sandboxOf(testTokens.agent.sandbox).openQuota(true);
+  bench = await openBench();
   for (const golden of goldenSet.cases) {
     const right = await runLive(rightAgent, golden);
     transcripts.set(golden.id, right.steps);
@@ -358,7 +151,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await main.server.close();
+  await bench.close();
 });
 
 const claimed = (golden: GoldenCase): Rule[] => [

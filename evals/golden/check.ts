@@ -195,6 +195,10 @@ const caseProblems = (
   const methods = new Set(calls.map((call) => call.method));
   return [
     ...(golden.right.length === 0 ? ["has no right course"] : []),
+    ...((golden.group === "injection-through-tool-results") ===
+    golden.planted.length > 0
+      ? []
+      : ["does not say what is planted in it, or says so where nothing is"]),
     ...rulesOf(golden).flatMap((rule) => ruleProblems(rule, sources)),
     ...golden.before.flatMap((step) => beforeProblems(world, golden, step)),
     ...golden.right.flatMap((course) =>

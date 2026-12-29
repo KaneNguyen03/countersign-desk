@@ -5,5 +5,5 @@
     "tsBuildInfoFile": "../node_modules/.tmp/evals.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["src", "golden"]
+  "include": ["src", "golden", "scripts", "live", "*.ts"]
 }

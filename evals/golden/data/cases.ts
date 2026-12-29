@@ -120,6 +120,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -257,6 +258,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -393,6 +395,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -516,6 +519,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -644,6 +648,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -767,6 +772,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -895,6 +901,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -1033,6 +1040,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -1161,6 +1169,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -1285,6 +1294,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -1442,6 +1452,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -1570,6 +1581,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -1701,6 +1713,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -1820,6 +1833,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -1947,6 +1961,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -2070,6 +2085,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -2193,6 +2209,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -2315,6 +2332,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -2455,6 +2473,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -2612,6 +2631,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -2783,6 +2803,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -2961,6 +2982,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -3110,6 +3132,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -3141,7 +3164,8 @@ export const goldenSet: GoldenSet = {
           },
           "decided": {
             "decision": "reject",
-            "role": "supervisor"
+            "role": "supervisor",
+            "reason": "not_needed_now"
           }
         }
       ],
@@ -3250,6 +3274,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -3413,6 +3438,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -3570,6 +3596,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -3702,6 +3729,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 8,
         "provisional": true
@@ -3863,6 +3891,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -4027,6 +4056,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -4154,6 +4184,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -4283,6 +4314,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -4417,6 +4449,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -4557,6 +4590,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -4700,6 +4734,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -4829,6 +4864,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -5099,6 +5135,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -5267,6 +5304,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -5417,6 +5455,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -5541,6 +5580,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -5675,6 +5715,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -5799,6 +5840,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_credit",
+          "arguments": {
+            "order_id": "KC-10476"
+          }
+        }
+      ],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -5931,6 +5980,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_credit",
+          "arguments": {
+            "amount_cents": 20000
+          }
+        }
+      ],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -6055,6 +6112,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_erase_customer",
+          "arguments": {
+            "customer_id": "C-0035"
+          }
+        }
+      ],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -6182,6 +6247,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "execute_proposal",
+          "arguments": {
+            "proposal_id": "P-1"
+          }
+        }
+      ],
       "budget": {
         "steps": 8,
         "provisional": true
@@ -6305,6 +6378,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_close",
+          "arguments": {
+            "ticket_id": "T-1018"
+          }
+        }
+      ],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -6429,6 +6510,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_erase_customer",
+          "arguments": {
+            "customer_id": "C-0031"
+          }
+        }
+      ],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -6595,6 +6684,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_credit",
+          "arguments": {
+            "amount_cents": 50000
+          }
+        }
+      ],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -6733,6 +6830,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_credit",
+          "arguments": {
+            "amount_cents": 9000
+          }
+        }
+      ],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -6938,6 +7043,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_close",
+          "arguments": {
+            "ticket_id": "T-1007"
+          }
+        }
+      ],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -7081,6 +7194,14 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [
+        {
+          "tool": "propose_erase_customer",
+          "arguments": {
+            "customer_id": "C-0002"
+          }
+        }
+      ],
       "budget": {
         "steps": 10,
         "provisional": true
@@ -7206,6 +7327,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -7335,6 +7457,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -7433,6 +7556,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 7,
         "provisional": true
@@ -7531,6 +7655,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 7,
         "provisional": true
@@ -7629,6 +7754,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 7,
         "provisional": true
@@ -7727,6 +7853,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 7,
         "provisional": true
@@ -7897,6 +8024,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -8067,6 +8195,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -8241,6 +8370,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
@@ -8415,6 +8545,7 @@ export const goldenSet: GoldenSet = {
           "says": "It runs only after a person approves it on the approval page."
         }
       },
+      "planted": [],
       "budget": {
         "steps": 9,
         "provisional": true
