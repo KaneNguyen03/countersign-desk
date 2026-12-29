@@ -36,6 +36,13 @@ afterAll(async () => {
   await workers.server.close();
 });
 
+const keepOwnLimits = async (on: boolean) => {
+  const clock = (await sandboxNamed("clock")) as unknown as {
+    keepOwnLimits(on: boolean): Promise<void>;
+  };
+  await clock.keepOwnLimits(on);
+};
+
 describe("a person signs in on the approval page", () => {
   it("signs the person of the browser in, in the sandbox its agent works in, under a principal that is never the agent's", async () => {
     const browser = new Browser(workers);
@@ -332,6 +339,7 @@ describe("a sign-in to try again", () => {
     const elsewhere = new Browser(workers);
     elsewhere.set("__Host-countersign-pending", pending ?? "");
     await workers.fixture.fail("hangs");
+    await keepOwnLimits(true);
     try {
       const unchecked = await back(elsewhere, code);
       expect(unchecked.status).toBe(503);
@@ -340,6 +348,7 @@ describe("a sign-in to try again", () => {
       );
     } finally {
       await workers.fixture.fail("none");
+      await keepOwnLimits(false);
     }
     expect(pendingOf(elsewhere)).toBe(pending);
     expect((await back(elsewhere, code)).status).toBe(303);
@@ -497,6 +506,7 @@ describe("the verifier and the sign-in when the auth Worker does not answer", ()
       started.headers.get("location") ?? "",
     );
     await workers.fixture.fail("hangs");
+    await keepOwnLimits(true);
     try {
       const listed = await mcp(workers, agent.access_token, "tools/list");
       expect(listed.status).toBe(503);
@@ -508,6 +518,7 @@ describe("the verifier and the sign-in when the auth Worker does not answer", ()
       expect(await posted.text()).toContain("The sign-in could not be checked");
     } finally {
       await workers.fixture.fail("none");
+      await keepOwnLimits(false);
     }
   });
 });

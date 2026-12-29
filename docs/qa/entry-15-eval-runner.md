@@ -4,28 +4,32 @@ Plan entry 15 ([plan.md](../plan.md), sections 4 and 7), described in [evals.md]
 
 ## Tests that waited on real time
 
-The first commit, `936b6e1`, and one more test in a later one. Four tests, and what each waited for:
+Two were named beforehand. There were more, and one cause was under many of them.
 
-| Test                                                                                   | Waited on                                                       | Mended by                                                                                                                                                                               |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `writes.test.ts`, "give the last tool call of the day to exactly one of fifty at once" | the 3 seconds the Worker gives the `quota` object               | the Workers of "the limits over HTTP" wait for the object as long as it takes (`waitForQuota` in the fixture). They are about who gets the call                                         |
-| `auth/src/binding.test.ts`, "ends the grant with the sign-in's 24 hours"               | 126 real seconds, in the last minute of a token                 | the test holds every clock: `Date.now` of the `auth` Worker, which the OAuth library reads, the clock of `mcp-server`, and KV, which keeps no expiry of its own while the clock is held |
-| `mutate.test.ts`, "are each refused or answered with JSON-RPC"                         | the ten minutes of one test, for 200 messages one after another | ten tests of twenty messages, and the same patience for the `quota` object, whose 503 would count as a fault of the server                                                              |
-| `auth/src/steps.test.ts`, "tells an address over its minute to wait a minute"          | a real minute, into which more than 600 requests had to fit     | the test holds the clock while it sends them                                                                                                                                            |
+| What was measured in real time                                                                                            | Where it went red                                                                                      | Mended by                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Worker's own limits of 3 seconds, for the `quota` object, the verifier and the sign-in. Any test over HTTP meets them | "the last tool call of the day"; then 24 tests at once, in `elicitation`, `person` and `person-limits` | one switch in the test Workers (`mcp-server/src/patience.fixture.ts`) lifts all of them. The tests that make something hang on purpose switch them back on. No Worker's source is changed |
+| 126 seconds in the last minute of a token                                                                                 | `auth/src/binding.test.ts`, "ends the grant with the sign-in's 24 hours"                               | the test holds every clock: `Date.now` of the `auth` Worker, which the OAuth library reads, the clock of `mcp-server`, and KV, which keeps no expiry of its own meanwhile                 |
+| A minute, into which more than 600 requests had to fit                                                                    | `auth/src/steps.test.ts`, "tells an address over its minute to wait a minute"                          | the test holds the clock while it sends them                                                                                                                                              |
+| The ten minutes of one test, for 200 messages                                                                             | `mutate.test.ts`                                                                                       | ten tests of twenty messages                                                                                                                                                              |
 
-The fourth was found late, by the second of three runs of `npm test` on `1172fc8` at a load of 27: one red, after a first run with all green. Every other test that reaches a limit was read then: they count for a day, or hold the clock already.
+How they were found, the last two and the breadth of the first being the lesson:
 
-The third was found by running the whole suite of `main` beside eight busy loops: 975 of 976 at a load of 19 to 33, in 2,827 seconds, and that one red with `Test timed out in 600000ms`. The first two passed that time, so their cause was planted instead:
+1. The whole suite of `main` beside eight busy loops, at a load of 19 to 33: 975 of 976 in 2,827 seconds. The mutator was red, and the two named tests passed that time.
+2. Three runs of `npm test` on `1172fc8`: all green, then the address's minute red at a load of 27; the third was not run.
+3. Three on `95e706a`, 1,077 tests each: all green in 1,867 seconds, all green in 2,144 seconds, then 24 red, when the load rose to 40. Every one said 503, `limit: "unavailable"`. Until then only the test that had been red was mended, and not its cause.
 
-| Planted                                                 | On `main`                                           | Here  |
-| ------------------------------------------------------- | --------------------------------------------------- | ----- |
-| the `quota` object answers 4 seconds late               | red: `expected [] to have a length of 1`            | green |
-| 62 seconds pass before the last call of the sign-in     | red: `expected 401 to be 200`                       | green |
-| 6 seconds pass after each fifty requests to the address | red: the page does not say `Try again in a minute.` | green |
+Each cause was then planted, so that red and green do not hang on luck:
 
-The three files beside eight busy loops, here: 49 of 49 in 1,188 seconds, at a load of 23 to 33.
+| Planted                                                 | Before                                                                                                                                                               | After       |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| the `quota` object answers 4 seconds late               | "the last tool call of the day" red on `main`: `expected [] to have a length of 1`; "puts nothing of a caller's or a customer's text" red on `95e706a`, with the 503 | green, both |
+| 62 seconds pass before the last call of the sign-in     | red on `main`: `expected 401 to be 200`                                                                                                                              | green       |
+| 6 seconds pass after each fifty requests to the address | red on `95e706a`'s parent: the page does not say `Try again in a minute.`                                                                                            | green       |
 
-What still waits on real time, and why it stays: `sandbox.test.ts` waits for a real alarm of the runtime, with 30 seconds to spare; `binding.test.ts` sends its slow answer 200 ms late, inside a limit of 3 seconds; the conformance suite has a probe of 800 ms of its own. None was red beside the loops.
+`writes`, `mutate` and `binding` beside eight busy loops: 49 of 49 in 1,188 seconds, at a load of 23 to 33.
+
+What still waits on real time: `sandbox.test.ts` for a real alarm of the runtime, with 30 seconds to spare; the four tests about the 3-second limits, whose other side hangs for two minutes or more; and the conformance suite, which has a probe of 800 ms of its own.
 
 ## A fault of entry 14, found by the first scorecard
 

@@ -1,4 +1,5 @@
 import { type QuotaGate, configFrom, mcpHandler, worker } from "./mcp.ts";
+import { keepOwnLimits } from "./patience.fixture.ts";
 import { Sandbox } from "./sandbox.ts";
 
 export { Quota } from "./quota-object.ts";
@@ -7,7 +8,6 @@ const opened: string[] = [];
 let workerClock: number | null = null;
 let closingHangs = false;
 let quotaOpen = false;
-let quotaPatienceMs: number | null = null;
 let sandboxClock: number | null = null;
 const openGate: QuotaGate = {
   admit: () => Promise.resolve({ admitted: true }),
@@ -17,15 +17,12 @@ const closings = { started: 0, finished: 0 };
 export default {
   fetch(request, env) {
     const frozen = workerClock;
-    return frozen === null && !quotaOpen && quotaPatienceMs === null
+    return frozen === null && !quotaOpen
       ? worker.fetch(request, env)
       : mcpHandler({
           ...configFrom(env),
           ...(frozen === null ? {} : { now: () => frozen }),
           ...(quotaOpen ? { quota: openGate } : {}),
-          ...(quotaPatienceMs === null
-            ? {}
-            : { quotaTimeoutMs: quotaPatienceMs }),
         })(request);
   },
 } satisfies ExportedHandler<Env>;
@@ -75,8 +72,8 @@ export class ClockedSandbox extends Sandbox {
     quotaOpen = on;
   }
 
-  waitForQuota(ms: number | null): void {
-    quotaPatienceMs = ms;
+  keepOwnLimits(on: boolean): void {
+    keepOwnLimits(on);
   }
 
   goldenDump(): Record<string, Record<string, SqlStorageValue>[]> {
@@ -126,6 +123,7 @@ export class ClockedSandbox extends Sandbox {
   }
 
   hangClosing(on: boolean): void {
+    keepOwnLimits(on);
     closingHangs = on;
   }
 

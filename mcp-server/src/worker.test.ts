@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dailyCaps, principalLimits } from "./caps.ts";
-import { localHostnames } from "./mcp.ts";
+import { startDesk } from "./desk.fixture.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
 
 const conformance = resolve(
@@ -15,24 +15,14 @@ const conformance = resolve(
 );
 const baseline = resolve("mcp-server/conformance-baseline.yml");
 
-let server: ReturnType<typeof createTestHarness>;
+let server: Awaited<ReturnType<typeof startDesk>>["server"];
 let endpoint: URL;
 let awake: ReturnType<typeof setInterval> | undefined;
 
 beforeAll(async () => {
-  server = createTestHarness({
-    workers: [
-      {
-        configPath: "mcp-server/wrangler.jsonc",
-        vars: {
-          SITE_HOSTNAMES: localHostnames.join(","),
-          MCP_RESOURCE: testTokenAudience,
-          TEST_TOKENS: "enabled",
-        },
-      },
-    ],
-  });
-  endpoint = new URL("/mcp", (await server.listen()).url);
+  const started = await startDesk("worker", "own");
+  server = started.server;
+  endpoint = new URL("/mcp", started.base);
   const env = await server.getWorker<Env>().getEnv();
   const ledger = env.QUOTA.get(env.QUOTA.idFromName("site"));
   awake = setInterval(() => {

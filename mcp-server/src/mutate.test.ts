@@ -11,15 +11,12 @@ import { testTokens } from "./test-tokens.ts";
 const seed = 20261228;
 const count = 200;
 
-const longerThanAnyStall = 600_000;
-
 const start = async () => {
   const { server, base } = await startDesk("mutate");
   const env = await server.getWorker<Env>().getEnv();
   const namespace =
     env.SANDBOX as unknown as DurableObjectNamespace<ClockedSandbox>;
   const sandbox = namespace.get(namespace.idFromName(testTokens.agent.sandbox));
-  await sandbox.waitForQuota(longerThanAnyStall);
   return { server, base, sandbox };
 };
 

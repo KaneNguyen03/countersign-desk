@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./desk": "./src/desk.fixture.ts",
+    "./patience": "./src/patience.fixture.ts",
     "./test-tokens": "./src/test-tokens.ts"
   },
   "scripts": {

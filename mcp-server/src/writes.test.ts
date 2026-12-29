@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { world } from "@countersign-desk/core";
 import { dailyCaps, persistEvery, principalLimits } from "./caps.ts";
 import { startDesk } from "./desk.fixture.ts";
-import { localHostnames, rateLimitedCode, unavailableCode } from "./mcp.ts";
+import { rateLimitedCode, unavailableCode } from "./mcp.ts";
 import type { RestartingQuota } from "./quota.fixture.ts";
 import type { Admission, Ticket } from "./quota.ts";
 import {
@@ -15,42 +15,17 @@ import {
   type TicketView,
   migrations,
 } from "./store.ts";
-import { testTokenAudience, testTokens } from "./test-tokens.ts";
+import { testTokens } from "./test-tokens.ts";
 import { statusRefusal } from "./tools.ts";
 
 const start = async () => {
-  const server = createTestHarness({
-    workers: [
-      {
-        configPath: "mcp-server/wrangler.jsonc",
-        vars: {
-          SITE_HOSTNAMES: localHostnames.join(","),
-          MCP_RESOURCE: testTokenAudience,
-          TEST_TOKENS: "enabled",
-        },
-      },
-    ],
-  });
-  const endpoint = new URL("/mcp", (await server.listen()).url);
+  const { server, base } = await startDesk("writes", "own");
   const worker = server.getWorker<Env>();
   const env = await worker.getEnv();
-  return { server, endpoint, worker, env };
+  return { server, endpoint: new URL("/mcp", base), worker, env };
 };
 
 type Started = Awaited<ReturnType<typeof start>>;
-
-const longerThanAnyStall = 600_000;
-
-const startPatient = async (): Promise<Started> => {
-  const { server, base } = await startDesk("patient");
-  const worker = server.getWorker<Env>();
-  const env = await worker.getEnv();
-  const clock = env.SANDBOX.get(env.SANDBOX.idFromName("clock")) as unknown as {
-    waitForQuota(ms: number): Promise<void>;
-  };
-  await clock.waitForQuota(longerThanAnyStall);
-  return { server, endpoint: new URL("/mcp", base), worker, env };
-};
 
 let main: Started;
 
@@ -907,7 +882,7 @@ describe("the limits over HTTP", () => {
   let capped: Started;
 
   beforeAll(async () => {
-    capped = await startPatient();
+    capped = await start();
   });
 
   afterAll(async () => {

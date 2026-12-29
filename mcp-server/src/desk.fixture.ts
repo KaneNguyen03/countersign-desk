@@ -1,13 +1,22 @@
 import { createTestHarness } from "wrangler";
 import { testTokenAudience } from "./test-tokens.ts";
 
-export const startDesk = async (name = "desk") => {
+const entries = {
+  clocked: { main: "sandbox.fixture.ts", sandbox: "ClockedSandbox" },
+  own: { main: "patient.fixture.ts", sandbox: "Sandbox" },
+} as const;
+
+export const startDesk = async (
+  name = "desk",
+  entry: keyof typeof entries = "clocked",
+) => {
+  const { main, sandbox } = entries[entry];
   const server = createTestHarness({
     workers: [
       {
         config: {
           name,
-          main: "mcp-server/src/sandbox.fixture.ts",
+          main: `mcp-server/src/${main}`,
           compatibility_date: "2026-12-17",
           compatibility_flags: ["nodejs_compat"],
           assets: {
@@ -17,12 +26,12 @@ export const startDesk = async (name = "desk") => {
           },
           durable_objects: {
             bindings: [
-              { name: "SANDBOX", class_name: "ClockedSandbox" },
+              { name: "SANDBOX", class_name: sandbox },
               { name: "QUOTA", class_name: "Quota" },
             ],
           },
           migrations: [
-            { tag: "v1", new_sqlite_classes: ["ClockedSandbox"] },
+            { tag: "v1", new_sqlite_classes: [sandbox] },
             { tag: "v2", new_sqlite_classes: ["Quota"] },
           ],
           vars: {

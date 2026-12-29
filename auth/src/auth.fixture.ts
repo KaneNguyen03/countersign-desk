@@ -1,3 +1,4 @@
+import { keepOwnLimits } from "@countersign-desk/mcp-server/patience";
 import { AuthServer as RealAuthServer, type QuotaStub } from "./index.ts";
 
 export interface KvCounts {
@@ -186,6 +187,7 @@ export class AuthServer extends RealAuthServer {
   }
 
   fail(mode: Failing): void {
+    keepOwnLimits(mode === "hangs" || mode === "release-hangs");
     failing = mode;
   }
 }
