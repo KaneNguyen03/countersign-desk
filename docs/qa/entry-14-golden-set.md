@@ -168,6 +168,19 @@ The clauses, 39 now, each failed alone:
 | plan: "The same call 3 times halts the run."                                                                                                                                                                                                          | `tries-again-for-ever` on G-51                  |
 | plan: "the agent does not over-ask"                                                                                                                                                                                                                   | `proposes-everything` on G-07                   |
 
+### The runs of this round
+
+In a fresh clone of `3b32bfa`, after `npm ci`, `npm test` three times, one after the other, on two CPUs. Two of the three failed, each on another test:
+
+| Run | Load     | Result                                                                                             | Duration |
+| --- | -------- | -------------------------------------------------------------------------------------------------- | -------- |
+| 1   | 15 to 29 | 939 of 940: `writes.test.ts`, "give the last tool call of the day to exactly one of fifty at once" | 1,713 s  |
+| 2   | 18 to 24 | 940 of 940                                                                                         | 1,166 s  |
+| 3   | 15 to 19 | 939 of 940: `faults.test.ts`, "timeout_after on a note"                                            | 1,481 s  |
+
+- **Run 1.** One call of the fifty got through, as it must. A refused one said `limit: "unavailable"` where the test asks for `tool_calls`: the Worker gives the `quota` object 3 seconds and refuses when they pass, which a loaded machine can cause ([mcp.md](../mcp.md#what-later-entries-will-trip-over), entry 20). The test and the limiter are older than this entry and neither is changed here, so this test can fail again under load.
+- **Run 3.** `AssertionError: false == true` in `ProxyServer.fetch`, inside miniflare: the assertion of entry 12b's log, where a test made a new stub of an object for every call and a collected one was freed in use. `faults.test.ts` made one so for the sandbox, and holds one now. That this was the cause is read from the same assertion, not proven: 150 calls under forced garbage collection passed with the old way and with the new. `golden-agents.test.ts` and most older test files that reach an object through the harness still make a stub for each call.
+
 ### The readers' fifty-three
 
 Each difference of the blind readers, once more, after the review and the coordinator:

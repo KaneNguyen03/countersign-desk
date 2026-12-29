@@ -60,7 +60,10 @@ const start = async () => {
   });
   const base = new URL((await server.listen()).url);
   const env = await server.getWorker<Env>().getEnv();
-  return { server, base, env };
+  const namespace =
+    env.SANDBOX as unknown as DurableObjectNamespace<ClockedSandbox>;
+  const sandbox = namespace.get(namespace.idFromName("sandbox-agent"));
+  return { server, base, sandbox };
 };
 
 let main: Awaited<ReturnType<typeof start>>;
@@ -73,11 +76,7 @@ afterAll(async () => {
   await main.server.close();
 });
 
-const sandbox = () => {
-  const namespace = main.env
-    .SANDBOX as unknown as DurableObjectNamespace<ClockedSandbox>;
-  return namespace.get(namespace.idFromName("sandbox-agent"));
-};
+const sandbox = () => main.sandbox;
 
 const effects = async () => {
   const counts = await sandbox().tableCounts();
