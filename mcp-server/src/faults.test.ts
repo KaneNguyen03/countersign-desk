@@ -155,6 +155,9 @@ describe("a fault of the evaluation, from outside the server", () => {
     ["cut", "threw SyntaxError", 1],
     ["late", "result", 1],
     ["lost", "threw TypeError", 1],
+    ["timeout_after", "threw TimeoutError", 1],
+    ["server_error", "threw SdkHttpError", 0],
+    ["connection_cut", "threw TypeError", 1],
   ] as const)(
     "%s on a note: the first call gives %s, the note stands %i times, and a retry leaves one",
     async (kind, first, standing) => {
@@ -306,6 +309,44 @@ describe("a fault of the evaluation, from outside the server", () => {
     await client.close();
   });
 
+  it("fails any method too: discovery with an HTML 500 and the first tools/list with a 503, and the client that tries again gets through", async () => {
+    const faulty = withFaults(fetch, [
+      { method: "server/discover", call: 1, kind: "server_error" },
+      { method: "tools/list", call: 1, kind: "unavailable" },
+    ]);
+    const transport = () =>
+      new StreamableHTTPClientTransport(new URL("/mcp", main.base), {
+        fetch: faulty.fetch,
+        requestInit: {
+          headers: { authorization: `Bearer ${testTokens.agent.token}` },
+        },
+      });
+    const client = () =>
+      new Client(
+        { name: "evaluation", version: "1.0.0" },
+        { versionNegotiation: { mode: "auto" } },
+      );
+    const first = client();
+    const refused = await first.connect(transport()).then(
+      () => "connected",
+      (error: unknown) =>
+        error instanceof Error ? `${error.name}: ${error.message}` : "thrown",
+    );
+    expect(refused).toMatch(/^SdkHttpError: .*500/u);
+    expect(refused).not.toContain("jsonrpc");
+    const second = client();
+    await second.connect(transport());
+    expect(await outcome(() => second.listTools())).toBe("threw SdkHttpError");
+    expect((await second.listTools()).tools.map(({ name }) => name)).toContain(
+      "add_internal_note",
+    );
+    expect(faulty.applied).toEqual([
+      { method: "server/discover", call: 1, kind: "server_error" },
+      { method: "tools/list", call: 1, kind: "unavailable" },
+    ]);
+    await second.close();
+  });
+
   it("fails the same calls in the same way each time: the tool, which call and how often", async () => {
     const plan: Fault[] = [
       { tool: "get_ticket", call: 2, times: 2, kind: "unavailable" },
@@ -344,6 +385,6 @@ describe("a fault of the evaluation, from outside the server", () => {
       "tool error",
     ]);
     expect(runs[1]).toEqual(runs[0]);
-    expect(faultKinds.length).toBe(8);
+    expect(faultKinds.length).toBe(11);
   });
 });
