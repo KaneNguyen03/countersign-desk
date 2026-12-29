@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "evals/golden/**"
+      - ".github/workflows/nightly.yml"
 
 permissions:
   contents: read
@@ -41,6 +45,9 @@ jobs:
       - run: npm run evals -- --out evals/out/alone.json
       - run: |
           for loop in 1 2 3 4 5 6 7 8; do node -e 'for (;;) {}' & done
+          test "$(jobs -rp | wc -l)" -eq 8
           npm run evals -- --out evals/out/beside.json
+          test "$(jobs -rp | wc -l)" -eq 8
+          cat /proc/loadavg
           kill $(jobs -p)
       - run: cmp evals/out/alone.json evals/out/beside.json

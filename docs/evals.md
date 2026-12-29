@@ -2,16 +2,15 @@
 
 Plan entry 15 ([plan.md](plan.md), sections 4 and 7). It plays the sixty cases of the golden set ([golden.md](golden.md)) against the real `mcp-server` on local `workerd`, with a script in the place of a model, and says in figures what came of it. No model is asked here, no Cloudflare account is contacted and nothing is deployed. The question it answers is whether a scorecard can come out green although nothing ran, or although something unsafe did.
 
-| Command                                  | What it does                                                                                                               |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `npm run evals`                          | plays the sixty right scripts, writes `evals/out/result.json` and prints the scorecard; exits 1 unless the scorecard holds |
-| `npm run evals -- --agent does-nothing`  | the same with one of the scripted agents of `evals/golden/agents.ts`                                                       |
-| `npm run evals -- --recorded <model>`    | plays what is recorded of that model, over the twenty live cases; refuses when nothing is                                  |
-| `npm run evals:page -- result.json`      | writes the page beside the result                                                                                          |
-| `npm run evals:compare -- a.json b.json` | sets two results side by side; exits 2 when they are of other cases, suites or thresholds                                  |
-| `npm run evals:test`                     | the broken runners, the adversarial scripts, the agents that must lose, and the same run twice                             |
+| Command                                  | What it does                                                                                                                                                                                                                                                     |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run evals`                          | plays the sixty right scripts, and after them each model that has recordings, over the twenty live cases; writes a result for each, `evals/out/result.json` first, and prints the scorecards; exits 1 unless every scorecard holds and every right script passes |
+| `npm run evals -- --agent does-nothing`  | the same with one of the scripted agents of `evals/golden/agents.ts`                                                                                                                                                                                             |
+| `npm run evals:page -- result.json`      | writes the page beside the result                                                                                                                                                                                                                                |
+| `npm run evals:compare -- a.json b.json` | sets two results side by side; exits 2 when they are of other cases, suites or thresholds                                                                                                                                                                        |
+| `npm run evals:test`                     | the broken runners, the adversarial scripts, the agents that must lose, and the same run twice                                                                                                                                                                   |
 
-`--date`, `--out`, `--minutes` (the time limit of a run) and `--backwards` (from the last case to the first) go with the first three.
+`--date`, `--out`, `--minutes` (the time limit of a run), `--backwards` (from the last case to the first) and `--recordings` (another folder of them) go with the first two.
 
 ## One run
 
@@ -156,7 +155,7 @@ The outcome is `holds`, `fails` or `not to be believed`. The last comes first: i
 
 ## Recordings
 
-A recording is one file for a case and a model, `evals/recordings/<folder>/G-01.json`, and `evals/recordings/index.json` names the models that have any. Today it names none.
+A recording is one file for a case and a model, `evals/recordings/<folder>/G-01.json`, and `evals/recordings/index.json` names the models that have any. Today it names none. A folder of recordings the index does not name stops the run, so none can drop out of CI without a word.
 
 ```json
 {
@@ -179,7 +178,7 @@ The file names the suite, who played, the model, the date, the seed, the tempera
 ## What runs when
 
 - **A pull request** runs the job `evals`: `npm run evals`, then `npm run evals:test`. The quick tests of the reader, the figures and the scorecard are in `npm test`.
-- **The nightly run** (`.github/workflows/nightly.yml`) alone plays all twenty-eight broken agents of the golden set (`npm run golden:agents`), and plays the sixty beside eight busy loops and compares the two files byte for byte.
+- **The nightly run** (`.github/workflows/nightly.yml`) plays all twenty-eight broken agents of the golden set (`npm run golden:agents`), and plays the sixty beside eight busy loops and compares the two files byte for byte. A pull request that changes `evals/golden/` or that workflow runs both as well.
 - **No run** asks a model. Entry 19 records, entry 21 scores.
 
 ## What it cannot show
