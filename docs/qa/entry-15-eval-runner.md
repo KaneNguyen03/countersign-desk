@@ -29,9 +29,9 @@ Each cause was then planted, so that red and green do not hang on luck:
 
 `writes`, `mutate` and `binding` beside eight busy loops: 49 of 49 in 1,188 seconds, at a load of 23 to 33.
 
-**The 123 calls of entry 14, explained.** On `1d87cc5` the test "leaves both conformance runs well inside every limit" went red with 101 anonymous calls over its bound of 100, right after the conformance run before it had been tried twice. A second try sends a whole run's calls again, and the test counted both as one. It counts for each try now. In entry 14 the count was 123, and what was left unexplained there was this.
+**The 123 calls of entry 14, explained in part.** On `1d87cc5` the test "leaves both conformance runs well inside every limit" went red with 101 anonymous calls over its bound of 100, right after the conformance run before it had been tried twice. A second try sends a whole run's calls again, and the test counted both as one. It counts for each try now. The file run alone, with one try, counts 53 calls, so two tries come to about 106. In entry 14 the count was 123: a second try accounts for most of it, and about 17 calls stay unexplained.
 
-**Did the switch cost time?** A run on `1d87cc5` was cut after an hour, twice as long as before the switch. The mutator alone, four of its ten tests, on both commits in turn: 21 to 23 seconds of CPU on `95e706a` and 23 on `1d87cc5`, while the wall clock said 307 and 623 seconds for the first and 586 for the second. So it was the machine.
+**Did the switch cost time?** A run on `1d87cc5` was cut after an hour, twice as long as before the switch. The mutator alone, four of its ten tests, on both commits in turn: 21 and 23 seconds of CPU on `95e706a` and 23 both times on `1d87cc5`, while the wall clock said 307 and 623 seconds for the first and 586 and 530 for the second. So it was the machine.
 
 What still waits on real time: `sandbox.test.ts` for a real alarm of the runtime, with 30 seconds to spare; the four tests about the 3-second limits, whose other side hangs for two minutes or more; and the conformance suite, which has a probe of 800 ms of its own. That probe failed in both tries under load, so a run of the suite may be tried four times now and not twice.
 
