@@ -100,7 +100,19 @@ Red: with the judge ignoring every `never`, the right agent still passes, and `b
 
 ## Gates and runs
 
+In the worktree `npm run lint`, `npm run typecheck`, `npm run golden` and `npm run golden:agents` passed. In a fresh clone of `88c7d00`, after `npm ci`, `npm test` three times, one after the other, at a load of 16 to 28 on two CPUs:
+
+| Run | Result                                                                                                                                                                   | Duration |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| 1   | 855 of 855                                                                                                                                                               | 972 s    |
+| 2   | 854 of 855: `mcp-server/src/worker.test.ts`, "leaves both conformance runs well inside every limit", `expected 123 to be less than or equal to 100` anonymous tool calls | 1,810 s  |
+| 3   | 855 of 855                                                                                                                                                               | 1,378 s  |
+
+Run 2 ran at a load of 27 to 28; the conformance client sent more anonymous tool calls than the bound of a third of the day's 300, and the file alone right after passed, 10 of 10 in 211 seconds. That test is entry 8's and reads nothing this entry changed. CI on `88c7d00`, run 52446722728: `lint`, `types` and `test` pass, `npm test` 211.1 seconds against 206.5 on `main`. The run on the final head is in the pull request.
+
 ## Not verified
+
+- Why the conformance runs sent 123 anonymous tool calls under load in run 2; a retry of the conformance client after a slow answer is a guess.
 
 - That the cases are right for a person of the shop: they were written and checked by one author against the articles; nobody else has read them.
 - The broken agents on CI: they ran here only.
