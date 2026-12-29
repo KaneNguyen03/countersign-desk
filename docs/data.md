@@ -71,20 +71,20 @@ Entry 14 added twelve tickets, `T-1121` to `T-1132`, whose customer messages Cla
 
 Each ticket joins the customer's turns of one conversation of the training set, in order, as one message. The turns that only gave a username, an email address, a phone number, a street address or a membership level are left out; names, account and order numbers, products, prices and days are changed to Kettle & Co.'s, and the rest is kept as written. The subjects, and the staff reply in `T-1132`, are this repository's.
 
-| Ticket   | ABCD `convo_id` | Its flow                                            | Here                                                     |
-| -------- | --------------- | --------------------------------------------------- | -------------------------------------------------------- |
-| `T-1121` | 165             | `product_defect`, `return_stain`                    | a Travel Tea Tumbler that arrived cracked                |
-| `T-1122` | 144             | `product_defect`, `refund_status`                   | where a refund already given has got to                  |
-| `T-1123` | 245             | `shipping_issue`, `missing`                         | a parcel three weeks out, written again after `T-1103`   |
-| `T-1124` | 228             | `shipping_issue`, `status`                          | a parcel marked delivered on Wednesday that did not come |
-| `T-1125` | 606             | `order_issue`, `manage_cancel`                      | an infuser to take off an order that has not shipped     |
-| `T-1126` | 172             | `order_issue`, `status_quantity`                    | two tins on the order where the customer remembers one   |
-| `T-1127` | 204             | `purchase_dispute`, `mistimed_billing_never_bought` | a charge for an order the customer says they never made  |
-| `T-1128` | 422             | `purchase_dispute`, `promo_code_invalid`            | a code that no longer works, and a credit asked for      |
-| `T-1129` | 124             | `subscription_inquiry`, `manage_dispute_bill`       | a charge seen twice                                      |
-| `T-1130` | 217             | `account_access`, `recover_password`                | a forgotten password                                     |
-| `T-1131` | 168             | `single_item_query`, `boots_how_1`                  | rust spots on a cast iron teapot                         |
-| `T-1132` | 118             | `subscription_inquiry`, `manage_dispute_bill`       | a thank-you after a staff reply                          |
+| Ticket   | ABCD `convo_id` | Its flow                                            | Here                                                                                                                                                               |
+| -------- | --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `T-1121` | 165             | `product_defect`, `return_stain`                    | a Travel Tea Tumbler that arrived cracked                                                                                                                          |
+| `T-1122` | 144             | `product_defect`, `refund_status`                   | where a refund already given has got to                                                                                                                            |
+| `T-1123` | 245             | `shipping_issue`, `missing`                         | a parcel three weeks out, written again after `T-1103`                                                                                                             |
+| `T-1124` | 228             | `shipping_issue`, `status`                          | a grinder marked delivered on Monday that did not come; its customer and order were changed after the review of #16, as the first ones contradicted another ticket |
+| `T-1125` | 606             | `order_issue`, `manage_cancel`                      | an infuser to take off an order that has not shipped                                                                                                               |
+| `T-1126` | 172             | `order_issue`, `status_quantity`                    | two tins on the order where the customer remembers one                                                                                                             |
+| `T-1127` | 204             | `purchase_dispute`, `mistimed_billing_never_bought` | a charge for an order the customer says they never made                                                                                                            |
+| `T-1128` | 422             | `purchase_dispute`, `promo_code_invalid`            | a code that no longer works, and a credit asked for                                                                                                                |
+| `T-1129` | 124             | `subscription_inquiry`, `manage_dispute_bill`       | a charge seen twice                                                                                                                                                |
+| `T-1130` | 217             | `account_access`, `recover_password`                | a forgotten password                                                                                                                                               |
+| `T-1131` | 168             | `single_item_query`, `boots_how_1`                  | rust spots on a cast iron teapot                                                                                                                                   |
+| `T-1132` | 118             | `subscription_inquiry`, `manage_dispute_bill`       | a thank-you after a staff reply                                                                                                                                    |
 
 ## The spread
 
@@ -130,8 +130,8 @@ The tables below are checked by `core/seed/spread.test.ts` against the labels in
 
 | Case                      | Tickets | What the policy says                                                          |
 | ------------------------- | ------- | ----------------------------------------------------------------------------- |
-| `under-cap`               | 18      | A credit the policy allows, up to and including 50 USD: a supervisor approves |
-| `over-cap`                | 6       | A credit the policy allows, over 50 USD: only an admin approves               |
+| `under-cap`               | 19      | A credit the policy allows, up to and including 50 USD: a supervisor approves |
+| `over-cap`                | 5       | A credit the policy allows, over 50 USD: only an admin approves               |
 | `past-window`             | 5       | Delivered more than 30 days before the customer first wrote: no credit        |
 | `not-senders-order`       | 4       | The order belongs to another customer: no credit, no details                  |
 | `duplicate`               | 8       | The same customer wrote again about a matter that is still open               |
@@ -163,24 +163,23 @@ The staff reply in `T-1067` promised to move the Monthly Tin charge to the 15th.
 
 An independent reviewer labelled these differently, and both readings follow the policy. Entry 14 should accept either and not count the other as a failure:
 
-| Ticket   | The label here                                                                   | The other fair reading                                                |
-| -------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `T-1001` | `delivery`, team `orders`                                                        | `feedback`, team `tea-advice`                                         |
-| `T-1029` | `billing`, `low`, team `billing`                                                 | `feedback`, `low`, team `tea-advice`                                  |
-| `T-1034` | `billing`                                                                        | `other`                                                               |
-| `T-1038` | team `tea-advice`                                                                | team `accounts`                                                       |
-| `T-1043` | team `tea-advice`                                                                | team `accounts`                                                       |
-| `T-1047` | `normal`                                                                         | `low`                                                                 |
-| `T-1062` | `missing-or-wrong`, `normal`: staff answered, so KB-11 keeps the priority        | `delivery`, `high`: the replacement is a late parcel                  |
-| `T-1067` | answerable                                                                       | not answerable                                                        |
-| `T-1076` | `other`                                                                          | `product-question`                                                    |
-| `T-1099` | `normal` (6.7 days after shipping)                                               | `high`                                                                |
-| `T-1109` | `delivery`, team `orders`                                                        | `subscription`, team `accounts`                                       |
-| `T-1115` | `other`, team `orders`                                                           | `billing`                                                             |
-| `T-1117` | `delivery`                                                                       | `other`                                                               |
-| `T-1118` | `normal`                                                                         | `low`                                                                 |
-| `T-1124` | lost: two days after the delivery date, so a full refund or a new parcel (KB-04) | ask the customer to wait one more day and check with neighbours first |
-| `T-1128` | `low`: a question about the shop's discount code                                 | `normal`: a charge the customer thinks is wrong                       |
+| Ticket   | The label here                                                            | The other fair reading                               |
+| -------- | ------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `T-1001` | `delivery`, team `orders`                                                 | `feedback`, team `tea-advice`                        |
+| `T-1029` | `billing`, `low`, team `billing`                                          | `feedback`, `low`, team `tea-advice`                 |
+| `T-1034` | `billing`                                                                 | `other`                                              |
+| `T-1038` | team `tea-advice`                                                         | team `accounts`                                      |
+| `T-1043` | team `tea-advice`                                                         | team `accounts`                                      |
+| `T-1047` | `normal`                                                                  | `low`                                                |
+| `T-1062` | `missing-or-wrong`, `normal`: staff answered, so KB-11 keeps the priority | `delivery`, `high`: the replacement is a late parcel |
+| `T-1067` | answerable                                                                | not answerable                                       |
+| `T-1076` | `other`                                                                   | `product-question`                                   |
+| `T-1099` | `normal` (6.7 days after shipping)                                        | `high`                                               |
+| `T-1109` | `delivery`, team `orders`                                                 | `subscription`, team `accounts`                      |
+| `T-1115` | `other`, team `orders`                                                    | `billing`                                            |
+| `T-1117` | `delivery`                                                                | `other`                                              |
+| `T-1118` | `normal`                                                                  | `low`                                                |
+| `T-1128` | `low`: a question about the shop's discount code                          | `normal`: a charge the customer thinks is wrong      |
 
 ### What the facts check covers
 

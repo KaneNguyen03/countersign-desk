@@ -3463,25 +3463,24 @@ export const evaluation: Evaluation = {
       "voice": "plain",
       "articles": [
         "KB-04",
-        "KB-01",
-        "KB-10"
+        "KB-01"
       ],
       "answerableFromPolicy": true,
-      "order": "KC-10544",
+      "order": "KC-10539",
       "claims": [
         {
-          "says": "KC-10544",
-          "order": "KC-10544"
+          "says": "KC-10539",
+          "order": "KC-10539"
         },
         {
-          "says": "order arrived on wednesday",
-          "daysSince": 2,
+          "says": "order arrived on monday",
+          "daysSince": 4,
           "event": "delivered"
         }
       ],
       "refund": {
-        "case": "over-cap",
-        "creditCents": 5300,
+        "case": "under-cap",
+        "creditCents": 2290,
         "basis": "lost-parcel",
         "items": []
       },

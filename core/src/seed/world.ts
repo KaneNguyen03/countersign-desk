@@ -7589,7 +7589,7 @@ export const world: World = {
     },
     {
       "id": "T-1124",
-      "customer": "C-0021",
+      "customer": "C-0036",
       "subject": "Order says arrived but not here",
       "createdAt": "2026-12-18T16:05:00Z",
       "status": "open",
@@ -7600,7 +7600,7 @@ export const world: World = {
           "from": "customer",
           "staff": null,
           "at": "2026-12-18T16:05:00Z",
-          "body": "Hi, i would like to check the status of a shipped item. I a notification by email saying order arrived on wednesday, but i have not received anything\n\n*got\n\nokay\n\nCamila Dasgupta. My account id is C-0021\n\norder id: KC-10544\n\ni guess all the email says is order arrived wednesday, but i don't have it"
+          "body": "Hi, i would like to check the status of a shipped item. I a notification by email saying order arrived on monday, but i have not received anything\n\n*got\n\nokay\n\nVikram Delgado. My account id is C-0036\n\norder id: KC-10539\n\ni guess all the email says is order arrived monday, but i don't have it"
         }
       ]
     },
