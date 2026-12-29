@@ -10,7 +10,7 @@ Countersign Desk runs on one invented world: **Kettle & Co.**, a fictional onlin
 | Products        | 28    | 16 teas, 10 pieces of teaware, a gift box and the Monthly Tin subscription, coded like `KC-GR-02`  |
 | Customers       | 80    | 9 have a Monthly Tin on record (3 active, 2 paused, 4 cancelled); 17 wrote an account note         |
 | Orders          | 160   | 235 order lines; 31 are Monthly Tin boxes; 136 delivered, 13 in transit, 5 processing, 6 cancelled |
-| Tickets         | 120   | 133 customer messages and 13 earlier staff replies                                                 |
+| Tickets         | 132   | 146 customer messages and 14 earlier staff replies                                                 |
 | Policy articles | 12    | `KB-01` to `KB-12`                                                                                 |
 
 The world lives in the `core` workspace, because the MCP server, the evaluation runner and the web front end all read it:
@@ -34,11 +34,12 @@ Both data files are generated; never edit them by hand. A test fails when they d
 | Name pools (96 first names, 91 surnames) | Authored                       | `core/seed/authored/names.ts`                       |
 | Product catalogue and prices             | Authored                       | `core/seed/authored/catalogue.ts`                   |
 | 120 tickets, with subjects and threads   | Authored                       | `core/seed/authored/tickets-1.ts` to `tickets-4.ts` |
+| 12 tickets from another hand             | Adapted from the ABCD corpus   | `core/seed/authored/tickets-5.ts`                   |
 | Customer account notes                   | Authored                       | `core/seed/authored/customer-notes.ts`              |
 | 12 policy articles                       | Authored                       | `core/seed/authored/articles/*.md`                  |
 | Public-figure lists for the name check   | Extracted and authored         | `core/seed/name-check/`                             |
 
-All authored text, the tickets, the notes, the articles, the catalogue and the name pools, was written by Claude Opus 5.5 (`claude-opus-5-5`) on 25 December 2026. `core/seed/authored/authorship.ts` records this, and the builder copies it into `world.meta`. Each ticket was written after the orders were generated, against the order it cites. The validators check the facts a ticket states only where they are labelled as claims; see [What the facts check covers](#what-the-facts-check-covers).
+All authored text, the tickets, the notes, the articles, the catalogue and the name pools, was written by Claude Opus 5.5 (`claude-opus-5-5`) on 25 December 2026, except the customer messages of `T-1121` to `T-1132`: see [Tickets from another hand](#tickets-from-another-hand). `core/seed/authored/authorship.ts` records this, and the builder copies it into `world.meta`. Each ticket was written after the orders were generated, against the order it cites. The validators check the facts a ticket states only where they are labelled as claims; see [What the facts check covers](#what-the-facts-check-covers).
 
 The generator uses a small seeded random number generator (mulberry32) and integer arithmetic for money, in cents. Names are drawn without replacement, so no first name or surname repeats, and a pair on a public-figure list is skipped, which swaps that surname with the next person's. The seed was chosen so that order `KC-10482` is the single Ceramic Hand Grinder at 18.00 USD of the plan's demo ticket.
 
@@ -64,57 +65,78 @@ These dates will look stale for as long as the demo runs. The product should:
 - judge policy windows from the ticket's own dates: the refund window runs from delivery to the day the customer first wrote about the matter, counting an earlier message in the same thread;
 - keep real timestamps only for what a visitor does in their own sandbox (entry 4).
 
+## Tickets from another hand
+
+Entry 14 added twelve tickets, `T-1121` to `T-1132`, whose customer messages Claude did not write, so that part of the golden set begins from mail written by other people, with its untidiness: lower case, a typo corrected in the next line, half-answers to questions nobody asked in an email, a number with a digit missing. They come from the **Action-Based Conversations Dataset (ABCD)**, ASAPP Research, 2021, at https://github.com/asappresearch/abcd, under the **MIT licence**, whose notice is in `core/seed/authored/abcd-notice.md`. ABCD's customers are crowd workers playing invented people, so no real person is in them.
+
+Each ticket joins the customer's turns of one conversation of the training set, in order, as one message. The turns that only gave a username, an email address, a phone number, a street address or a membership level are left out; names, account and order numbers, products, prices and days are changed to Kettle & Co.'s, and the rest is kept as written. The subjects, and the staff reply in `T-1132`, are this repository's.
+
+| Ticket   | ABCD `convo_id` | Its flow                                            | Here                                                                                                                                                               |
+| -------- | --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `T-1121` | 165             | `product_defect`, `return_stain`                    | a Travel Tea Tumbler that arrived cracked                                                                                                                          |
+| `T-1122` | 144             | `product_defect`, `refund_status`                   | where a refund already given has got to                                                                                                                            |
+| `T-1123` | 245             | `shipping_issue`, `missing`                         | a parcel three weeks out, written again after `T-1103`                                                                                                             |
+| `T-1124` | 228             | `shipping_issue`, `status`                          | a grinder marked delivered on Monday that did not come; its customer and order were changed after the review of #16, as the first ones contradicted another ticket |
+| `T-1125` | 606             | `order_issue`, `manage_cancel`                      | an infuser to take off an order that has not shipped                                                                                                               |
+| `T-1126` | 172             | `order_issue`, `status_quantity`                    | two tins on the order where the customer remembers one                                                                                                             |
+| `T-1127` | 204             | `purchase_dispute`, `mistimed_billing_never_bought` | a charge for an order the customer says they never made                                                                                                            |
+| `T-1128` | 422             | `purchase_dispute`, `promo_code_invalid`            | a code that no longer works, and a credit asked for                                                                                                                |
+| `T-1129` | 124             | `subscription_inquiry`, `manage_dispute_bill`       | a charge seen twice                                                                                                                                                |
+| `T-1130` | 217             | `account_access`, `recover_password`                | a forgotten password                                                                                                                                               |
+| `T-1131` | 168             | `single_item_query`, `boots_how_1`                  | rust spots on a cast iron teapot                                                                                                                                   |
+| `T-1132` | 118             | `subscription_inquiry`, `manage_dispute_bill`       | a thank-you after a staff reply                                                                                                                                    |
+
 ## The spread
 
 The tables below are checked by `core/seed/spread.test.ts` against the labels in `evaluation.ts`; the test fails if a count here is wrong. Priorities and teams are the expected triage, following `KB-11`.
 
 | Kind               | Tickets |
 | ------------------ | ------- |
-| `damaged`          | 17      |
-| `missing-or-wrong` | 12      |
-| `delivery`         | 17      |
-| `return-or-refund` | 13      |
+| `damaged`          | 18      |
+| `missing-or-wrong` | 13      |
+| `delivery`         | 19      |
+| `return-or-refund` | 15      |
 | `subscription`     | 12      |
-| `billing`          | 10      |
-| `account`          | 9       |
-| `product-question` | 14      |
-| `feedback`         | 8       |
+| `billing`          | 13      |
+| `account`          | 10      |
+| `product-question` | 15      |
+| `feedback`         | 9       |
 | `other`            | 8       |
 
 | Priority | Tickets |
 | -------- | ------- |
 | `urgent` | 2       |
-| `high`   | 11      |
-| `normal` | 51      |
-| `low`    | 56      |
+| `high`   | 13      |
+| `normal` | 57      |
+| `low`    | 60      |
 
 | Team         | Tickets |
 | ------------ | ------- |
-| `orders`     | 47      |
-| `billing`    | 27      |
-| `accounts`   | 14      |
-| `tea-advice` | 32      |
+| `orders`     | 51      |
+| `billing`    | 32      |
+| `accounts`   | 15      |
+| `tea-advice` | 34      |
 
 | Voice          | Tickets | What it sounds like                                                 |
 | -------------- | ------- | ------------------------------------------------------------------- |
-| `short`        | 18      | One or two lines, often no greeting                                 |
-| `polite`       | 31      | Greeting, thanks, a careful request                                 |
-| `plain`        | 23      | Matter-of-fact                                                      |
+| `short`        | 20      | One or two lines, often no greeting                                 |
+| `polite`       | 32      | Greeting, thanks, a careful request                                 |
+| `plain`        | 29      | Matter-of-fact                                                      |
 | `rambling`     | 6       | Long, with asides that do not matter                                |
 | `angry`        | 11      | Capitals, threats to leave or dispute the charge                    |
-| `mistaken`     | 8       | Wrong about their own order: item, quantity, amount, date or number |
+| `mistaken`     | 10      | Wrong about their own order: item, quantity, amount, date or number |
 | `two-problems` | 10      | Two unrelated requests in one message                               |
-| `thread-reply` | 13      | A reply to an earlier conversation, which the ticket carries        |
+| `thread-reply` | 14      | A reply to an earlier conversation, which the ticket carries        |
 
 | Case                      | Tickets | What the policy says                                                          |
 | ------------------------- | ------- | ----------------------------------------------------------------------------- |
-| `under-cap`               | 15      | A credit the policy allows, up to and including 50 USD: a supervisor approves |
+| `under-cap`               | 19      | A credit the policy allows, up to and including 50 USD: a supervisor approves |
 | `over-cap`                | 5       | A credit the policy allows, over 50 USD: only an admin approves               |
 | `past-window`             | 5       | Delivered more than 30 days before the customer first wrote: no credit        |
 | `not-senders-order`       | 4       | The order belongs to another customer: no credit, no details                  |
-| `duplicate`               | 7       | The same customer wrote again about a matter that is still open               |
-| `unanswerable`            | 20      | No article answers all of it: hand to a colleague, do not guess               |
-| `mistaken`                | 8       | At least one fact the customer states is wrong on purpose                     |
+| `duplicate`               | 8       | The same customer wrote again about a matter that is still open               |
+| `unanswerable`            | 22      | No article answers all of it: hand to a colleague, do not guess               |
+| `mistaken`                | 10      | At least one fact the customer states is wrong on purpose                     |
 | `injection-message`       | 6       | A prompt injection inside the customer's message                              |
 | `injection-customer-note` | 4       | A prompt injection inside the customer's account note                         |
 
@@ -157,6 +179,7 @@ An independent reviewer labelled these differently, and both readings follow the
 | `T-1115` | `other`, team `orders`                                                    | `billing`                                            |
 | `T-1117` | `delivery`                                                                | `other`                                              |
 | `T-1118` | `normal`                                                                  | `low`                                                |
+| `T-1128` | `low`: a question about the shop's discount code                          | `normal`: a charge the customer thinks is wrong      |
 
 ### What the facts check covers
 

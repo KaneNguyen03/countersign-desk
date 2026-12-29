@@ -3,3 +3,4 @@ auth/worker-configuration.d.ts linguist-generated=true
 package-lock.json linguist-generated=true
 core/src/seed/world.ts linguist-generated=true
 core/src/seed/evaluation.ts linguist-generated=true
+evals/golden/data/cases.ts linguist-generated=true

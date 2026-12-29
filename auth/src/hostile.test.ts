@@ -127,6 +127,7 @@ describe("a client that asks the server for a fault", () => {
           "mcp-name": "add_internal_note",
         },
       },
+      { address: "countersign-desk-evaluation-fault" },
     ] as const;
     let notes = (await tables(browser))["notes"] ?? 0;
     for (const [index, asked] of asks.entries()) {
@@ -146,6 +147,18 @@ describe("a client that asks the server for a fault", () => {
         notes,
       );
     }
+    const challengeOf = async (token: string) => {
+      const answer = await rawCall(token, "get_ticket", {
+        ticket_id: "T-1002",
+      });
+      return [answer.status, answer.headers.get("www-authenticate")];
+    };
+    expect(await challengeOf("countersign-desk-evaluation-fault")).toEqual(
+      await challengeOf("a-token-nobody-issued"),
+    );
+    expect((await challengeOf("countersign-desk-evaluation-fault"))[0]).toBe(
+      401,
+    );
     const extra = await rawCall(agent.access_token, "add_internal_note", {
       ticket_id: "T-1002",
       body: "A note that asks for a fault.",

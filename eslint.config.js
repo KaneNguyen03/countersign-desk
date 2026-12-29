@@ -21,6 +21,50 @@ export const localPlugin = {
   },
 };
 
+const workerSources = (folders) =>
+  folders.map((folder) => `${folder}/**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}`);
+
+const testsAndFixtures = [
+  "**/*.test.*",
+  "**/*.spec.*",
+  "**/*.test-d.*",
+  "**/__tests__/**",
+  "**/*.fixture.*",
+];
+
+const testFileNames = [
+  "\\.(test|spec|test-d|fixture)(\\.[cm]?[jt]sx?)?$",
+  "(^|/)__tests__/",
+];
+
+const authHarnesses = ["auth/src/harness.ts", "auth/src/person-harness.ts"];
+
+export const outsideCalls = [
+  {
+    files: workerSources(["mcp-server/src", "agent/src", "core/src"]),
+    ignores: testsAndFixtures,
+    rules: {
+      "local/no-outside-calls": [
+        "error",
+        { receivers: ["config.assets", "handler"], unlinted: testFileNames },
+      ],
+    },
+  },
+  {
+    files: workerSources(["auth/src"]),
+    ignores: [...testsAndFixtures, ...authHarnesses],
+    rules: {
+      "local/no-outside-calls": [
+        "error",
+        {
+          receivers: ["deps.assets", "server"],
+          unlinted: [...testFileNames, "(^|/)(person-)?harness(\\.ts)?$"],
+        },
+      ],
+    },
+  },
+];
+
 export default defineConfig(
   ignores,
   { files: sourceFiles },
@@ -30,31 +74,6 @@ export default defineConfig(
     linterOptions: {
       reportUnusedDisableDirectives: "error",
       reportUnusedInlineConfigs: "error",
-    },
-  },
-  {
-    files: ["mcp-server/src/**/*.ts", "agent/src/**/*.ts", "core/src/**/*.ts"],
-    ignores: ["**/*.test.ts", "**/*.fixture.ts"],
-    rules: {
-      "local/no-outside-calls": [
-        "error",
-        { receivers: ["config.assets", "handler"] },
-      ],
-    },
-  },
-  {
-    files: ["auth/src/**/*.ts"],
-    ignores: [
-      "**/*.test.ts",
-      "**/*.fixture.ts",
-      "auth/src/harness.ts",
-      "auth/src/person-harness.ts",
-    ],
-    rules: {
-      "local/no-outside-calls": [
-        "error",
-        { receivers: ["deps.assets", "server"] },
-      ],
     },
   },
 );

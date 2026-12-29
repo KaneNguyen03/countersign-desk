@@ -22,6 +22,7 @@ import { cookieValue, identityCookie, newIdentity } from "./identity.ts";
 
 interface QuotaStub {
   spend(at: number, target: string, units: number): Promise<void>;
+  report(at: number): Promise<unknown>;
 }
 
 let workers: Workers;
@@ -181,6 +182,14 @@ describe("a limit before the binding", () => {
     const statuses: number[] = [];
     const clock = await workerClock();
     await clock.holdWorkerClock(Date.now());
+    const ledger = await quota();
+    let bursting = true;
+    const awake = (async () => {
+      while (bursting) {
+        await ledger.report(Date.now());
+        await new Promise((done) => setTimeout(done, 2000));
+      }
+    })();
     try {
       for (let batch = 0; batch < 30 && !statuses.includes(429); batch += 1) {
         statuses.push(
@@ -213,6 +222,8 @@ describe("a limit before the binding", () => {
       expect(held.status).toBe(429);
       expect(await workers.fixture.validationCount()).toBe(before);
     } finally {
+      bursting = false;
+      await awake;
       await clock.holdWorkerClock(null);
     }
   });

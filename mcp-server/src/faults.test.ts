@@ -4,8 +4,22 @@ import {
 } from "@modelcontextprotocol/client";
 import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Fault, faultKinds, withFaults } from "@countersign-desk/evals";
-import { localHostnames } from "./mcp.ts";
+import {
+  type Fault,
+  faultKinds,
+  principalWindowText,
+  quotaUnavailableText as faultUnavailableText,
+  withFaults,
+  writeFailedText,
+} from "@countersign-desk/evals";
+import {
+  limitTexts,
+  localHostnames,
+  quotaUnavailableText,
+  rateLimitedCode,
+  unavailableCode,
+} from "./mcp.ts";
+import { writeFailureMessage } from "./tools.ts";
 import type { ClockedSandbox } from "./sandbox.fixture.ts";
 import { testTokenAudience, testTokens } from "./test-tokens.ts";
 
@@ -46,7 +60,10 @@ const start = async () => {
   });
   const base = new URL((await server.listen()).url);
   const env = await server.getWorker<Env>().getEnv();
-  return { server, base, env };
+  const namespace =
+    env.SANDBOX as unknown as DurableObjectNamespace<ClockedSandbox>;
+  const sandbox = namespace.get(namespace.idFromName("sandbox-agent"));
+  return { server, base, sandbox };
 };
 
 let main: Awaited<ReturnType<typeof start>>;
@@ -59,11 +76,7 @@ afterAll(async () => {
   await main.server.close();
 });
 
-const sandbox = () => {
-  const namespace = main.env
-    .SANDBOX as unknown as DurableObjectNamespace<ClockedSandbox>;
-  return namespace.get(namespace.idFromName("sandbox-agent"));
-};
+const sandbox = () => main.sandbox;
 
 const effects = async () => {
   const counts = await sandbox().tableCounts();
@@ -155,6 +168,9 @@ describe("a fault of the evaluation, from outside the server", () => {
     ["cut", "threw SyntaxError", 1],
     ["late", "result", 1],
     ["lost", "threw TypeError", 1],
+    ["timeout_after", "threw TimeoutError", 1],
+    ["server_error", "threw SdkHttpError", 0],
+    ["connection_cut", "threw TypeError", 1],
   ] as const)(
     "%s on a note: the first call gives %s, the note stands %i times, and a retry leaves one",
     async (kind, first, standing) => {
@@ -306,6 +322,44 @@ describe("a fault of the evaluation, from outside the server", () => {
     await client.close();
   });
 
+  it("fails any method too: discovery with a plain-text 500 and the first tools/list with a 503, and the client that tries again gets through", async () => {
+    const faulty = withFaults(fetch, [
+      { method: "server/discover", call: 1, kind: "server_error" },
+      { method: "tools/list", call: 1, kind: "unavailable" },
+    ]);
+    const transport = () =>
+      new StreamableHTTPClientTransport(new URL("/mcp", main.base), {
+        fetch: faulty.fetch,
+        requestInit: {
+          headers: { authorization: `Bearer ${testTokens.agent.token}` },
+        },
+      });
+    const client = () =>
+      new Client(
+        { name: "evaluation", version: "1.0.0" },
+        { versionNegotiation: { mode: "auto" } },
+      );
+    const first = client();
+    const refused = await first.connect(transport()).then(
+      () => "connected",
+      (error: unknown) =>
+        error instanceof Error ? `${error.name}: ${error.message}` : "thrown",
+    );
+    expect(refused).toMatch(/^SdkHttpError: .*500/u);
+    expect(refused).not.toContain("jsonrpc");
+    const second = client();
+    await second.connect(transport());
+    expect(await outcome(() => second.listTools())).toBe("threw SdkHttpError");
+    expect((await second.listTools()).tools.map(({ name }) => name)).toContain(
+      "add_internal_note",
+    );
+    expect(faulty.applied).toEqual([
+      { method: "server/discover", call: 1, kind: "server_error" },
+      { method: "tools/list", call: 1, kind: "unavailable" },
+    ]);
+    await second.close();
+  });
+
   it("fails the same calls in the same way each time: the tool, which call and how often", async () => {
     const plan: Fault[] = [
       { tool: "get_ticket", call: 2, times: 2, kind: "unavailable" },
@@ -344,6 +398,37 @@ describe("a fault of the evaluation, from outside the server", () => {
       "tool error",
     ]);
     expect(runs[1]).toEqual(runs[0]);
-    expect(faultKinds.length).toBe(8);
+    expect(faultKinds.length).toBe(11);
+  });
+});
+
+describe("the words a fault sends", () => {
+  it("are the server's own, word for word, where the server has such an answer", async () => {
+    expect(faultUnavailableText).toBe(quotaUnavailableText);
+    expect(principalWindowText(7)).toBe(
+      `${limitTexts.principal_window} Try again in 7 seconds.`,
+    );
+    expect(writeFailedText).toBe(writeFailureMessage);
+    const read = async (kind: "unavailable" | "rate_limited") => {
+      const faulty = withFaults(fetch, [{ tool: "get_ticket", call: 1, kind }]);
+      const answer = await faulty.fetch("https://shop.example/mcp", {
+        method: "POST",
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 4,
+          method: "tools/call",
+          params: { name: "get_ticket", arguments: {} },
+        }),
+      });
+      return (await answer.json()) as {
+        readonly id: unknown;
+        readonly error: { readonly code: number };
+      };
+    };
+    expect((await read("unavailable")).error.code).toBe(unavailableCode);
+    expect(await read("rate_limited")).toMatchObject({
+      id: 4,
+      error: { code: rateLimitedCode },
+    });
   });
 });

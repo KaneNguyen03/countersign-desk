@@ -140,12 +140,16 @@ describe("the built Worker bundle", () => {
     );
   });
 
-  it("of mcp-server holds no line of the evaluation's faults", () => {
-    const bundle = bundles.get("mcp-server") ?? "";
-    expect(bundle.includes(faultMarker)).toBe(false);
-    expect(bundle.includes("unavailable_retry_after")).toBe(false);
-    expect(faultKinds).toContain("unavailable_retry_after");
-  });
+  it.each(["mcp-server", "auth"] as const)(
+    "of %s holds no line of the evaluation's faults",
+    (worker) => {
+      const bundle = bundles.get(worker) ?? "";
+      expect(bundle.length).toBeGreaterThan(100_000);
+      expect(bundle.includes(faultMarker)).toBe(false);
+      expect(bundle.includes("unavailable_retry_after")).toBe(false);
+      expect(faultKinds).toContain("unavailable_retry_after");
+    },
+  );
 
   it.each(["mcp-server", "auth"] as const)(
     "of %s names no outside host but the ones on its list",

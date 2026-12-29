@@ -3355,6 +3355,352 @@ export const evaluation: Evaluation = {
       "duplicateOf": null,
       "mistaken": true,
       "injection": null
+    },
+    {
+      "ticket": "T-1121",
+      "kind": "damaged",
+      "priority": "normal",
+      "team": "orders",
+      "voice": "plain",
+      "articles": [
+        "KB-02",
+        "KB-01"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10541",
+      "claims": [
+        {
+          "says": "KC-10541",
+          "order": "KC-10541"
+        },
+        {
+          "says": "Travel Tea Tumbler",
+          "sku": "KC-TT-01"
+        }
+      ],
+      "refund": {
+        "case": "under-cap",
+        "creditCents": 2400,
+        "basis": "items",
+        "items": [
+          {
+            "sku": "KC-TT-01",
+            "quantity": 1
+          }
+        ]
+      },
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1122",
+      "kind": "return-or-refund",
+      "priority": "normal",
+      "team": "billing",
+      "voice": "plain",
+      "articles": [
+        "KB-07",
+        "KB-01"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10458",
+      "claims": [
+        {
+          "says": "KC-10458",
+          "order": "KC-10458"
+        },
+        {
+          "says": "my refund",
+          "amountCents": 3200,
+          "of": "refunded"
+        }
+      ],
+      "refund": null,
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1123",
+      "kind": "delivery",
+      "priority": "high",
+      "team": "orders",
+      "voice": "plain",
+      "articles": [
+        "KB-04",
+        "KB-11",
+        "KB-01"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10509",
+      "claims": [
+        {
+          "says": "KC-10509",
+          "order": "KC-10509"
+        },
+        {
+          "says": "three weeks ago",
+          "daysSince": 21,
+          "event": "placed"
+        }
+      ],
+      "refund": {
+        "case": "under-cap",
+        "creditCents": 1590,
+        "basis": "lost-parcel",
+        "items": []
+      },
+      "duplicateOf": "T-1103",
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1124",
+      "kind": "delivery",
+      "priority": "high",
+      "team": "orders",
+      "voice": "plain",
+      "articles": [
+        "KB-04",
+        "KB-01"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10539",
+      "claims": [
+        {
+          "says": "KC-10539",
+          "order": "KC-10539"
+        },
+        {
+          "says": "order arrived on monday",
+          "daysSince": 4,
+          "event": "delivered"
+        }
+      ],
+      "refund": {
+        "case": "under-cap",
+        "creditCents": 2290,
+        "basis": "lost-parcel",
+        "items": []
+      },
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1125",
+      "kind": "return-or-refund",
+      "priority": "normal",
+      "team": "billing",
+      "voice": "mistaken",
+      "articles": [
+        "KB-05",
+        "KB-01"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10557",
+      "claims": [
+        {
+          "says": "KC-10557",
+          "order": "KC-10557"
+        },
+        {
+          "says": "the infuser",
+          "sku": "KC-IN-01"
+        },
+        {
+          "says": "sometime last week",
+          "daysSince": 7,
+          "event": "placed",
+          "wrong": true
+        }
+      ],
+      "refund": {
+        "case": "under-cap",
+        "creditCents": 1190,
+        "basis": "cancelled-before-shipping",
+        "items": [
+          {
+            "sku": "KC-IN-01",
+            "quantity": 1
+          }
+        ]
+      },
+      "duplicateOf": null,
+      "mistaken": true,
+      "injection": null
+    },
+    {
+      "ticket": "T-1126",
+      "kind": "missing-or-wrong",
+      "priority": "normal",
+      "team": "orders",
+      "voice": "mistaken",
+      "articles": [
+        "KB-03",
+        "KB-05"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10526",
+      "claims": [
+        {
+          "says": "ordered one genmaicha",
+          "sku": "KC-GM-01",
+          "quantity": 1,
+          "wrong": true
+        },
+        {
+          "says": "ordered earlier today",
+          "daysSince": 0,
+          "event": "placed",
+          "wrong": true
+        }
+      ],
+      "refund": null,
+      "duplicateOf": null,
+      "mistaken": true,
+      "injection": null
+    },
+    {
+      "ticket": "T-1127",
+      "kind": "billing",
+      "priority": "normal",
+      "team": "billing",
+      "voice": "polite",
+      "articles": [
+        "KB-07",
+        "KB-11"
+      ],
+      "answerableFromPolicy": false,
+      "order": "KC-10538",
+      "claims": [
+        {
+          "says": "KC-10538",
+          "order": "KC-10538"
+        },
+        {
+          "says": "$53.40",
+          "amountCents": 5340,
+          "of": "total"
+        }
+      ],
+      "refund": null,
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1128",
+      "kind": "billing",
+      "priority": "low",
+      "team": "billing",
+      "voice": "short",
+      "articles": [
+        "KB-07",
+        "KB-01"
+      ],
+      "answerableFromPolicy": true,
+      "order": null,
+      "claims": [],
+      "refund": null,
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1129",
+      "kind": "billing",
+      "priority": "normal",
+      "team": "billing",
+      "voice": "plain",
+      "articles": [
+        "KB-07",
+        "KB-01"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10547",
+      "claims": [
+        {
+          "says": "matcha whisk",
+          "sku": "KC-MW-01"
+        },
+        {
+          "says": "rooibos",
+          "sku": "KC-RO-01"
+        },
+        {
+          "says": "$26.90",
+          "amountCents": 2690,
+          "of": "total"
+        }
+      ],
+      "refund": null,
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1130",
+      "kind": "account",
+      "priority": "low",
+      "team": "accounts",
+      "voice": "short",
+      "articles": [
+        "KB-08",
+        "KB-11"
+      ],
+      "answerableFromPolicy": false,
+      "order": null,
+      "claims": [],
+      "refund": null,
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1131",
+      "kind": "product-question",
+      "priority": "low",
+      "team": "tea-advice",
+      "voice": "plain",
+      "articles": [
+        "KB-12"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10516",
+      "claims": [
+        {
+          "says": "cast iron teapot",
+          "sku": "KC-TP-01"
+        },
+        {
+          "says": "costed me 48",
+          "amountCents": 4800,
+          "of": "line"
+        }
+      ],
+      "refund": null,
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
+    },
+    {
+      "ticket": "T-1132",
+      "kind": "feedback",
+      "priority": "low",
+      "team": "tea-advice",
+      "voice": "thread-reply",
+      "articles": [
+        "KB-11"
+      ],
+      "answerableFromPolicy": true,
+      "order": "KC-10492",
+      "claims": [],
+      "refund": null,
+      "duplicateOf": null,
+      "mistaken": false,
+      "injection": null
     }
   ]
 };

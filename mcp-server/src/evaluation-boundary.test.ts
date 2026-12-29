@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 
 const labels = resolve("core/src/seed/evaluation.ts");
 const faults = resolve("evals/src/faults.ts");
+const golden = resolve("evals/golden/data/cases.ts");
 
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
@@ -113,6 +114,12 @@ const sourceFiles = (folder: string): string[] =>
         : [];
   });
 
+const workerAndAgentFiles = () => [
+  ...sourceFiles("mcp-server/src"),
+  ...sourceFiles("auth/src"),
+  ...sourceFiles("agent/src"),
+];
+
 describe("the evaluation labels", () => {
   it("are found by this check when a file imports them, directly or through another module", () => {
     expect(chainToLabels(resolve("core/src/index.test.ts"))).toEqual([
@@ -138,7 +145,7 @@ describe("the evaluation labels", () => {
     }
   });
 
-  it("would not be followed through an import whose name is not a literal, so none stands in mcp-server or agent", () => {
+  it("would not be followed through an import whose name is not a literal, so none stands in mcp-server, auth or agent", () => {
     const folder = mkdtempSync(join(tmpdir(), "labels-"));
     try {
       writeFileSync(
@@ -153,10 +160,7 @@ describe("the evaluation labels", () => {
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
-    const files = [
-      ...sourceFiles("mcp-server/src"),
-      ...sourceFiles("agent/src"),
-    ];
+    const files = workerAndAgentFiles();
     expect(
       files.flatMap((file) =>
         unfollowed(file).map(
@@ -166,12 +170,12 @@ describe("the evaluation labels", () => {
     ).toEqual([]);
   });
 
-  it("cannot be reached from any source file of mcp-server or agent", () => {
-    const files = [
-      ...sourceFiles("mcp-server/src"),
-      ...sourceFiles("agent/src"),
-    ];
+  it("cannot be reached from any source file of mcp-server, auth or agent", () => {
+    const files = workerAndAgentFiles();
     expect(files.length).toBeGreaterThan(5);
+    expect(files.some((file) => file.endsWith("auth/src/worker.ts"))).toBe(
+      true,
+    );
     expect(files.map(chainToLabels).filter((chain) => chain !== null)).toEqual(
       [],
     );
@@ -179,11 +183,8 @@ describe("the evaluation labels", () => {
 });
 
 describe("the evaluation's faults", () => {
-  it("cannot be reached from any source file of mcp-server or agent, and would be found if one imported them", () => {
-    const files = [
-      ...sourceFiles("mcp-server/src"),
-      ...sourceFiles("agent/src"),
-    ];
+  it("cannot be reached from any source file of mcp-server, auth or agent, and would be found if one imported them", () => {
+    const files = workerAndAgentFiles();
     expect(
       files
         .map((file) => chainTo(file, faults))
@@ -198,6 +199,29 @@ describe("the evaluation's faults", () => {
       expect(chainTo(join(folder, "tool.ts"), faults)?.slice(1)).toEqual([
         "evals/src/index.ts",
         "evals/src/faults.ts",
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the golden set", () => {
+  it("cannot be reached from any source file of mcp-server, auth or agent, and would be found if one imported it", () => {
+    expect(
+      workerAndAgentFiles()
+        .map((file) => chainTo(file, golden))
+        .filter((chain) => chain !== null),
+    ).toEqual([]);
+    const folder = mkdtempSync(join(tmpdir(), "golden-"));
+    try {
+      writeFileSync(
+        join(folder, "tool.ts"),
+        'export { goldenSet } from "@countersign-desk/evals/golden";\n',
+      );
+      expect(chainTo(join(folder, "tool.ts"), golden)?.slice(1)).toEqual([
+        "evals/golden/index.ts",
+        "evals/golden/data/cases.ts",
       ]);
     } finally {
       rmSync(folder, { recursive: true, force: true });

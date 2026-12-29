@@ -1,4 +1,4 @@
-import { configFrom, mcpHandler, worker } from "./mcp.ts";
+import { type QuotaGate, configFrom, mcpHandler, worker } from "./mcp.ts";
 import { Sandbox } from "./sandbox.ts";
 
 export { Quota } from "./quota-object.ts";
@@ -6,14 +6,22 @@ export { Quota } from "./quota-object.ts";
 const opened: string[] = [];
 let workerClock: number | null = null;
 let closingHangs = false;
+let quotaOpen = false;
+const openGate: QuotaGate = {
+  admit: () => Promise.resolve({ admitted: true }),
+};
 const closings = { started: 0, finished: 0 };
 
 export default {
   fetch(request, env) {
     const frozen = workerClock;
-    return frozen === null
+    return frozen === null && !quotaOpen
       ? worker.fetch(request, env)
-      : mcpHandler({ ...configFrom(env), now: () => frozen })(request);
+      : mcpHandler({
+          ...configFrom(env),
+          ...(frozen === null ? {} : { now: () => frozen }),
+          ...(quotaOpen ? { quota: openGate } : {}),
+        })(request);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -46,6 +54,50 @@ export class ClockedSandbox extends Sandbox {
               .one().rows,
           ),
         ]),
+    );
+  }
+
+  newestRow(table: "notes" | "proposals"): Record<string, unknown> | null {
+    const [row] = this.ctx.storage.sql
+      .exec<Record<string, SqlStorageValue>>(
+        `SELECT * FROM "${table}" ORDER BY id DESC LIMIT 1`,
+      )
+      .toArray();
+    return row ?? null;
+  }
+
+  openQuota(on: boolean): void {
+    quotaOpen = on;
+  }
+
+  goldenDump(): Record<string, Record<string, SqlStorageValue>[]> {
+    const sql = this.ctx.storage.sql;
+    const tables = new Set(
+      sql
+        .exec<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table'",
+        )
+        .toArray()
+        .map(({ name }) => name),
+    );
+    return Object.fromEntries(
+      [
+        "ticket_changes",
+        "notes",
+        "proposals",
+        "approvals",
+        "outbox",
+        "credits",
+        "erasures",
+        "audit_log",
+      ].map((table) => [
+        table,
+        tables.has(table)
+          ? sql
+              .exec<Record<string, SqlStorageValue>>(`SELECT * FROM "${table}"`)
+              .toArray()
+          : [],
+      ]),
     );
   }
 

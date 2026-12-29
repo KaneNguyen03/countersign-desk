@@ -1,10 +1,12 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-const mainPass = new ESLint();
+const passWithoutInlineConfig = new ESLint({
+  overrideConfigFile: "eslint.no-comments.config.js",
+});
 
 const refusals = async (filePath: string, code: string) =>
-  (await mainPass.lintText(code, { filePath }))
+  (await passWithoutInlineConfig.lintText(code, { filePath }))
     .flatMap((result) => result.messages)
     .filter((message) => message.ruleId === "local/no-outside-calls")
     .map((message) => message.message);
@@ -84,6 +86,19 @@ const refused = [
     "a literal import of cloudflare:sockets",
     'export const load = () => import("cloudflare:sockets");',
   ],
+  [
+    "process.getBuiltinModule",
+    'export const load = () => process.getBuiltinModule("node:https");',
+  ],
+  [
+    "a fetch under a disable comment that names the rule",
+    '// eslint-disable-next-line local/no-outside-calls -- probe\nexport const send = () => fetch("/");',
+  ],
+  [
+    "an import of a fixture",
+    'import { send } from "./outbound.fixture.ts";\nexport const pass = send;',
+  ],
+  ["a re-export of a test file", 'export * from "./probe.test.ts";'],
 ] as const;
 
 const allowed = [
@@ -115,6 +130,18 @@ describe("local/no-outside-calls", () => {
     expect(await refusals("mcp-server/src/probe.ts", code)).toEqual([]);
   });
 
+  it.each(["mts", "cts", "js", "mjs", "cjs", "tsx"])(
+    "reads a .%s file of mcp-server as it reads a .ts file",
+    async (extension) => {
+      expect(
+        await refusals(
+          `mcp-server/src/probe.${extension}`,
+          'export const send = () => fetch("/");',
+        ),
+      ).not.toEqual([]);
+    },
+  );
+
   it("holds agent and a wrapper function in core as it holds mcp-server", async () => {
     const wrapper = "export const get = (url: string) => fetch(url);";
     expect(await refusals("agent/src/probe.ts", wrapper)).not.toEqual([]);
@@ -140,8 +167,15 @@ describe("local/no-outside-calls", () => {
         'export const read = (config: { assets: Fetcher }) => config.assets.fetch("https://site/a.css");',
       ),
     ).not.toEqual([]);
+    expect(
+      await refusals(
+        "auth/src/probe.ts",
+        'import { startWorkers } from "./harness.ts";\nexport const start = startWorkers;',
+      ),
+    ).not.toEqual([]);
     for (const path of [
       "mcp-server/src/probe.test.ts",
+      "mcp-server/src/probe.fixture.mts",
       "mcp-server/src/probe.fixture.ts",
       "auth/src/harness.ts",
       "evals/src/probe.ts",
