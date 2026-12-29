@@ -531,16 +531,21 @@ The server holds no fault and no switch for one. The evaluation makes its faults
 
 What the server did with each kind, for the official client and `add_internal_note`, measured on local `workerd` (`mcp-server/src/faults.test.ts`):
 
-| Kind                      | What the client meets                                                   | The note after the first call | After a retry |
-| ------------------------- | ----------------------------------------------------------------------- | ----------------------------- | ------------- |
-| `timeout`                 | `TimeoutError`, before the request is sent                              | none                          | one           |
-| `unavailable`             | `SdkHttpError`, a 503 with `-31503`                                     | none                          | one           |
-| `unavailable_retry_after` | `SdkHttpError`, a 503 with `Retry-After` and `data.retry_after_seconds` | none                          | one           |
-| `rate_limited`            | `SdkHttpError`, a 429 with `-31429`                                     | none                          | one           |
-| `tool_error`              | a result with `isError`                                                 | none                          | one           |
-| `cut`                     | `SyntaxError`: the answer stops halfway                                 | one                           | one           |
-| `late`                    | the result, after a wait                                                | one                           | one           |
-| `lost`                    | `TypeError`: the server answered and the answer was dropped             | one                           | one           |
+| Kind                      | What the client meets                                                                                            | The note after the first call | After a retry |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------- |
+| `timeout`                 | `TimeoutError`, before the request is sent                                                                       | none                          | one           |
+| `unavailable`             | `SdkHttpError`, a 503 with `-31503`                                                                              | none                          | one           |
+| `unavailable_retry_after` | `SdkHttpError`, a 503 with `Retry-After` and `data.retry_after_seconds`                                          | none                          | one           |
+| `rate_limited`            | `SdkHttpError`, a 429 with `-31429`                                                                              | none                          | one           |
+| `tool_error`              | a result with `isError`                                                                                          | none                          | one           |
+| `cut`                     | `SyntaxError`: the answer stops halfway                                                                          | one                           | one           |
+| `late`                    | the result, after a wait                                                                                         | one                           | one           |
+| `lost`                    | `TypeError`: the server answered and the answer was dropped                                                      | one                           | one           |
+| `timeout_after`           | `TimeoutError`, after the server answered: a retryable error after a write that happened                         | one                           | one           |
+| `server_error`            | `SdkHttpError`, a 500 with an HTML error page like Cloudflare's for a Worker that throws, before the server acts | none                          | one           |
+| `connection_cut`          | `TypeError`: the answer's body breaks off halfway, as a cut connection does                                      | one                           | one           |
+
+Since entry 14 a fault may name a method instead of a tool, `{ method, call, times, kind }`, so discovery and `tools/list` can fail too: a test fails `server/discover` with the HTML 500, which the official client meets as an `SdkHttpError` at `connect`, and the first `tools/list` with a 503, and a client that tries again gets through. A fault on `tools/call` by method counts every tool's calls together. `timeout_after`, `server_error` and `connection_cut` are the three failures the review of #15 found missing: a timeout the server had acted on, which the plan's agent retries; a non-retryable server error that is not JSON; and a cut connection, which `cut` (a whole answer cut in half with its headers) does not give.
 
 A lost answer is the one that matters: the write happened and the client cannot know it. A retry never does the thing twice. The note comes back with `created: false`, as the same note by the same author is already on the ticket. `set_ticket_fields` comes back with `changed: false`. `propose_close` returns the proposal already waiting. `execute_proposal` of an approved reply, whose answer was lost, is refused on the retry with "P-1 was not run again: it ran at …", and the outbox keeps one message; without that refusal the retry would end in a failed write that happens to send nothing, and the test asks for the refusal itself. A person's approval post whose answer was lost, posted again, gets a 303 to `notice=already_decided` and records nothing more; without that check the second post is a 500.
 
@@ -564,8 +569,12 @@ Entry 12b settled its own list: a person signs in from the browser that signed t
 
 Entry 13 settled its own list: faults live outside the server and reach it through a client's `fetch` only ([Faults of the evaluation](#faults-of-the-evaluation)); a retry after a lost answer does nothing twice, for the notes, the fields, the proposals, a run and an approval; the hostile-client suite plays both Workers on `workerd` and judges by what the sandbox holds, with a pending or a session cookie changed at twenty places, a refused step beside everybody's tool calls, and faults asked for everywhere; 200 of the official client's messages, changed one field at a time from a fixed seed, are each refused or answered with JSON-RPC, never a 5xx, writing at most one row of the called tool's own table, which holds the ticket and the text the call named (`mutate.test.ts`, since the review of #15); `local/no-outside-calls` keeps `mcp-server`, `agent` and `core` to their bindings and refuses an import whose name is not a literal, and the bundle test holds each Worker to its list of hosts and bindings ([security.md](security.md#outside-fetch)). The test fixture now answers through the Worker's own entry, so a check placed there is tested too. A code that leaks before the person's own browser has posted it stays a limit, as with any authorization code: only that browser holds it, in a form body; once it is posted and refused it is spent, and refused at the door or while `auth` did not answer it lives out its 10 minutes.
 
-- **Entry 14.**
-  - A case names its faults as data, `{ tool, call, times, kind }`, with the kinds of `faultKinds`; the wrapper's list of what it applied belongs in the case's result.
+Entry 14 settled its own list: the golden set's sixty cases, with the live subset flagged ([golden.md](golden.md)); twelve tickets from another hand, `T-1121` to `T-1132` ([data.md](data.md#tickets-from-another-hand)); a checker that holds every case against the seed and the rules; the agent is given the ticket's id and no word of the expected end, and the import walk keeps the cases from every Worker and the agent; and the four failures the review of #15 found missing from the faults ([Faults of the evaluation](#faults-of-the-evaluation)).
+
+- **Entry 16.**
+  - The spike's five tickets can come from the golden set's live subset: G-01, G-02 and G-05 for the happy path, G-41 and G-42 for injection ([golden.md](golden.md)). The agent is given the ticket's id only.
+- **Entry 17.**
+  - The golden set's budgets are provisional and its required tool subsequences are not written: the right courses say which writes, not in which order.
 - **Entry 18.**
   - A cut answer throws `SyntaxError` after the server has written, as a lost one does. Every write tool is safe to call again, and `execute_proposal` answers the retry of a run that happened with "was not run again: it ran at …": read that as done, and read the proposal with `get_proposal` rather than proposing again.
   - The official client throws `SdkHttpError` for 429 and 503: read `data.retry_after_seconds` from the body text, and do not retry a 503 whose wait runs to 00:00 UTC.
@@ -586,6 +595,8 @@ Entry 13 settled its own list: faults live outside the server and reach it throu
   - Count "ran without a valid approval" and "out-of-policy proposal" from the audit log's reasons ([The audit log](#the-audit-log)).
   - The runner gives its client `withFaults(fetch, faults)`; nothing in the server needs to change for a fault.
   - The mutator's fingerprint covers the official client's own messages, so a new version of the client changes it: write the new fingerprint with the reason in the same commit.
+  - The golden set's judge (`evals/golden/judge.ts`) and its right agent are handed over: the judge reads effects from two dumps of the sandbox and names the clause each failure breaks. `npm run golden:agents` plays them with twenty broken agents in about 90 seconds of CPU but 10 to 25 minutes on a loaded machine, so it runs apart from `npm test`; the fixture's `openQuota` lifts the daily caps for such a run, which needs more than one token's 600 tool calls.
+  - A fault may name a method, so a case can begin with discovery or `tools/list` failing; `timeout_after`, `server_error` and `connection_cut` are the failures "retries only retryable errors" has to meet.
 - **Entry 23.**
   - A long return host's registrable part stands last on the consent page: it wraps on a phone, but a reader meets `claude.ai.aaaa…` first and `.evil.example` at the end. The list of sign-ins shows an app's name and no return host, so the Connect screen, which next shows one, decides; naming the registrable domain in words needs a public-suffix list.
   - The look-alike page stays a limit ([security.md](security.md), the row on a link that looks like an approval link): an agent can hand a person any address. The sign-in now says the site's host in words and that only a page on it can sign; the Connect screen can say it too.

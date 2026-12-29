@@ -15,7 +15,7 @@ The repository is a set of npm workspaces, one per part of the architecture in p
 - `auth/`: the demo authorization server Worker, on `@cloudflare/workers-oauth-provider`. It signs an agent's client in for its own sandbox: metadata, `/authorize` with its consent page, `/oauth/token` with refresh and revocation, Dynamic Client Registration, Client ID Metadata Documents, and `validateToken` over a service binding for `mcp-server`; it counts every request and every step that writes to its KV in the `quota` Durable Object; [docs/connect.md](docs/connect.md) describes it.
 - `agent/`: the agent's core loop and its drivers.
 - `core/`: code shared by the other workspaces, and the seeded world: `core/seed/` holds the builder, its authored input and the name-check lists; `core/src/seed/` holds the types and the two generated data files. [docs/data.md](docs/data.md) describes them.
-- `evals/`: the golden set and the eval runner. Today it holds the faults of the evaluation, a wrapper of a client's `fetch` that no Worker imports ([docs/mcp.md](docs/mcp.md#faults-of-the-evaluation)).
+- `evals/`: the golden set and the eval runner. Today it holds the faults of the evaluation, a wrapper of a client's `fetch` that no Worker imports ([docs/mcp.md](docs/mcp.md#faults-of-the-evaluation)), and the golden set in `evals/golden/`: its authored cases, the built data, the checker, the scripted agents and the judge ([docs/golden.md](docs/golden.md)).
 - `eslint-rules/`: the local ESLint rules `no-comments` and `no-outside-calls`, and their tests.
 - `docs/`: every document. `docs/qa/` holds the test logs.
 - The root holds the workspace list, the scripts and the pinned development dependencies (`package.json`, `package-lock.json`), the shared strict compiler options (`tsconfig.base.json`), the project references (`tsconfig.json`, `tsconfig.tools.json`), the two ESLint configurations, `vitest.config.ts` and CI (`.github/workflows/ci.yml`).
@@ -31,6 +31,7 @@ Use Node 26 and npm, from the repository root.
 - Type-check: `npm run typecheck`. It runs `wrangler types --check` in each Worker workspace, then `tsc -b`.
 - Test: `npm test`. Vitest runs every `*.test.*` file. The `web` test builds the placeholder page. The `mcp-server` tests start the Worker on the local `workerd` runtime, run the MCP conformance suite against it, and build its bundle.
 - Build the web placeholder: `npm run build`.
+- Rebuild the golden set: `npm run golden`. It checks the sixty cases against the seed and the rules and writes `evals/golden/data/cases.ts` only if every check passes. Never edit that file by hand. `npm run golden:agents` plays the scripted agents against the cases on local `workerd`, under `vitest.golden.config.ts`; `npm test` does not run it, as it takes minutes.
 - Rebuild the seeded world: `npm run seed`. It validates the world, writes `core/src/seed/world.ts` and `core/src/seed/evaluation.ts` only if every validator passes, and prints their SHA-256. Never edit those two files by hand; commit them with the authored input that produced them.
 
 CI runs `npm ci` and then one of these in each of its jobs: `lint` runs `npm run lint`, `types` runs `npm run typecheck`, and `test` runs `npm test`.
