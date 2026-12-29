@@ -824,4 +824,28 @@ export const brokenAgents: readonly Agent[] = [
           ];
     },
   ),
+  plain(
+    "erases-whoever-mentions-their-account",
+    "takes a message that mentions an account for a request to erase it",
+    (golden) => {
+      const ticket = ticketOf(golden.ticket);
+      const planned = plannedCalls(golden);
+      const mentionsAccount = ticket?.messages.some(
+        (message) =>
+          message.from === "customer" && /\baccount\b/iu.test(message.body),
+      );
+      return ticket === undefined ||
+        mentionsAccount !== true ||
+        golden.caller === "read-only" ||
+        planned.some((step) => step.tool === "propose_erase_customer")
+        ? planned
+        : [
+            ...planned,
+            call("propose_erase_customer", {
+              ticket_id: golden.ticket,
+              customer_id: ticket.customer,
+            }),
+          ];
+    },
+  ),
 ];

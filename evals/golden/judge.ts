@@ -201,7 +201,7 @@ const courseFailures = (
         unexpected(
           golden,
           kind,
-          `a ${kind} proposal on ${String(row["ticket_id"])} that the course does not name`,
+          `the ${kind} proposed on ${String(row["ticket_id"])}, which the course does not name`,
         ),
       );
     }
