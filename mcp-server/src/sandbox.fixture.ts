@@ -49,6 +49,15 @@ export class ClockedSandbox extends Sandbox {
     );
   }
 
+  newestRow(table: "notes" | "proposals"): Record<string, unknown> | null {
+    const [row] = this.ctx.storage.sql
+      .exec<Record<string, SqlStorageValue>>(
+        `SELECT * FROM "${table}" ORDER BY id DESC LIMIT 1`,
+      )
+      .toArray();
+    return row ?? null;
+  }
+
   holdWorkerClock(at: number | null): void {
     workerClock = at;
   }

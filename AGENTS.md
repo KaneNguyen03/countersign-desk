@@ -27,7 +27,7 @@ Each workspace has a `package.json` named `@countersign-desk/<workspace>` and a 
 Use Node 26 and npm, from the repository root.
 
 - Install: `npm ci`.
-- Lint: `npm run lint`. It runs ESLint, then ESLint again with only `local/no-comments` and with inline configuration ignored, then `prettier --check`. Fix formatting with `npm run format`.
+- Lint: `npm run lint`. It runs ESLint, then ESLint again with only `local/no-comments` and `local/no-outside-calls` and with inline configuration ignored, then `prettier --check`. Fix formatting with `npm run format`.
 - Type-check: `npm run typecheck`. It runs `wrangler types --check` in each Worker workspace, then `tsc -b`.
 - Test: `npm test`. Vitest runs every `*.test.*` file. The `web` test builds the placeholder page. The `mcp-server` tests start the Worker on the local `workerd` runtime, run the MCP conformance suite against it, and build its bundle.
 - Build the web placeholder: `npm run build`.
@@ -35,7 +35,7 @@ Use Node 26 and npm, from the repository root.
 
 CI runs `npm ci` and then one of these in each of its jobs: `lint` runs `npm run lint`, `types` runs `npm run typecheck`, and `test` runs `npm test`.
 
-Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the workspace scripts and CI do. After a change to a `wrangler.jsonc`, run `npm run worker-types` and commit the regenerated `worker-configuration.d.ts`. A new binding, or a new outside host in a Worker's code, goes on the lists in `mcp-server/src/bundle.test.ts` in the same commit, or that test fails; the main ESLint pass runs `local/no-outside-calls` on the source of `mcp-server`, `agent`, `core` and `auth` ([docs/security.md](docs/security.md#outside-fetch)). Never edit that file by hand: `wrangler types --check` compares only the hash in its header, not its body.
+Run every Wrangler command with `WRANGLER_SEND_METRICS=false`, as the workspace scripts and CI do. After a change to a `wrangler.jsonc`, run `npm run worker-types` and commit the regenerated `worker-configuration.d.ts`. A new binding, or a new outside host in a Worker's code, goes on the lists in `mcp-server/src/bundle.test.ts` in the same commit, or that test fails; the second ESLint pass runs `local/no-outside-calls` on the source of `mcp-server`, `agent`, `core` and `auth`, in every source extension ([docs/security.md](docs/security.md#outside-fetch)). Never edit that file by hand: `wrangler types --check` compares only the hash in its header, not its body.
 
 When Wrangler regenerates the runtime types or runs a Worker locally, it writes a `.wrangler/` folder in that workspace. The folder holds a cached `cf.json` with the network location of the machine that ran Wrangler. It is git-ignored; never commit it.
 

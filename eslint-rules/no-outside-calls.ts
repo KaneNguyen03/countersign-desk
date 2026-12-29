@@ -9,6 +9,7 @@ const outsideGlobals = new Set([
   "caches",
   "navigator",
   "require",
+  "process",
 ]);
 
 const globalObjects = new Set(["globalThis", "self", "window", "global"]);
@@ -64,6 +65,7 @@ const rule: Rule.RuleModule = {
         type: "object",
         properties: {
           receivers: { type: "array", items: { type: "string" } },
+          unlinted: { type: "array", items: { type: "string" } },
         },
         additionalProperties: false,
       },
@@ -78,16 +80,32 @@ const rule: Rule.RuleModule = {
       module: "`{{name}}` reaches outside the Worker.",
       dynamic:
         "An import whose name is not a literal cannot be checked; write the name out.",
+      unlinted:
+        "`{{name}}` is a test or fixture file, which this rule does not read; a source file may not import it.",
     },
   },
   create(context) {
     const options = (context.options[0] ?? {}) as {
       readonly receivers?: readonly string[];
+      readonly unlinted?: readonly string[];
     };
     const receivers = new Set(options.receivers ?? []);
+    const unlinted = (options.unlinted ?? []).map(
+      (pattern) => new RegExp(pattern, "u"),
+    );
     const source = context.sourceCode;
     const isGlobalObject = (node: ESTree.Node) =>
       node.type === "Identifier" && globalObjects.has(node.name);
+    const checkModule = (node: ESTree.Node, name: string | null) => {
+      if (name === null) {
+        return;
+      }
+      if (outsideModules.has(name)) {
+        context.report({ node, messageId: "module", data: { name } });
+      } else if (unlinted.some((pattern) => pattern.test(name))) {
+        context.report({ node, messageId: "unlinted", data: { name } });
+      }
+    };
     return {
       "Program:exit"(program) {
         for (const reference of source.getScope(program).through) {
@@ -174,28 +192,16 @@ const rule: Rule.RuleModule = {
           context.report({ node, messageId: "dynamic" });
           return;
         }
-        const name = nameOf(node.source);
-        if (name !== null && outsideModules.has(name)) {
-          context.report({ node, messageId: "module", data: { name } });
-        }
+        checkModule(node, nameOf(node.source));
       },
       ImportDeclaration(node) {
-        const name = nameOf(node.source);
-        if (name !== null && outsideModules.has(name)) {
-          context.report({ node, messageId: "module", data: { name } });
-        }
+        checkModule(node, nameOf(node.source));
       },
       ExportAllDeclaration(node) {
-        const name = nameOf(node.source);
-        if (name !== null && outsideModules.has(name)) {
-          context.report({ node, messageId: "module", data: { name } });
-        }
+        checkModule(node, nameOf(node.source));
       },
       ExportNamedDeclaration(node) {
-        const name = nameOf(node.source);
-        if (name !== null && outsideModules.has(name)) {
-          context.report({ node, messageId: "module", data: { name } });
-        }
+        checkModule(node, nameOf(node.source ?? null));
       },
     };
   },

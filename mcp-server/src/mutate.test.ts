@@ -219,13 +219,22 @@ const swapped = (value: string) =>
     )
     .join("");
 
+const ownNote = (message: Json, index: number): Json =>
+  getAt(message, ["params", "name"]) === "add_internal_note"
+    ? setAt(
+        message,
+        ["params", "arguments", "body"],
+        `Note of case ${String(index)}.`,
+      )
+    : message;
+
 const cases = (): Case[] => {
   const draw = random({ value: seed });
   const pick = <T>(items: readonly T[]): T =>
     items[Math.floor(draw() * items.length)] as T;
   return Array.from({ length: count }, (_unused, index) => {
     const from = Math.floor(draw() * recorded.length);
-    const message = (recorded[from]?.message ?? {}) as Json;
+    const message = ownNote((recorded[from]?.message ?? {}) as Json, index);
     const operator = pick(operators);
     const path = pick(
       paths(message).flatMap((at) =>
@@ -390,9 +399,42 @@ const sandbox = () => {
   return namespace.get(namespace.idFromName(testTokens.agent.sandbox));
 };
 
-const writes: Readonly<Record<string, string>> = {
+const writes = {
   add_internal_note: "notes",
   propose_close: "proposals",
+} as const;
+
+const isWrite = (name: string): name is keyof typeof writes => name in writes;
+
+const parsedArguments = (body: string) => {
+  try {
+    const message = JSON.parse(body) as {
+      readonly params?: {
+        readonly arguments?: Readonly<Record<string, unknown>>;
+      };
+    };
+    return message.params?.arguments ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const rowProblem = (
+  name: keyof typeof writes,
+  row: Record<string, unknown> | null,
+  body: string,
+) => {
+  const named = parsedArguments(body);
+  const holds =
+    row !== null &&
+    named !== null &&
+    row["ticket_id"] === named["ticket_id"] &&
+    (name === "add_internal_note"
+      ? row["body"] === named["body"]
+      : row["kind"] === "close");
+  return holds
+    ? null
+    : `the row written holds ${JSON.stringify(row)}, not the ticket and text the call named`;
 };
 
 const verdictOf = (answer: { status: number; text: string }) => {
@@ -435,10 +477,10 @@ describe("the official client's own messages, changed one field at a time", () =
     );
     expect(
       createHash("sha256").update(drawn.join("\n")).digest("hex").slice(0, 16),
-    ).toMatchInlineSnapshot(`"838069089442fca0"`);
+    ).toMatchInlineSnapshot(`"1f3f0249cc682084"`);
   });
 
-  it("are each refused or answered correctly, never with a 500, and change the store only as a correct call would", async () => {
+  it("are each refused or answered with JSON-RPC, never a 5xx, and write at most one row of the tool's own table, holding the ticket and the text the call named", async () => {
     const failures: string[] = [];
     const seen = new Map<string, number>();
     const store = sandbox();
@@ -448,9 +490,10 @@ describe("the official client's own messages, changed one field at a time", () =
       const after = await store.tableCounts();
       const message = recorded[asked.from]?.message as
         { params?: { name?: string } } | undefined;
+      const ownTable = message?.params?.name ?? "";
       const allowed = new Set([
         "audit_log",
-        writes[message?.params?.name ?? ""] ?? "",
+        isWrite(ownTable) ? writes[ownTable] : "",
       ]);
       const changed = Object.keys({ ...before, ...after }).filter(
         (table) =>
@@ -462,7 +505,15 @@ describe("the official client's own messages, changed one field at a time", () =
           table !== "audit_log" &&
           (after[table] ?? 0) - (before[table] ?? 0) > 1,
       );
-      const verdict = verdictOf(answer);
+      const name = message?.params?.name ?? "";
+      const wrote =
+        isWrite(name) &&
+        (after[writes[name]] ?? 0) - (before[writes[name]] ?? 0) === 1;
+      const verdict =
+        verdictOf(answer) ??
+        (wrote && isWrite(name)
+          ? rowProblem(name, await store.newestRow(writes[name]), asked.body)
+          : null);
       const kind = `${asked.operator}: ${String(answer.status)}`;
       seen.set(kind, (seen.get(kind) ?? 0) + 1);
       if (verdict !== null || changed.length > 0 || grown.length > 0) {
