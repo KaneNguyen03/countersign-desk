@@ -24,7 +24,7 @@ export const seed = 20261404;
 export const counts = {
   customers: 80,
   orders: 160,
-  tickets: 120,
+  tickets: 132,
   articles: 12,
 } as const;
 

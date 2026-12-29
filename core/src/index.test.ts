@@ -7,12 +7,12 @@ describe("@countersign-desk/core", () => {
     expect(world.company.name).toBe("Kettle & Co.");
     expect(world.customers).toHaveLength(80);
     expect(world.orders).toHaveLength(160);
-    expect(world.tickets).toHaveLength(120);
+    expect(world.tickets).toHaveLength(132);
     expect(world.articles).toHaveLength(12);
   });
 
   it("keeps the evaluation labels behind their own entry point", () => {
-    expect(evaluation.tickets).toHaveLength(120);
+    expect(evaluation.tickets).toHaveLength(132);
     expect(Object.keys(world)).not.toContain("evaluation");
   });
 });

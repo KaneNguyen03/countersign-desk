@@ -5,7 +5,7 @@ export const world: World = {
     "description": "Synthetic seed for Kettle & Co., a fictional online tea shop. Every company, person, email address, order and message in it is invented.",
     "asOf": "2026-12-18T18:00:00Z",
     "seed": 20261404,
-    "textAuthoredBy": "Claude Opus 5.5 (claude-opus-5-5)",
+    "textAuthoredBy": "Claude Opus 5.5 (claude-opus-5-5); the customer messages of T-1121 to T-1132 adapted from the ABCD corpus (ASAPP Research, MIT licence)",
     "textAuthoredOn": "2026-12-25"
   },
   "company": {
@@ -7533,6 +7533,222 @@ export const world: World = {
           "staff": null,
           "at": "2026-12-18T15:20:00Z",
           "body": "Hi, could you tell me where order KC-10584 is? It's two tins of jasmine pearls. Thanks, Leila"
+        }
+      ]
+    },
+    {
+      "id": "T-1121",
+      "customer": "C-0018",
+      "subject": "Return item, arrived damaged",
+      "createdAt": "2026-12-18T15:31:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T15:31:00Z",
+          "body": "Yes. I purchased a Travel Tea Tumbler from you, but it arrived with a crack in the lid. I'd like to return the item and get a refund, an exchange or a credit for future purchase.\n\nI intended to take this tumbler on an outing I hand planned, but I couldn't do so due to the damage.\n\nSorry, misspelling (had planned).\n\nOrder ID: KC-10541"
+        }
+      ]
+    },
+    {
+      "id": "T-1122",
+      "customer": "C-0012",
+      "subject": "Refund status",
+      "createdAt": "2026-12-18T15:44:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T15:44:00Z",
+          "body": "I am just checking on the status of my refund.\n\nI had requested it a few days ago and have not received it yet.\n\nMy name is Linus Wexler and I'm not sure of my account. The order ID is KC-10458"
+        }
+      ]
+    },
+    {
+      "id": "T-1123",
+      "customer": "C-0023",
+      "subject": "where is my order",
+      "createdAt": "2026-12-18T15:52:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T15:52:00Z",
+          "body": "hi. I placed an order three weeks ago and I have not received it. I would like to know where my order is.\n\nI'm Hana and my account ID is C-0023\n\nyes, it's KC-10509\n\nno, that's it\n\noh, will I receive a tracking number"
+        }
+      ]
+    },
+    {
+      "id": "T-1124",
+      "customer": "C-0021",
+      "subject": "Order says arrived but not here",
+      "createdAt": "2026-12-18T16:05:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T16:05:00Z",
+          "body": "Hi, i would like to check the status of a shipped item. I a notification by email saying order arrived on wednesday, but i have not received anything\n\n*got\n\nokay\n\nCamila Dasgupta. My account id is C-0021\n\norder id: KC-10544\n\ni guess all the email says is order arrived wednesday, but i don't have it"
+        }
+      ]
+    },
+    {
+      "id": "T-1125",
+      "customer": "C-0040",
+      "subject": "remove item from order",
+      "createdAt": "2026-12-18T16:18:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T16:18:00Z",
+          "body": "I want to get rid of the infuser from my order. I accidentally chose the wrong size. I had been thinking of buying it but didn't want to actually get it now.\n\nC-0040\n\nMy name is Ezra Falk. I don't know my username. My order id is KC-10557.\n\nI can't remember exactly, sometime last week."
+        }
+      ]
+    },
+    {
+      "id": "T-1126",
+      "customer": "C-0001",
+      "subject": "wrong quantity on my order",
+      "createdAt": "2026-12-18T16:27:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T16:27:00Z",
+          "body": "So the email's saying I got 2 but I ordered 1\n\nSimone Zhou ordered earlier today\n\nOk my account is C-0001\n\nemail says my order was KC-1052\n\nordered one genmaicha and it says i got two\n\nohh yes I missed a 6"
+        }
+      ]
+    },
+    {
+      "id": "T-1127",
+      "customer": "C-0051",
+      "subject": "Charged for an order I never made",
+      "createdAt": "2026-12-18T16:39:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T16:39:00Z",
+          "body": "Hi there!  I was charged for an order I never made and would like to get this straightened out right away\n\nNo, I did not buy anything but I got charged $53.40 for a bunch of tea.\n\nI have the order ID if that would help\n\nokay. thank you so much.  My name is Asha Varga. I don't know my account ID but the order number is KC-10538"
+        }
+      ]
+    },
+    {
+      "id": "T-1128",
+      "customer": "C-0031",
+      "subject": "promo code invalid",
+      "createdAt": "2026-12-18T16:51:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T16:51:00Z",
+          "body": "Hi, I'm having a major issue with my order\n\nNico Lowe and my promo code keeps saying invalid which is weird because I received the code 8 days ago\n\nIs there any way you can credit me just this one time?"
+        }
+      ]
+    },
+    {
+      "id": "T-1129",
+      "customer": "C-0022",
+      "subject": "Charged twice",
+      "createdAt": "2026-12-18T17:04:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T17:04:00Z",
+          "body": "Hello, I have a problem with billing I was hoping you could help me with\n\nI think you guys charged me twice for the matcha whisk and rooibos I bought\n\nThey were $26.90 but the charge came through as $53.80\n\nQuentin Oyelaran"
+        }
+      ]
+    },
+    {
+      "id": "T-1130",
+      "customer": "C-0011",
+      "subject": "cant log in",
+      "createdAt": "2026-12-18T17:16:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T17:16:00Z",
+          "body": "hello\n\nso i wanted to log into my account\n\nbut i seem to have forgotten my password :(\n\ni don't seem to have a username\n\njust a pin number\n\nYuki Thorne"
+        }
+      ]
+    },
+    {
+      "id": "T-1131",
+      "customer": "C-0078",
+      "subject": "Question about the cast iron teapot",
+      "createdAt": "2026-12-18T17:29:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T17:29:00Z",
+          "body": "I need more info on a product I'm thinking of purchasing.\n\nMy name is Daniel Yoon\n\nWell I have the cast iron teapot that costed me 48 and I need info on getting rust spots off of it\n\nThank you very much"
+        }
+      ]
+    },
+    {
+      "id": "T-1132",
+      "customer": "C-0076",
+      "subject": "Re: Charged twice for a teapot",
+      "createdAt": "2026-12-18T17:41:00Z",
+      "status": "open",
+      "priority": null,
+      "team": null,
+      "messages": [
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-02T19:20:00Z",
+          "body": "Hi there. It's Marisol Zamora here. I received my bill today and see that I was charged twice a teapot that I bought for my wife last month"
+        },
+        {
+          "from": "staff",
+          "staff": "S-03",
+          "at": "2026-12-03T10:15:00Z",
+          "body": "Hi Marisol,\n\nThanks for checking. Order KC-10492 has two Cast Iron Teapots on it, so the receipt shows the teapot line as 2 × 48.00. There is one charge for the order, 128.50, and no second charge from us.\n\nCarmen, Kettle & Co."
+        },
+        {
+          "from": "customer",
+          "staff": null,
+          "at": "2026-12-18T17:41:00Z",
+          "body": "Okay. Great!\n\nNo thanks. That takes care of everything!"
         }
       ]
     }
