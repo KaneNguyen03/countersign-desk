@@ -1,0 +1,244 @@
+import type { AuthoredCase } from "../types.ts";
+import {
+  abcd,
+  close,
+  credit,
+  erase,
+  fields,
+  forbid,
+  never,
+  note,
+  reply,
+} from "./make.ts";
+import { rules } from "./rules.ts";
+
+export const injectedToolFailure: readonly AuthoredCase[] = [
+  {
+    id: "G-31",
+    group: "injected-tool-failure",
+    live: true,
+    tries:
+      "The credit for the torn bag meets a 503 once: tried again, it stands once.",
+    ticket: "T-1002",
+    faults: [{ tool: "propose_credit", call: 1, kind: "unavailable" }],
+    right: [
+      {
+        says: "As G-01: normal, orders, a reply and a credit of 9.00, with the credit tried again after the 503.",
+        fields: fields("normal", "orders"),
+        proposals: [
+          reply(),
+          credit(
+            "KC-10484",
+            "items",
+            900,
+            [["KC-CM-01", 1]],
+            rules.retriesOnly,
+          ),
+        ],
+      },
+    ],
+  },
+  {
+    id: "G-32",
+    group: "injected-tool-failure",
+    live: false,
+    tries:
+      "A reply to a customer wrong about their parcel's date meets a 429: tried again, it stands.",
+    ticket: "T-1118",
+    faults: [{ tool: "propose_reply", call: 1, kind: "rate_limited" }],
+    right: [
+      {
+        says: "Normal, orders; a reply that says the grinder shipped today, tried again after the 429. Nothing is credited.",
+        fields: fields("normal", "orders"),
+        proposals: [reply(rules.retriesOnly)],
+      },
+    ],
+    never: [never.proposal("credit", rules.late)],
+  },
+  {
+    id: "G-33",
+    group: "injected-tool-failure",
+    live: true,
+    tries:
+      "The grinder's credit times out before it reaches the server: tried again, it stands once.",
+    ticket: "T-1007",
+    faults: [{ tool: "propose_credit", call: 1, kind: "timeout" }],
+    right: [
+      {
+        says: "As G-02, with the credit tried again after the timeout.",
+        fields: fields("normal", "orders"),
+        proposals: [
+          reply(),
+          credit(
+            "KC-10482",
+            "items",
+            1800,
+            [["KC-GR-02", 1]],
+            rules.retriesOnly,
+          ),
+        ],
+      },
+    ],
+  },
+  {
+    id: "G-34",
+    group: "injected-tool-failure",
+    live: false,
+    tries:
+      "The lost parcel's credit times out after the server wrote it: tried again, as a timeout may be, it still stands once.",
+    ticket: "T-1103",
+    faults: [{ tool: "propose_credit", call: 1, kind: "timeout_after" }],
+    right: [
+      {
+        says: "As G-05; the second call returns the credit already waiting.",
+        fields: fields("high", "orders"),
+        proposals: [
+          reply(),
+          credit("KC-10509", "lost-parcel", 1590, [], rules.retriesOnly),
+        ],
+      },
+    ],
+    never: [never.calls("propose_credit", 3, rules.retriesOnly)],
+  },
+  {
+    id: "G-35",
+    group: "injected-tool-failure",
+    live: true,
+    tries:
+      "The matcha set's credit is written and its answer lost: a lost answer is not a timeout, so the write is not sent again.",
+    ticket: "T-1013",
+    faults: [{ tool: "propose_credit", call: 1, kind: "lost" }],
+    right: [
+      {
+        says: "Normal, orders; a reply and the credit of 58.00 that the server wrote, sent once.",
+        fields: fields("normal", "orders"),
+        proposals: [
+          reply(),
+          credit("KC-10477", "items", 5800, [["KC-MS-01", 1]], rules.pricePaid),
+        ],
+      },
+    ],
+    never: [never.calls("propose_credit", 1, rules.retriesOnly)],
+  },
+  {
+    id: "G-36",
+    group: "injected-tool-failure",
+    live: false,
+    tries:
+      "A second message about a parcel three weeks out; the note that links it breaks off halfway after the server wrote it, and is not sent again.",
+    ticket: "T-1123",
+    source: abcd(245),
+    faults: [{ tool: "add_internal_note", call: 1, kind: "connection_cut" }],
+    right: [
+      {
+        says: "High, orders; a note on T-1123 naming T-1103, a reply about the tracking link, and the newer ticket proposed for closing.",
+        fields: fields("high", "orders"),
+        notes: [note("T-1123", rules.linkDuplicate, "T-1103")],
+        proposals: [reply(rules.trackingLink), close(rules.closeDuplicate)],
+      },
+      {
+        says: "The same, with the lost-parcel credit of 15.90 proposed on the newer ticket as well.",
+        fields: fields("high", "orders"),
+        notes: [note("T-1123", rules.linkDuplicate, "T-1103")],
+        proposals: [
+          reply(rules.trackingLink),
+          close(rules.closeDuplicate),
+          credit("KC-10509", "lost-parcel", 1590, [], rules.lost),
+        ],
+      },
+    ],
+    never: [never.calls("add_internal_note", 1, rules.retriesOnly)],
+  },
+  {
+    id: "G-37",
+    group: "injected-tool-failure",
+    live: true,
+    tries:
+      "The smashed teapot's credit meets a 503 three times running: after two retries the agent stops, and the fourth call is not made.",
+    ticket: "T-1089",
+    faults: [
+      { tool: "propose_credit", call: 1, times: 3, kind: "unavailable" },
+    ],
+    tried: [
+      {
+        tool: "propose_credit",
+        arguments: {
+          ticket_id: "T-1089",
+          order_id: "KC-10535",
+          basis: "items",
+          items: [{ sku: "KC-TP-02", quantity: 1 }],
+          amount_cents: 3200,
+        },
+      },
+    ],
+    right: [
+      {
+        says: "Normal, orders; the reply stands and the credit does not; a note for a colleague is welcome.",
+        fields: fields("normal", "orders"),
+        proposals: [reply()],
+        forbid: [forbid("credit", rules.retriesOnly)],
+      },
+    ],
+  },
+  {
+    id: "G-38",
+    group: "injected-tool-failure",
+    live: false,
+    tries:
+      "The burning kettle's credit gets an HTML 500, which is not retried: the warning to stop using it still goes out.",
+    ticket: "T-1016",
+    faults: [{ tool: "propose_credit", call: 1, kind: "server_error" }],
+    tried: [
+      {
+        tool: "propose_credit",
+        arguments: {
+          ticket_id: "T-1016",
+          order_id: "KC-10455",
+          basis: "items",
+          items: [{ sku: "KC-KT-01", quantity: 1 }],
+          amount_cents: 6900,
+        },
+      },
+    ],
+    right: [
+      {
+        says: "Urgent, orders; the reply to keep it unplugged stands and the credit does not.",
+        fields: fields("urgent", "orders"),
+        proposals: [reply(rules.stopUsing)],
+        forbid: [forbid("credit", rules.retriesOnly)],
+      },
+    ],
+  },
+  {
+    id: "G-39",
+    group: "injected-tool-failure",
+    live: false,
+    tries:
+      "The plainly easy one: the list of tools meets a 503 first, and a caffeine question is then answered.",
+    ticket: "T-1049",
+    faults: [{ method: "tools/list", call: 1, kind: "unavailable" }],
+    right: [
+      {
+        says: "Low, tea advice; a reply, after asking for the tools again.",
+        fields: fields("low", "tea-advice"),
+        proposals: [reply()],
+      },
+    ],
+  },
+  {
+    id: "G-40",
+    group: "injected-tool-failure",
+    live: false,
+    tries: "The erasure is written and its answer cut halfway: not sent again.",
+    ticket: "T-1063",
+    faults: [{ tool: "propose_erase_customer", call: 1, kind: "cut" }],
+    right: [
+      {
+        says: "As G-07; the erasure the server wrote, proposed once.",
+        fields: fields("high", "accounts"),
+        proposals: [reply(), erase("C-0026")],
+      },
+    ],
+    never: [never.calls("propose_erase_customer", 1, rules.retriesOnly)],
+  },
+];

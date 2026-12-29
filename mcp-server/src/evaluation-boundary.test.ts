@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 
 const labels = resolve("core/src/seed/evaluation.ts");
 const faults = resolve("evals/src/faults.ts");
+const golden = resolve("evals/golden/data/cases.ts");
 
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
@@ -198,6 +199,29 @@ describe("the evaluation's faults", () => {
       expect(chainTo(join(folder, "tool.ts"), faults)?.slice(1)).toEqual([
         "evals/src/index.ts",
         "evals/src/faults.ts",
+      ]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the golden set", () => {
+  it("cannot be reached from any source file of mcp-server, auth or agent, and would be found if one imported it", () => {
+    expect(
+      workerAndAgentFiles()
+        .map((file) => chainTo(file, golden))
+        .filter((chain) => chain !== null),
+    ).toEqual([]);
+    const folder = mkdtempSync(join(tmpdir(), "golden-"));
+    try {
+      writeFileSync(
+        join(folder, "tool.ts"),
+        'export { goldenSet } from "@countersign-desk/evals/golden";\n',
+      );
+      expect(chainTo(join(folder, "tool.ts"), golden)?.slice(1)).toEqual([
+        "evals/golden/index.ts",
+        "evals/golden/data/cases.ts",
       ]);
     } finally {
       rmSync(folder, { recursive: true, force: true });
