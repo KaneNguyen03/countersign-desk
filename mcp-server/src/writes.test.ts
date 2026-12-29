@@ -2,6 +2,7 @@ import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { world } from "@countersign-desk/core";
 import { dailyCaps, persistEvery, principalLimits } from "./caps.ts";
+import { startDesk } from "./desk.fixture.ts";
 import { localHostnames, rateLimitedCode, unavailableCode } from "./mcp.ts";
 import type { RestartingQuota } from "./quota.fixture.ts";
 import type { Admission, Ticket } from "./quota.ts";
@@ -37,6 +38,19 @@ const start = async () => {
 };
 
 type Started = Awaited<ReturnType<typeof start>>;
+
+const longerThanAnyStall = 600_000;
+
+const startPatient = async (): Promise<Started> => {
+  const { server, base } = await startDesk("patient");
+  const worker = server.getWorker<Env>();
+  const env = await worker.getEnv();
+  const clock = env.SANDBOX.get(env.SANDBOX.idFromName("clock")) as unknown as {
+    waitForQuota(ms: number): Promise<void>;
+  };
+  await clock.waitForQuota(longerThanAnyStall);
+  return { server, endpoint: new URL("/mcp", base), worker, env };
+};
 
 let main: Started;
 
@@ -893,7 +907,7 @@ describe("the limits over HTTP", () => {
   let capped: Started;
 
   beforeAll(async () => {
-    capped = await start();
+    capped = await startPatient();
   });
 
   afterAll(async () => {

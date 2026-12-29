@@ -7,6 +7,8 @@ const opened: string[] = [];
 let workerClock: number | null = null;
 let closingHangs = false;
 let quotaOpen = false;
+let quotaPatienceMs: number | null = null;
+let sandboxClock: number | null = null;
 const openGate: QuotaGate = {
   admit: () => Promise.resolve({ admitted: true }),
 };
@@ -15,12 +17,15 @@ const closings = { started: 0, finished: 0 };
 export default {
   fetch(request, env) {
     const frozen = workerClock;
-    return frozen === null && !quotaOpen
+    return frozen === null && !quotaOpen && quotaPatienceMs === null
       ? worker.fetch(request, env)
       : mcpHandler({
           ...configFrom(env),
           ...(frozen === null ? {} : { now: () => frozen }),
           ...(quotaOpen ? { quota: openGate } : {}),
+          ...(quotaPatienceMs === null
+            ? {}
+            : { quotaTimeoutMs: quotaPatienceMs }),
         })(request);
   },
 } satisfies ExportedHandler<Env>;
@@ -70,6 +75,10 @@ export class ClockedSandbox extends Sandbox {
     quotaOpen = on;
   }
 
+  waitForQuota(ms: number | null): void {
+    quotaPatienceMs = ms;
+  }
+
   goldenDump(): Record<string, Record<string, SqlStorageValue>[]> {
     const sql = this.ctx.storage.sql;
     const tables = new Set(
@@ -105,6 +114,17 @@ export class ClockedSandbox extends Sandbox {
     workerClock = at;
   }
 
+  holdEveryClock(at: number | null): void {
+    workerClock = at;
+    sandboxClock = at;
+  }
+
+  override async alarm(): Promise<void> {
+    if (sandboxClock === null) {
+      await super.alarm();
+    }
+  }
+
   hangClosing(on: boolean): void {
     closingHangs = on;
   }
@@ -123,7 +143,7 @@ export class ClockedSandbox extends Sandbox {
   }
 
   protected override now(): number {
-    const at = Date.now() + this.offsetMs;
+    const at = (sandboxClock ?? Date.now()) + this.offsetMs;
     this.offsetMs += this.jumpAfterNextReadingMs;
     this.jumpAfterNextReadingMs = 0;
     return at;

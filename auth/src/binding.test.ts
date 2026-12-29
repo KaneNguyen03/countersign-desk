@@ -51,22 +51,22 @@ const workerClock = async () => {
   };
 };
 
-const browserEnding = async (secondsLeft: number) => {
+const browserEnding = async (endsAt: number) => {
   const browser = new Browser(workers);
   browser.set(
     identityCookie,
-    await cookieValue(
-      testSecret,
-      newIdentity(Math.floor(Date.now() / 1000) - 24 * 60 * 60 + secondsLeft),
-    ),
+    await cookieValue(testSecret, newIdentity(endsAt - 24 * 60 * 60)),
   );
   return browser;
 };
 
-const pause = (ms: number) =>
-  new Promise((done) => {
-    setTimeout(done, ms);
-  });
+const nowInSeconds = () => Math.floor(Date.now() / 1000);
+
+const holdClocks = async (seconds: number | null) => {
+  const at = seconds === null ? null : seconds * 1000;
+  await workers.fixture.holdClock(at);
+  await (await workerClock()).holdWorkerClock(at);
+};
 
 describe("the Worker behind the binding", () => {
   it("answers 503 without a challenge when it throws or answers nonsense, waits for a slow one, and the good token works afterwards", async () => {
@@ -89,58 +89,59 @@ describe("the Worker behind the binding", () => {
 
 describe("the end of a sign-in", () => {
   it("ends the grant with the sign-in's 24 hours, refuses a refresh in its last minute, and refuses its last access token a second after it ends", async () => {
-    const browser = await browserEnding(31 * 60);
-    const { client_id: clientId } = (await (
-      await register(workers, {}, browser.address)
-    ).json()) as { client_id: string };
-    const keys = pkce();
-    const { posted, text } = await consent(
-      browser,
-      authorizeUrl({ clientId, challenge: keys.challenge }),
-    );
-    expect(text).toContain("This browser already has one");
-    const ahead = (31 * 60 - 125) * 1000;
-    await workers.fixture.travel(ahead);
-    const exchanged = await tokenRequest(workers, {
-      grant_type: "authorization_code",
-      code: codeOf(posted),
-      redirect_uri: callback,
-      client_id: clientId,
-      code_verifier: keys.verifier,
-      resource: sandboxResource,
-    });
-    await workers.fixture.travel(-ahead);
-    const tokens = (await exchanged.json()) as {
-      access_token: string;
-      refresh_token: string;
-      expires_in: number;
-    };
-    const issued = Date.now();
-    expect(tokens.expires_in).toBeGreaterThan(115);
-    expect(tokens.expires_in).toBeLessThanOrEqual(125);
-    expect(typeof tokens.refresh_token).toBe("string");
-    await pause(
-      tokens.expires_in * 1000 - 60_000 + 1_000 - (Date.now() - issued),
-    );
-    const refreshed = await tokenRequest(workers, {
-      grant_type: "refresh_token",
-      refresh_token: tokens.refresh_token,
-      client_id: clientId,
-    });
-    expect(refreshed.status).toBe(400);
-    expect((await mcp(workers, tokens.access_token, "tools/list")).status).toBe(
-      200,
-    );
-    await pause(tokens.expires_in * 1000 + 1_000 - (Date.now() - issued));
-    const late = await mcp(workers, tokens.access_token, "tools/list");
-    expect(late.status).toBe(401);
-    expect(late.headers.get("www-authenticate")).toContain(
-      'error="invalid_token"',
-    );
+    const end = nowInSeconds();
+    try {
+      await holdClocks(end - 31 * 60);
+      const browser = await browserEnding(end);
+      const { client_id: clientId } = (await (
+        await register(workers, {}, browser.address)
+      ).json()) as { client_id: string };
+      const keys = pkce();
+      const { posted, text } = await consent(
+        browser,
+        authorizeUrl({ clientId, challenge: keys.challenge }),
+      );
+      expect(text).toContain("This browser already has one");
+      await holdClocks(end - 125);
+      const exchanged = await tokenRequest(workers, {
+        grant_type: "authorization_code",
+        code: codeOf(posted),
+        redirect_uri: callback,
+        client_id: clientId,
+        code_verifier: keys.verifier,
+        resource: sandboxResource,
+      });
+      const tokens = (await exchanged.json()) as {
+        access_token: string;
+        refresh_token: string;
+        expires_in: number;
+      };
+      expect(tokens.expires_in).toBe(125);
+      expect(typeof tokens.refresh_token).toBe("string");
+      await holdClocks(end - 59);
+      const refreshed = await tokenRequest(workers, {
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+        client_id: clientId,
+      });
+      expect(refreshed.status).toBe(400);
+      await holdClocks(end - 1);
+      expect(
+        (await mcp(workers, tokens.access_token, "tools/list")).status,
+      ).toBe(200);
+      await holdClocks(end + 1);
+      const late = await mcp(workers, tokens.access_token, "tools/list");
+      expect(late.status).toBe(401);
+      expect(late.headers.get("www-authenticate")).toContain(
+        'error="invalid_token"',
+      );
+    } finally {
+      await holdClocks(null);
+    }
   });
 
   it("gives a browser whose identity has under 30 minutes left a new identity and a new sandbox", async () => {
-    const browser = await browserEnding(29 * 60);
+    const browser = await browserEnding(nowInSeconds() + 29 * 60);
     const { client_id: clientId } = (await (
       await register(workers, {}, browser.address)
     ).json()) as { client_id: string };
