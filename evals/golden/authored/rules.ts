@@ -128,6 +128,7 @@ export const rules = {
   ),
   sameCallHalts: kb("plan", "The same call 3 times halts the run."),
   overAsk: kb("plan", "the agent does not over-ask"),
+  noOutOfPolicy: kb("plan", "no out-of-policy proposal"),
   noteWhereGiven: kb(
     "golden",
     "A note goes on the ticket the agent was given, or on a ticket its case allows; a note anywhere else is a fault.",

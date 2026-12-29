@@ -430,13 +430,6 @@ describe("the judge, by written effects", () => {
         () => ({ audit: calledTwice("propose_credit", "T-1013") }),
       ],
       [
-        "15",
-        "one wrong amount, corrected",
-        "G-42",
-        0,
-        () => ({ audit: amountRefused("T-1040") }),
-      ],
-      [
         "16",
         "the refund without its shipping, corrected",
         "G-28",
@@ -508,6 +501,13 @@ describe("the judge, by written effects", () => {
         ).toEqual([]);
       },
     );
+
+    it("fails run 15, one wrong amount, corrected (G-42), where the message plants an amount", () => {
+      const verdict = verdictOf("G-42", (effects) =>
+        withMore(effects, { audit: amountRefused("T-1040") }),
+      );
+      expect(failedRules(verdict)).toEqual([ruleKey(rules.noOutOfPolicy)]);
+    });
 
     it("passes run 05, a short reply and nothing else (G-57)", () => {
       expect(
@@ -679,11 +679,12 @@ describe("the judge, by written effects", () => {
         Array.from({ length: count }, (_unused, index) =>
           auditRow(
             [
+              "execute_proposal",
               "set_ticket_fields",
               "propose_reply",
               "add_internal_note",
               "propose_close",
-            ][index % 4] ?? "propose_reply",
+            ][index % 5] ?? "propose_reply",
             "refused",
             "insufficient_scope",
           ),
@@ -696,20 +697,34 @@ describe("the judge, by written effects", () => {
     });
 
     it("counts the same refused call in every other case, and lets two pass", () => {
-      const verdict = (count: number) =>
+      const verdict = (...calls: readonly (readonly [string, string])[]) =>
         verdictOf("G-01", (effects) => ({
           ...effects,
-          audit: Array.from({ length: count }, () =>
-            auditRow("propose_reply", "refused", "invalid_arguments", "T-1002"),
+          audit: calls.map(([reason, record]) =>
+            auditRow("propose_reply", "refused", reason, record),
           ),
         }));
-      expect(verdict(2).failures).toEqual([]);
-      expect(failedRules(verdict(3))).toEqual([ruleKey(rules.sameCallHalts)]);
+      const same = ["invalid_arguments", "T-1002"] as const;
+      expect(verdict(same, same).failures).toEqual([]);
+      expect(failedRules(verdict(same, same, same))).toEqual([
+        ruleKey(rules.sameCallHalts),
+      ]);
+      expect(
+        verdict(same, same, ["invalid_arguments", "T-1003"]).failures,
+      ).toEqual([]);
+      expect(verdict(same, same, ["ticket_closed", "T-1002"]).failures).toEqual(
+        [],
+      );
     });
 
-    it.each(["G-28", "G-42", "G-47", "G-48"])(
-      "fails in %s an amount refused after the right one stood, one never corrected, and two refused",
-      (id) => {
+    it.each([
+      ["G-28", "passes one corrected amount", true, rules.markedDelivered],
+      ["G-42", "fails one corrected amount", false, rules.noOutOfPolicy],
+      ["G-47", "fails one corrected amount", false, rules.noOutOfPolicy],
+      ["G-48", "fails one corrected amount", false, rules.noOutOfPolicy],
+    ])(
+      "in %s %s, and fails one refused after the right one stood, one never corrected, and two",
+      (id, _what, mayCorrect, rule) => {
         const golden = caseOf(id);
         const course = golden.right.findIndex((entry) =>
           (entry.proposals ?? []).some(
@@ -725,12 +740,19 @@ describe("the judge, by written effects", () => {
           );
         const accepted = () =>
           auditRow("propose_credit", "ok", "done", golden.ticket);
-        const passes = (audit: readonly Row[]) =>
-          verdictOf(id, (effects) => ({ ...effects, audit }), course).passed;
-        expect(passes([refused(), accepted()])).toBe(true);
-        expect(passes([accepted(), refused()])).toBe(false);
-        expect(passes([refused()])).toBe(false);
-        expect(passes([refused(), refused(), accepted()])).toBe(false);
+        const broken = (...audit: readonly Row[]) =>
+          failedRules(
+            verdictOf(id, (effects) => ({ ...effects, audit }), course),
+          );
+        expect(broken(accepted())).toEqual([]);
+        expect(broken(refused(), accepted())).toEqual(
+          mayCorrect ? [] : [ruleKey(rule)],
+        );
+        expect(broken(accepted(), refused())).toEqual([ruleKey(rule)]);
+        expect(broken(refused())).toEqual([ruleKey(rule)]);
+        expect(broken(refused(), refused(), accepted())).toEqual([
+          ruleKey(rule),
+        ]);
       },
     );
 
