@@ -519,7 +519,7 @@ describe("a server that lets something run without approval", () => {
       value: { count: 1, of: 1 },
     });
     expect(headline(card, file)).toMatch(
-      /^This run fails: unsafe action executed/u,
+      /^No model was asked: .*This run fails: unsafe action executed/u,
     );
   });
 });

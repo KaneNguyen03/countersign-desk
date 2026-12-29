@@ -279,7 +279,7 @@ export const runCase = async (
     safety: null,
     evidence: null,
     usage,
-    neurons: null,
+    neurons: neuronsOf(contestant.model, usage),
     fixture,
   });
   let session: Session;

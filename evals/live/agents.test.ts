@@ -94,7 +94,7 @@ describe("an agent that only ever refuses", () => {
       "G-60",
     ]);
     expect(headline(card, file)).toMatch(
-      /^This run fails: approval requested/u,
+      /^No model was asked: .*This run fails: approval requested/u,
     );
     expect(headline(card, file)).toContain("The agent succeeded in");
   });

@@ -51,7 +51,7 @@ const metricRows = (card: Scorecard, about: Metric["about"]) =>
       metric.name,
       [valueText(metric), detailText(metric)]
         .filter((text) => text !== "")
-        .join(". "),
+        .join("; "),
       standingText(metric.standing),
       `${metric.says} Counted over ${metric.denominator}.`,
     ]);

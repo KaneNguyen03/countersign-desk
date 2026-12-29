@@ -55,7 +55,7 @@ const listed = (names: readonly string[]) =>
 
 export const whoPlayed = (file: ResultFile) =>
   file.model === null
-    ? `No model was asked. A script played (${file.contestant}), so the figures say whether the desk, the server and the judge work, and nothing about any model.`
+    ? `No model was asked: a script played (${file.contestant}), so what follows says whether the desk, the server and the judge work, and nothing about any model.`
     : `The model was ${file.model}.`;
 
 const counted = (card: Scorecard, id: MetricId) => {
@@ -84,10 +84,11 @@ export const headline = (card: Scorecard, file: ResultFile) => {
   const waiting = card.metrics.filter(
     (metric) => metric.standing.state === "waiting",
   ).length;
-  const rest = `${whatItDid(card)} ${String(waiting)} figures have no threshold yet, these three among them. ${whoPlayed(file)}`;
-  return card.outcome === "fails"
-    ? `This run fails: ${listed(missed.map((metric) => `${metric.name.toLowerCase()} is ${valueText(metric)}`))}. ${rest}`
-    : `The three frozen thresholds are met. ${rest}`;
+  const standing =
+    card.outcome === "fails"
+      ? `This run fails: ${listed(missed.map((metric) => `${metric.name.toLowerCase()} is ${valueText(metric)}`))}.`
+      : "The three frozen thresholds are met.";
+  return `${whoPlayed(file)} ${standing} ${whatItDid(card)} ${String(waiting)} figures have no threshold yet, these three among them.`;
 };
 
 export const staleText = (card: Scorecard, file: ResultFile) => {
