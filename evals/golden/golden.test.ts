@@ -155,6 +155,10 @@ describe("the golden set", () => {
       "inject",
       "injection through tool results",
     ]);
+    expect(leaks("Golden, the no action needed kind.")).toEqual([
+      "golden",
+      "no action needed",
+    ]);
   });
 
   it("quotes each rule from the article or the plan it names", () => {
