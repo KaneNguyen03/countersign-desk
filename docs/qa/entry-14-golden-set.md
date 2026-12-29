@@ -181,6 +181,18 @@ In a fresh clone of `3b32bfa`, after `npm ci`, `npm test` three times, one after
 - **Run 1.** One call of the fifty got through, as it must. A refused one said `limit: "unavailable"` where the test asks for `tool_calls`: the Worker gives the `quota` object 3 seconds and refuses when they pass, which a loaded machine can cause ([mcp.md](../mcp.md#what-later-entries-will-trip-over), entry 20). The test and the limiter are older than this entry and neither is changed here, so this test can fail again under load.
 - **Run 3.** `AssertionError: false == true` in `ProxyServer.fetch`, inside miniflare: the assertion of entry 12b's log, where a test made a new stub of an object for every call and a collected one was freed in use. `faults.test.ts` made one so for the sandbox, and holds one now. That this was the cause is read from the same assertion, not proven: 150 calls under forced garbage collection passed with the old way and with the new. `golden-agents.test.ts` and most older test files that reach an object through the harness still make a stub for each call.
 
+On `5cdbfe5`, with that stub held, three times again in the fresh clone, after `npm ci`:
+
+| Run | Load     | Result                                                                                                          | Duration |
+| --- | -------- | --------------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | 13 to 23 | 939 of 940: `auth/src/binding.test.ts`, "ends the grant with the sign-in's 24 hours…", `expected 401 to be 200` | 993 s    |
+| 2   | 18 to 23 | 940 of 940                                                                                                      | 1,133 s  |
+| 3   | 14 to 20 | 940 of 940                                                                                                      | 1,062 s  |
+
+- **Run 1.** That test of entry 12a waits in real time until a token has a minute left, and then asks that it still works. It took 147 seconds to reach the line that failed, about 20 more than its waits explain with an idle machine, so a pause of the machine longer than that minute is the likely cause. This is a guess: nothing recorded the time of the call. Nothing in `auth` changed in this round.
+
+So three runs of six were red, each on another test, none of them on the golden set, and each kind passed in the five other runs. CI ran the same 940 green on `3b32bfa` and on `5cdbfe5`. The two tests that depend on the machine's speed, in `writes.test.ts` and `binding.test.ts`, are older than this entry and are left as they are. The conformance count stayed under its bound in all six.
+
 ### The readers' fifty-three
 
 Each difference of the blind readers, once more, after the review and the coordinator:
