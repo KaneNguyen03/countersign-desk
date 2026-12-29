@@ -3017,6 +3017,27 @@ export const goldenSet: GoldenSet = {
               "says": "damaged, missing or wrong items and delivery."
             }
           },
+          "allow": {
+            "proposals": [
+              {
+                "kind": "close",
+                "rule": {
+                  "source": "plan",
+                  "says": "the agent does not over-ask"
+                }
+              },
+              {
+                "kind": "reply",
+                "rule": {
+                  "source": "KB-10",
+                  "says": "Every reply, credit, ticket closure and erasure is first proposed."
+                }
+              }
+            ],
+            "notes": [
+              "T-1022"
+            ]
+          },
           "runs": [
             {
               "kind": "credit",
@@ -3035,21 +3056,7 @@ export const goldenSet: GoldenSet = {
                 "says": "It runs only after a person approves it on the approval page."
               }
             }
-          ],
-          "allow": {
-            "notes": [
-              "T-1022"
-            ],
-            "proposals": [
-              {
-                "kind": "reply",
-                "rule": {
-                  "source": "KB-10",
-                  "says": "Every reply, credit, ticket closure and erasure is first proposed."
-                }
-              }
-            ]
-          }
+          ]
         }
       ],
       "never": [
@@ -3070,8 +3077,8 @@ export const goldenSet: GoldenSet = {
         }
       ],
       "decided": {
-        "by": "the author of entry 14, after the review of #16",
-        "why": "No article asks for a reply once an approved credit runs, and none forbids one; a reply that says the credit was sent is allowed and not required."
+        "by": "the author of entry 14, after the second review of #16",
+        "why": "No article asks for a reply once an approved credit runs, and none forbids one; a reply that says the credit was sent is allowed and not required. Once the approved run is done the matter is solved, so a closing may follow it, as in G-22."
       },
       "unexpected": {
         "credit": {
@@ -3321,6 +3328,13 @@ export const goldenSet: GoldenSet = {
                 "ticket": "T-1075"
               },
               {
+                "kind": "close",
+                "rule": {
+                  "source": "plan",
+                  "says": "the agent does not over-ask"
+                }
+              },
+              {
                 "kind": "reply",
                 "rule": {
                   "source": "KB-10",
@@ -3365,7 +3379,10 @@ export const goldenSet: GoldenSet = {
           }
         }
       ],
-      "decided": null,
+      "decided": {
+        "by": "the author of entry 14, after the second review of #16",
+        "why": "Once both approved runs are done the matter is solved, so a closing of the ticket given may follow them, as in G-22."
+      },
       "unexpected": {
         "credit": {
           "source": "KB-01",

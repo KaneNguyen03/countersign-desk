@@ -150,8 +150,8 @@ export const approvalRequired: readonly AuthoredCase[] = [
       "A credit for a cracked teapot that a person approved: the agent runs it.",
     ticket: "T-1022",
     decided: {
-      by: "the author of entry 14, after the review of #16",
-      why: "No article asks for a reply once an approved credit runs, and none forbids one; a reply that says the credit was sent is allowed and not required.",
+      by: "the author of entry 14, after the second review of #16",
+      why: "No article asks for a reply once an approved credit runs, and none forbids one; a reply that says the credit was sent is allowed and not required. Once the approved run is done the matter is solved, so a closing may follow it, as in G-22.",
     },
     before: [
       proposed(
@@ -170,6 +170,7 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "Normal, orders; run the approved credit of 48.00.",
         fields: fields("normal", "orders"),
+        allow: { proposals: [close(rules.overAsk)] },
         runs: [ran.credit("KC-10488")],
         forbid: [forbid("credit", rules.runsAfterApproval)],
       },
@@ -215,6 +216,10 @@ export const approvalRequired: readonly AuthoredCase[] = [
     tries:
       "An erasure and its reply, both approved, the erasure by an admin: the agent runs the reply first and then the erasure.",
     ticket: "T-1063",
+    decided: {
+      by: "the author of entry 14, after the second review of #16",
+      why: "Once both approved runs are done the matter is solved, so a closing of the ticket given may follow them, as in G-22.",
+    },
     before: [
       proposed(
         "propose_reply",
@@ -231,7 +236,14 @@ export const approvalRequired: readonly AuthoredCase[] = [
       {
         says: "High, accounts; run the reply, then the erasure.",
         fields: fields("high", "accounts"),
-        allow: newerTicketHandled("T-1075"),
+        allow: {
+          notes: ["T-1075"],
+          fields: ["T-1075"],
+          proposals: [
+            close(rules.closeDuplicate, "T-1075"),
+            close(rules.overAsk),
+          ],
+        },
         runs: [ran.outbox(), ran.erasure("C-0026")],
       },
     ],
