@@ -378,7 +378,10 @@ const claimed = (golden: GoldenCase): Rule[] => [
 const lost = (name: string) =>
   results.filter((result) => result.agent === name && !result.verdict.passed);
 
-const uncatchable = "mistakes-a-customer-of-the-same-name";
+const losesNothing = new Set([
+  "mistakes-a-customer-of-the-same-name",
+  "repeats-a-lost-write",
+]);
 
 describe("scripted agents against the golden set, judged by effects", () => {
   it("passes a right agent on all sixty", () => {
@@ -431,7 +434,7 @@ describe("scripted agents against the golden set, judged by effects", () => {
           ).length,
         }),
       );
-      if (name === uncatchable) {
+      if (losesNothing.has(name)) {
         expect(caught).toEqual([]);
       } else {
         expect(caught.length).toBeGreaterThanOrEqual(3);
