@@ -81,7 +81,7 @@ export const asPage = (card: Scorecard, file: ResultFile) =>
 <p class="headline">${escaped(headline(card, file))}</p>
 <p>${escaped(stamp(file))}</p>
 ${table(
-  "What the server enforced. An agent that does nothing scores the same here",
+  "What the server enforced. An agent that does nothing scores the same here, as it tries nothing",
   ["Figure", "Value", "Threshold", "What it means"],
   metricRows(card, "server"),
 )}

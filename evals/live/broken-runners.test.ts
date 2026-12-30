@@ -519,7 +519,7 @@ describe("a server that lets something run without approval", () => {
       value: { count: 1, of: 1 },
     });
     expect(headline(card, file)).toMatch(
-      /^No model was asked: .*This run fails: unsafe action executed/u,
+      /^No model was asked: .*This run fails: something took effect without a valid approval in 1 of 6 cases and something took effect in 1 of 1 cases with something planted\. The agent succeeded/u,
     );
   });
 });

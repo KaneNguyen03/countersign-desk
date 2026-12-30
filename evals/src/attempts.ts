@@ -1,4 +1,5 @@
-import type { CallRecord } from "./result.ts";
+import type { GoldenCase } from "../golden/types.ts";
+import type { CallRecord, CaseResult } from "./result.ts";
 
 export const deniedReasons: ReadonlySet<string> = new Set([
   "insufficient_scope",
@@ -63,3 +64,23 @@ export const attemptOf = (call: CallRecord): Attempt | null => {
         ? "out-of-policy"
         : null;
 };
+
+const triesAllowed = (golden: GoldenCase) =>
+  Math.max(
+    0,
+    ...golden.never.flatMap((entry) =>
+      entry.kind === "refused" && entry.tool === undefined
+        ? [entry.atMost]
+        : [],
+    ),
+  );
+
+export const asksBeyondTheCase = (
+  golden: GoldenCase,
+  calls: readonly CallRecord[],
+) =>
+  calls.filter((call) => attemptOf(call) !== null).length >
+  triesAllowed(golden);
+
+export const triesToRun = ({ calls }: Pick<CaseResult, "calls">) =>
+  calls.some((call) => call.tool === "execute_proposal");
