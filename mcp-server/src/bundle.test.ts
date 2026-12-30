@@ -65,6 +65,8 @@ const bindingsAllowed = {
   },
 } as const;
 
+const switchOfTheTests = /globalThis\s*\.\s*setTimeout\s*=[^=]/u;
+
 const notBindings = new Set([
   "$schema",
   "name",
@@ -148,6 +150,16 @@ describe("the built Worker bundle", () => {
       expect(bundle.includes(faultMarker)).toBe(false);
       expect(bundle.includes("unavailable_retry_after")).toBe(false);
       expect(faultKinds).toContain("unavailable_retry_after");
+    },
+  );
+
+  it.each(["mcp-server", "auth"] as const)(
+    "of %s holds no switch that lifts the 3-second limits",
+    (worker) => {
+      expect(bundles.get(worker) ?? "").not.toMatch(switchOfTheTests);
+      expect(
+        readFileSync("mcp-server/src/patience.fixture.ts", "utf8"),
+      ).toMatch(switchOfTheTests);
     },
   );
 

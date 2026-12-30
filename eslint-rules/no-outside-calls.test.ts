@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
@@ -147,6 +148,55 @@ describe("local/no-outside-calls", () => {
     expect(await refusals("agent/src/probe.ts", wrapper)).not.toEqual([]);
     expect(await refusals("core/src/probe.ts", wrapper)).not.toEqual([]);
   });
+
+  const exported = Object.entries(
+    (
+      JSON.parse(readFileSync("mcp-server/package.json", "utf8")) as {
+        readonly exports: Readonly<Record<string, string>>;
+      }
+    ).exports,
+  );
+
+  it("knows the three names mcp-server gives to the tests of others", () => {
+    expect(exported.map(([name]) => name)).toEqual([
+      "./desk",
+      "./patience",
+      "./test-tokens",
+    ]);
+  });
+
+  it.each(exported)(
+    "refuses %s of mcp-server in source, by its export and by its path",
+    async (name, target) => {
+      for (const from of [
+        `@countersign-desk/mcp-server${name.slice(1)}`,
+        `../../mcp-server${target.slice(1)}`,
+      ]) {
+        for (const code of [
+          `import ${JSON.stringify(from)};`,
+          `export * from ${JSON.stringify(from)};`,
+          `export const load = () => import(${JSON.stringify(from)});`,
+        ]) {
+          for (const path of [
+            "auth/src/probe.ts",
+            "agent/src/probe.ts",
+            "core/src/probe.ts",
+            "mcp-server/src/probe.ts",
+          ]) {
+            expect(await refusals(path, code), `${path}: ${code}`).toHaveLength(
+              1,
+            );
+          }
+        }
+      }
+      expect(
+        await refusals(
+          "auth/src/auth.fixture.ts",
+          `import "@countersign-desk/mcp-server${name.slice(1)}";`,
+        ),
+      ).toEqual([]);
+    },
+  );
 
   it("holds auth to its own two receivers, and leaves tests and fixtures alone", async () => {
     expect(
