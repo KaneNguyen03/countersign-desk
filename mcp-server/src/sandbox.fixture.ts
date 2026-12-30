@@ -1,5 +1,5 @@
 import { type QuotaGate, configFrom, mcpHandler, worker } from "./mcp.ts";
-import { keepOwnLimits } from "./patience.fixture.ts";
+import { keepOwnLimits, waitsSinceLastAsked } from "./patience.fixture.ts";
 import { Sandbox } from "./sandbox.ts";
 
 export { Quota } from "./quota-object.ts";
@@ -74,6 +74,10 @@ export class ClockedSandbox extends Sandbox {
 
   keepOwnLimits(on: boolean): void {
     keepOwnLimits(on);
+  }
+
+  waitsSinceLastAsked(): number[] {
+    return waitsSinceLastAsked();
   }
 
   goldenDump(): Record<string, Record<string, SqlStorageValue>[]> {

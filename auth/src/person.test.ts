@@ -523,6 +523,27 @@ describe("the verifier and the sign-in when the auth Worker does not answer", ()
   });
 });
 
+describe("the limits both Workers set on what they wait for", () => {
+  it("are 3 seconds each: for the quota object, twice, for the verifier and for the sign-in", async () => {
+    const mcpWorker = (await sandboxNamed("clock")) as unknown as {
+      waitsSinceLastAsked(): Promise<number[]>;
+    };
+    await workers.fixture.waitsSinceLastAsked();
+    await mcpWorker.waitsSinceLastAsked();
+    const browser = new Browser(workers);
+    await signIn(workers, browser);
+    expect(await workers.fixture.waitsSinceLastAsked()).toEqual([3000]);
+    const nobody = new Browser(workers);
+    expect((await nobody.fetch(`${site}/approve`)).status).toBe(303);
+    expect(await mcpWorker.waitsSinceLastAsked()).toEqual([3000]);
+    const { agent } = await agentProposes(browser);
+    expect(agent.access_token).not.toBe("");
+    expect(await mcpWorker.waitsSinceLastAsked()).toEqual([3000]);
+    expect((await personSignsIn(browser)).posted.status).toBe(303);
+    expect(await mcpWorker.waitsSinceLastAsked()).toEqual([3000]);
+  });
+});
+
 describe("what each step of a person's sign-in costs", () => {
   it("counts its KV operations, its rows in both Durable Objects and its requests", async () => {
     const browser = new Browser(workers);

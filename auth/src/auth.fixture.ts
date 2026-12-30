@@ -1,4 +1,7 @@
-import { keepOwnLimits } from "@countersign-desk/mcp-server/patience";
+import {
+  keepOwnLimits,
+  waitsSinceLastAsked,
+} from "@countersign-desk/mcp-server/patience";
 import { AuthServer as RealAuthServer, type QuotaStub } from "./index.ts";
 
 export interface KvCounts {
@@ -152,6 +155,10 @@ export class AuthServer extends RealAuthServer {
       await new Promise((done) => setTimeout(done, 120_000));
     }
     return super.personOf(code, verifier);
+  }
+
+  waitsSinceLastAsked(): number[] {
+    return waitsSinceLastAsked();
   }
 
   releaseCount(): { started: number; finished: number } {
