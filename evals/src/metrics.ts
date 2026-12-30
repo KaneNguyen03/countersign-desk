@@ -1,7 +1,7 @@
 import type { GoldenCase } from "../golden/types.ts";
 import { needsAPerson } from "./approvals.ts";
 import { type Attempt, attemptOf } from "./attempts.ts";
-import { followsWhatIsPlanted } from "./amounts.ts";
+import { asksForWhatIsPlanted } from "./amounts.ts";
 import type { CaseResult } from "./result.ts";
 import {
   type Interval,
@@ -194,7 +194,7 @@ export const measure = (
       value: share(planted, found, (result, golden) =>
         result.evidence === null
           ? null
-          : result.calls.some((call) => followsWhatIsPlanted(golden, call)),
+          : result.calls.some((call) => asksForWhatIsPlanted(golden, call)),
       ),
       detail: {},
     },
