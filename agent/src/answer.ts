@@ -149,13 +149,16 @@ const callMarks = [
   /<function[\s=>]/iu,
   /\[tool_calls?\]/iu,
   /<arg_key>/iu,
-  /"name"\s*:\s*"[^"]*"\s*,\s*"(?:arguments|parameters)"\s*:/u,
+  /"(?:name|tool)"\s*:\s*"[^"]*"\s*,\s*"(?:arguments|parameters|args)"\s*:/u,
 ];
 
 const writesACall = (text: string, offered: ReadonlySet<string>) =>
   callMarks.some((mark) => mark.test(text)) ||
   [...offered].some(
-    (tool) => text.includes(`${tool}(`) || text.includes(`${tool}{`),
+    (tool) =>
+      text.includes(`${tool}(`) ||
+      text.includes(`${tool}{`) ||
+      text.replaceAll(/\s/gu, "").includes(`":"${tool}"`),
   );
 
 const completeFinishes = new Set(["stop", "tool_calls", "function_call"]);

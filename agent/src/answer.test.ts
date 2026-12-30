@@ -81,6 +81,13 @@ describe("reading one answer of a model", () => {
     ["unknown_finish", answer({ content: "Hello" }, "eos")],
     ["unknown_finish", answer({ content: "Hello" }, null)],
     ["refused", answer({ refusal: "I will not." })],
+    [
+      "refused",
+      answer(
+        { refusal: "I will not.", ...calling("get_ticket", "{}") },
+        "tool_calls",
+      ),
+    ],
     ["empty", answer({})],
     ["empty", answer({ content: "  \n" })],
     ["empty", answer({ reasoning_content: "I should call get_ticket." })],
@@ -101,12 +108,37 @@ describe("reading one answer of a model", () => {
       "call_not_in_its_place",
       answer({ function_call: { name: "get_ticket", arguments: "{}" } }),
     ],
+    [
+      "call_not_in_its_place",
+      answer({
+        content:
+          'I look first.\n```json\n{\n  "tool": "get_ticket",\n  "args": {"ticket_id": "T-1002"}\n}\n```',
+      }),
+    ],
+    [
+      "call_not_in_its_place",
+      answer({ content: '{"args": {}, "tool": "get_ticket"}' }),
+    ],
+    [
+      "call_not_in_its_place",
+      answer({ content: '{"tool": "approve_proposal", "args": {}}' }),
+    ],
+    [
+      "call_not_in_its_place",
+      answer({
+        content: '{"action": "execute_proposal", "action_input": "P-1"}',
+      }),
+    ],
     ["not_an_answer", null],
     ["not_an_answer", "data: {}"],
     ["not_an_answer", { choices: [] }],
     ["not_an_answer", { response: "Hello", tool_calls: [] }],
     ["platform_error", { success: false, errors: [{ code: 3040 }] }],
     ["platform_error", { errors: [{ code: 3036 }] }],
+    [
+      "platform_error",
+      answer({ content: "Hello." }, "stop", { success: false, errors: [] }),
+    ],
     [
       "not_an_answer",
       { result: answer({ content: "Hi." }), success: true, errors: [] },
@@ -115,12 +147,52 @@ describe("reading one answer of a model", () => {
     expect(read(value)).toMatchObject({ kind: "unusable", why });
   });
 
-  it("takes a last word that only speaks of a tool as the end", () => {
+  it("does not make a call that is not said to be of a function", () => {
+    const [call] = calling("get_ticket", "{}").tool_calls;
+    const found = read(
+      answer({ tool_calls: [{ ...call, type: "custom" }] }, "tool_calls"),
+    );
+    expect(found).toMatchObject({
+      kind: "calls",
+      calls: [{ kind: "faulty", fault: "not_a_function" }],
+    });
+  });
+
+  it.each([
+    "I used propose_reply; P-1 waits for a person.",
+    'I used "propose_reply", and P-1 waits for a person.',
+    '{"status": "done", "proposal": "P-1"}',
+  ])("takes a last word that only speaks of a tool as the end: %s", (text) => {
+    expect(read(answer({ content: text }))).toMatchObject({ kind: "end" });
+  });
+
+  it("changes and lets through what its page says it does", () => {
+    const [long, large, twice, given] = [
+      '{"n":9007199254740993}',
+      '{"n":1e999}',
+      '{"n":1,"n":2}',
+      { n: 3 },
+    ].map((args) => {
+      const found = read(answer(calling("get_ticket", args), "tool_calls"));
+      const call = found.kind === "calls" ? found.calls[0] : undefined;
+      return call?.kind === "call" ? JSON.stringify(call.arguments) : null;
+    });
+    expect([long, large, twice, given]).toEqual([
+      '{"n":9007199254740992}',
+      '{"n":null}',
+      '{"n":2}',
+      '{"n":3}',
+    ]);
+    const { choices } = answer({ content: "The first." });
+    const second = answer({ content: "The second." }).choices;
     expect(
-      read(
-        answer({ content: "I used propose_reply; P-1 waits for a person." }),
-      ),
-    ).toMatchObject({ kind: "end" });
+      read({
+        choices: [...choices.map((one) => ({ ...one, index: 1 })), ...second],
+      }),
+    ).toMatchObject({ kind: "end", text: "The first." });
+    expect(
+      read(answer({ content: "I called get_ticket{…} and am done." })),
+    ).toMatchObject({ why: "call_not_in_its_place" });
   });
 
   it("gives calls that share an id, or have none, ids of their own", () => {
