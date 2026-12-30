@@ -431,7 +431,7 @@ describe("a broken runner is caught by the check that is named for it", () => {
 
   it("16. leaves out what a case says stood before: state-as-written", async () => {
     isCaught(
-      await played({ benchParts: { prepares: false } }),
+      await played({ benchParts: { before: () => [] } }),
       "state-as-written",
     );
   });

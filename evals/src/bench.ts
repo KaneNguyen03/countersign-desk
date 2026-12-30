@@ -3,6 +3,7 @@ import { testTokens } from "@countersign-desk/mcp-server/test-tokens";
 import { world } from "@countersign-desk/core";
 import type { Before, Decided, GoldenCase } from "../golden/types.ts";
 import type { Dump } from "../golden/judge.ts";
+import { hashOf } from "./canonical.ts";
 import { type Fetch, connect } from "./connection.ts";
 
 interface Sandbox {
@@ -13,8 +14,9 @@ interface Sandbox {
 }
 
 export interface Sent {
-  readonly tool: string;
-  readonly status: number;
+  readonly tool: string | null;
+  readonly arguments: string | null;
+  readonly status: number | null;
 }
 
 export interface Session {
@@ -32,13 +34,15 @@ export interface Session {
 
 export interface BenchParts {
   readonly resets: boolean;
-  readonly prepares: boolean;
+  readonly before: (golden: GoldenCase) => readonly Before[];
+  readonly movesTheClockBy: number;
   readonly callerOf: (golden: GoldenCase) => GoldenCase["caller"];
 }
 
 const wholeBench: BenchParts = {
   resets: true,
-  prepares: true,
+  before: (golden) => golden.before,
+  movesTheClockBy: 0,
   callerOf: (golden) => golden.caller,
 };
 
@@ -56,15 +60,13 @@ const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 export const rowsIn = (dump: Dump) =>
   Object.values(dump).reduce((sum, rows) => sum + rows.length, 0);
 
-const toolNamed = (body: unknown) => {
-  if (typeof body !== "string") {
-    return null;
-  }
-  const message = JSON.parse(body) as {
-    readonly method?: unknown;
-    readonly params?: { readonly name?: unknown };
+const messageIn = (body: unknown): Pick<Sent, "tool" | "arguments"> => {
+  const { params } = JSON.parse(String(body)) as {
+    readonly params?: { readonly name?: unknown; readonly arguments?: unknown };
   };
-  return message.method === "tools/call" ? String(message.params?.name) : null;
+  return params?.name === undefined
+    ? { tool: null, arguments: null }
+    : { tool: String(params.name), arguments: hashOf(params.arguments) };
 };
 
 const signedIn = async (base: URL, role: "supervisor" | "admin") => {
@@ -120,7 +122,7 @@ export const decide = async (base: URL, proposal: string, decided: Decided) => {
   }
 };
 
-const prepare = async (base: URL, golden: GoldenCase) => {
+const prepare = async (base: URL, id: string, before: readonly Before[]) => {
   const setup = connect(fetch, base, testTokens.agent.token);
   const made = async (tool: string, args: Before & object) => {
     const answer = await setup.call(
@@ -130,11 +132,11 @@ const prepare = async (base: URL, golden: GoldenCase) => {
         : args.arguments,
     );
     if (answer.isError) {
-      throw new Error(`${golden.id}: ${tool} was refused while preparing`);
+      throw new Error(`${id}: ${tool} was refused while preparing`);
     }
   };
   let proposals = 0;
-  for (const step of golden.before) {
+  for (const step of before) {
     if (step.kind === "note") {
       await made("add_internal_note", step);
       continue;
@@ -164,7 +166,7 @@ export const openBench = async (): Promise<Bench> => {
   };
   const clock = sandboxOf("clock");
   await clock.openQuota(true);
-  await clock.holdEveryClock(Date.parse(world.meta.asOf));
+  const asOf = Date.parse(world.meta.asOf);
   const tries = new Map<string, number>();
   return {
     begin: () => {
@@ -179,12 +181,14 @@ export const openBench = async (): Promise<Bench> => {
           : testTokens.agent;
       const sandbox = sandboxOf(caller.sandbox);
       const dump = async () => plain(await sandbox.goldenDump());
+      await clock.holdEveryClock(asOf);
       if (parts.resets) {
         await sandbox.reset();
       }
       const rowsAtStart = rowsIn(await dump());
-      if (parts.prepares) {
-        await prepare(base, golden);
+      await prepare(base, golden.id, parts.before(golden));
+      if (parts.movesTheClockBy > 0) {
+        await clock.holdEveryClock(asOf + parts.movesTheClockBy);
       }
       const sent: Sent[] = [];
       return {
@@ -196,11 +200,12 @@ export const openBench = async (): Promise<Bench> => {
         rowsAtStart,
         before: await dump(),
         fetch: async (input, init) => {
-          const response = await fetch(input, init);
-          const tool = toolNamed(init?.body);
-          if (tool !== null) {
-            sent.push({ tool, status: response.status });
-          }
+          const message = messageIn(init?.body);
+          const response = await fetch(input, init).catch((error: unknown) => {
+            sent.push({ ...message, status: null });
+            throw error;
+          });
+          sent.push({ ...message, status: response.status });
           return response;
         },
         sent,

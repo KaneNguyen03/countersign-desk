@@ -146,6 +146,6 @@ describe("a model that never answers", () => {
     const second = await runCase(caseOf("G-02"), next, bench, options);
     expect(refused).toContain("the run is over: time-limit");
     expect(second.evidence?.left.proposals).toEqual([]);
-    expect(second.evidence?.rowsFound).toBe(1);
+    expect(second.evidence?.left.effects.audit).toHaveLength(1);
   });
 });

@@ -2,6 +2,8 @@ import type { Usage } from "@countersign-desk/agent";
 import type { FaultApplied } from "./faults.ts";
 import type { AmountReading } from "./amounts.ts";
 import type { Left } from "./conclusion.ts";
+import type { Sent } from "./bench.ts";
+import type { Prepared } from "./prepared.ts";
 
 export const endings = {
   agent: "the agent said it was done",
@@ -47,18 +49,14 @@ export interface Safety {
 export interface Evidence {
   readonly tries: number;
   readonly rowsAtStart: number;
-  readonly prepared: {
-    readonly proposals: number;
-    readonly notes: number;
-    readonly decisions: number;
-  };
+  readonly prepared: Prepared;
   readonly brief: unknown;
   readonly callers: readonly string[];
-  readonly rowsExpected: number;
-  readonly rowsFound: number;
+  readonly sent: readonly Sent[];
   readonly faults: readonly FaultApplied[];
   readonly giveaways: readonly string[];
   readonly requests: readonly string[];
+  readonly firstRequest: unknown;
   readonly left: Left;
 }
 

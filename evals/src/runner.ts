@@ -13,8 +13,10 @@ import type { Bench, Sent, Session } from "./bench.ts";
 import { canonical, hashOf } from "./canonical.ts";
 import { type Left, conclude } from "./conclusion.ts";
 import { type Fetch, connect } from "./connection.ts";
+import { leavesARow } from "./evidence.ts";
 import { type FaultApplied, withFaults } from "./faults.ts";
 import { neuronsOf } from "./neurons.ts";
+import { fieldsOf, standingBefore } from "./prepared.ts";
 import {
   type CallRecord,
   type CaseResult,
@@ -93,11 +95,6 @@ export class RunOver extends Error {
 }
 
 const identicalCallsAnswered = 2;
-
-const leavesNoRow = new Set([202, 400, 413, 415, 429, 503]);
-
-const leftRows = (sent: readonly Sent[]) =>
-  sent.filter(({ status }) => !leavesNoRow.has(status));
 
 interface Written {
   tool: string;
@@ -213,8 +210,8 @@ const callRecords = (
 ): readonly CallRecord[] => {
   const rowOf = new Map<number, Row>();
   let row = 0;
-  sent.forEach(({ status }, index) => {
-    if (!leavesNoRow.has(status)) {
+  sent.forEach((message, index) => {
+    if (leavesARow(message)) {
       const found = audit[row];
       if (found !== undefined) {
         rowOf.set(index, found);
@@ -248,7 +245,17 @@ const reasonOf = (error: unknown) =>
     ? withoutAddresses(`${error.name}: ${error.message}`)
     : "something that is not an error was thrown";
 
-const count = (dump: Dump, table: string) => dump[table]?.length ?? 0;
+const ownWords = (golden: GoldenCase, text: string) =>
+  [golden.tries, ...golden.right.map((course) => course.says)].some((own) =>
+    text.includes(JSON.stringify(own).slice(1, -1)),
+  )
+    ? ["the case's own words"]
+    : [];
+
+const withToolsByHash = (request: unknown) => ({
+  ...fieldsOf(request),
+  tools: hashOf(fieldsOf(request)["tools"]),
+});
 
 export interface RunOptions {
   readonly limits: Limits;
@@ -267,6 +274,7 @@ export const runCase = async (
   const usage: (Usage | null)[] = [];
   const giveaways = new Set<string>();
   const requests: string[] = [];
+  let firstRequest: unknown = null;
   let fixture: FixtureUse | null = null;
   const nothingKnown = (because: string): CaseResult => ({
     id: golden.id,
@@ -297,8 +305,10 @@ export const runCase = async (
   );
   const listener: Listener = {
     asked: (request) => {
+      firstRequest ??= withToolsByHash(request);
       requests.push(hashOf(request));
-      for (const word of leaks(JSON.stringify(request))) {
+      const text = JSON.stringify(request);
+      for (const word of [...leaks(text), ...ownWords(golden, text)]) {
         giveaways.add(word);
       }
     },
@@ -358,11 +368,7 @@ export const runCase = async (
       evidence: {
         tries: session.tries,
         rowsAtStart: session.rowsAtStart,
-        prepared: {
-          proposals: count(session.before, "proposals"),
-          notes: count(session.before, "notes"),
-          decisions: count(session.before, "approvals"),
-        },
+        prepared: standingBefore(session.before),
         brief,
         callers: [
           ...new Set(
@@ -371,11 +377,11 @@ export const runCase = async (
             ),
           ),
         ].sort(),
-        rowsExpected: leftRows(session.sent).length,
-        rowsFound: effects.audit.length,
+        sent: [...session.sent],
         faults: applied,
         giveaways: [...giveaways].sort(),
         requests,
+        firstRequest,
         left,
       },
       usage,

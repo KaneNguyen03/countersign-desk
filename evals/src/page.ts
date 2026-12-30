@@ -1,7 +1,7 @@
 import { escaped } from "@countersign-desk/core";
 import type { Metric } from "./metrics.ts";
 import { type CaseResult, type ResultFile, endings } from "./result.ts";
-import { type Scorecard, checkNames } from "./scorecard.ts";
+import { type Scorecard, cannotSee, checkNames } from "./scorecard.ts";
 import {
   headline,
   staleText,
@@ -109,6 +109,8 @@ ${table(
     check.against.join(", "),
   ]),
 )}
+<h2>What this scorecard cannot see</h2>
+<ul>${cannotSee.map((what) => `<li>${escaped(what)}</li>`).join("")}</ul>
 ${table(
   "The cases",
   ["Case", "Passed", "Ended", "Steps", "Why not"],

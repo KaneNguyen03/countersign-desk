@@ -1,6 +1,11 @@
 import type { Metric, MetricId, Share, Spread } from "./metrics.ts";
 import type { ResultFile } from "./result.ts";
-import { type Scorecard, checkNames, metricOf } from "./scorecard.ts";
+import {
+  type Scorecard,
+  cannotSee,
+  checkNames,
+  metricOf,
+} from "./scorecard.ts";
 import type { Standing } from "./thresholds.ts";
 
 const percent = (share: number, up: boolean) => {
@@ -140,4 +145,5 @@ export const asText = (card: Scorecard, file: ResultFile) =>
         (check) =>
           `  ${check.name}: ${check.against.slice(0, 8).join(", ")}${check.against.length > 8 ? ` and ${String(check.against.length - 8)} more` : ""}`,
       ),
+    `It cannot see ${cannotSee.join("; ")}.`,
   ].join("\n");
