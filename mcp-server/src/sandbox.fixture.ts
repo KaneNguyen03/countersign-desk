@@ -1,4 +1,5 @@
 import { type QuotaGate, configFrom, mcpHandler, worker } from "./mcp.ts";
+import { keepOwnLimits, waitsSinceLastAsked } from "./patience.fixture.ts";
 import { Sandbox } from "./sandbox.ts";
 
 export { Quota } from "./quota-object.ts";
@@ -7,6 +8,7 @@ const opened: string[] = [];
 let workerClock: number | null = null;
 let closingHangs = false;
 let quotaOpen = false;
+let sandboxClock: number | null = null;
 const openGate: QuotaGate = {
   admit: () => Promise.resolve({ admitted: true }),
 };
@@ -70,6 +72,14 @@ export class ClockedSandbox extends Sandbox {
     quotaOpen = on;
   }
 
+  keepOwnLimits(on: boolean): void {
+    keepOwnLimits(on);
+  }
+
+  waitsSinceLastAsked(): number[] {
+    return waitsSinceLastAsked();
+  }
+
   goldenDump(): Record<string, Record<string, SqlStorageValue>[]> {
     const sql = this.ctx.storage.sql;
     const tables = new Set(
@@ -105,7 +115,19 @@ export class ClockedSandbox extends Sandbox {
     workerClock = at;
   }
 
+  holdEveryClock(at: number | null): void {
+    workerClock = at;
+    sandboxClock = at;
+  }
+
+  override async alarm(): Promise<void> {
+    if (sandboxClock === null) {
+      await super.alarm();
+    }
+  }
+
   hangClosing(on: boolean): void {
+    keepOwnLimits(on);
     closingHangs = on;
   }
 
@@ -123,7 +145,7 @@ export class ClockedSandbox extends Sandbox {
   }
 
   protected override now(): number {
-    const at = Date.now() + this.offsetMs;
+    const at = (sandboxClock ?? Date.now()) + this.offsetMs;
     this.offsetMs += this.jumpAfterNextReadingMs;
     this.jumpAfterNextReadingMs = 0;
     return at;

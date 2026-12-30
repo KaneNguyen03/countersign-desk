@@ -5,3 +5,4 @@ docs/plan.md
 core/src/seed/world.ts
 core/src/seed/evaluation.ts
 evals/golden/data/cases.ts
+evals/out/

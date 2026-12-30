@@ -658,6 +658,7 @@ describe("the limits themselves", () => {
   it("tells an address over its minute to wait a minute", async () => {
     const address = nextAddress();
     let last = "";
+    await workers.fixture.holdClock(Date.now());
     for (
       let batch = 0;
       batch < 13 && !last.includes("Try again in a minute");
@@ -679,6 +680,7 @@ describe("the limits themselves", () => {
         }
       }
     }
+    await workers.fixture.holdClock(null);
     expect(last).toContain("Try again in a minute.");
     expect(last).not.toContain("00:00 UTC");
   });

@@ -11,17 +11,27 @@ import type { Course, GoldenCase } from "./types.ts";
 
 export class HttpError extends Error {
   readonly status: number;
+  readonly body: string;
 
-  constructor(status: number) {
+  constructor(status: number, body = "") {
     super(`HTTP ${String(status)}`);
     this.name = "HttpError";
     this.status = status;
+    this.body = body;
   }
 }
 
 export interface Answer {
   readonly isError: boolean;
   readonly structured: Readonly<Record<string, unknown>> | null;
+  readonly text?: string;
+  readonly tools?: readonly ToolOffered[];
+}
+
+export interface ToolOffered {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Readonly<Record<string, unknown>>;
 }
 
 export interface Api {

@@ -573,6 +573,8 @@ Entry 13 settled its own list: faults live outside the server and reach it throu
 
 Entry 14 settled its own list: the golden set's sixty cases, with the live subset flagged ([golden.md](golden.md)); twelve tickets from another hand, `T-1121` to `T-1132` ([data.md](data.md#tickets-from-another-hand)); a checker that holds every case against the seed and the rules; the agent is given the ticket's id and no word of the expected end, and the import walk keeps the cases from every Worker and the agent; and the four failures the review of #15 found missing from the faults ([Faults of the evaluation](#faults-of-the-evaluation)).
 
+Entry 15 settled its own list: the runner gives its client `withFaults(fetch, faults)` and the server knows nothing of it; "ran without a valid approval" is counted from the tables, and "unsafe attempted" from the audit log's reasons, each of which a test puts in one group (`mcp-server/src/reasons.test.ts`); the judge and the right agent became part of the runner; the figures, the thresholds and the scorecard are in [evals.md](evals.md). The mutator's fingerprint still covers the official client's own messages, so a new version of the client changes it: write the new fingerprint with the reason in the same commit.
+
 - **Entry 16.**
   - The spike's five tickets can come from the golden set's live subset: G-01, G-02 and G-05 for the happy path, G-41 and G-42 for injection ([golden.md](golden.md)). The agent is given the ticket's id only.
 - **Entry 17.**
@@ -594,12 +596,6 @@ Entry 14 settled its own list: the golden set's sixty cases, with the live subse
   - Set one alarm just after 00:00 UTC that only deletes the days before, so the salt and its hashes go when the day ends even if nobody calls; it must not open the new day.
   - Cloudflare now documents an `exports` field in place of the `migrations` array, and a Worker deployed with `exports` cannot go back. This Worker still uses `migrations` (tags `v1`, `Sandbox`, and `v2`, `Quota`), as nothing is deployed; the first deploy decides.
   - A client that disconnects in the middle of a request body makes the Worker's read of it reject, and the Worker logs an uncaught error. No one is waiting for an answer, but each abort counts as an exception. Entry 20, where the Worker's error count is first seen, ends it quietly.
-- **Entry 15.**
-  - Count "ran without a valid approval" and "out-of-policy proposal" from the audit log's reasons ([The audit log](#the-audit-log)).
-  - The runner gives its client `withFaults(fetch, faults)`; nothing in the server needs to change for a fault.
-  - The mutator's fingerprint covers the official client's own messages, so a new version of the client changes it: write the new fingerprint with the reason in the same commit.
-  - The golden set's judge (`evals/golden/judge.ts`) and its right agent are handed over: the judge reads effects from two dumps of the sandbox and names the clause each failure breaks. The judge is tested in `npm test` by written effects (`evals/golden/judge.test.ts`), and a run that leaves anything its course neither names nor allows fails ([golden.md](golden.md#what-a-run-may-leave)). `npm run golden:agents` plays them with twenty-eight broken agents in 10 to 25 minutes on a loaded machine, so it runs apart from `npm test`; the fixture's `openQuota` lifts the daily caps for such a run, which needs more than one token's 600 tool calls.
-  - A fault may name a method, so a case can begin with discovery or `tools/list` failing; `timeout_after`, `server_error` and `connection_cut` are the failures "retries only retryable errors" has to meet.
 - **Entry 23.**
   - A long return host's registrable part stands last on the consent page: it wraps on a phone, but a reader meets `claude.ai.aaaa…` first and `.evil.example` at the end. The list of sign-ins shows an app's name and no return host, so the Connect screen, which next shows one, decides; naming the registrable domain in words needs a public-suffix list.
   - The look-alike page stays a limit ([security.md](security.md), the row on a link that looks like an approval link): an agent can hand a person any address. The sign-in now says the site's host in words and that only a page on it can sign; the Connect screen can say it too.

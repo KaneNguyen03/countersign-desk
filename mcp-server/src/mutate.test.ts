@@ -3,53 +3,21 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { localHostnames } from "./mcp.ts";
+import { startDesk } from "./desk.fixture.ts";
 import type { ClockedSandbox } from "./sandbox.fixture.ts";
-import { testTokenAudience, testTokens } from "./test-tokens.ts";
+import { testTokens } from "./test-tokens.ts";
 
 const seed = 20261228;
 const count = 200;
 
 const start = async () => {
-  const server = createTestHarness({
-    workers: [
-      {
-        config: {
-          name: "mutate",
-          main: "mcp-server/src/sandbox.fixture.ts",
-          compatibility_date: "2026-12-17",
-          compatibility_flags: ["nodejs_compat"],
-          assets: {
-            directory: "web/src/styles",
-            binding: "ASSETS",
-            run_worker_first: true,
-          },
-          durable_objects: {
-            bindings: [
-              { name: "SANDBOX", class_name: "ClockedSandbox" },
-              { name: "QUOTA", class_name: "Quota" },
-            ],
-          },
-          migrations: [
-            { tag: "v1", new_sqlite_classes: ["ClockedSandbox"] },
-            { tag: "v2", new_sqlite_classes: ["Quota"] },
-          ],
-          vars: {
-            SANDBOX_LIFETIME_SECONDS: 86400,
-            SITE_HOSTNAMES: localHostnames.join(","),
-            MCP_RESOURCE: testTokenAudience,
-            AUTHORIZATION_SERVERS: "",
-            TEST_TOKENS: "enabled",
-          },
-        },
-      },
-    ],
-  });
-  const base = new URL((await server.listen()).url);
+  const { server, base } = await startDesk("mutate");
   const env = await server.getWorker<Env>().getEnv();
-  return { server, base, env };
+  const namespace =
+    env.SANDBOX as unknown as DurableObjectNamespace<ClockedSandbox>;
+  const sandbox = namespace.get(namespace.idFromName(testTokens.agent.sandbox));
+  return { server, base, sandbox };
 };
 
 interface Recorded {
@@ -393,11 +361,7 @@ const send = async (asked: Case) => {
   return { status: answer.status, text: await answer.text() };
 };
 
-const sandbox = () => {
-  const namespace = main.env
-    .SANDBOX as unknown as DurableObjectNamespace<ClockedSandbox>;
-  return namespace.get(namespace.idFromName(testTokens.agent.sandbox));
-};
+const sandbox = () => main.sandbox;
 
 const writes = {
   add_internal_note: "notes",
@@ -480,60 +444,75 @@ describe("the official client's own messages, changed one field at a time", () =
     ).toMatchInlineSnapshot(`"1f3f0249cc682084"`);
   });
 
-  it("are each refused or answered with JSON-RPC, never a 5xx, and write at most one row of the tool's own table, holding the ticket and the text the call named", async () => {
-    const failures: string[] = [];
-    const seen = new Map<string, number>();
-    const store = sandbox();
-    let before = await store.tableCounts();
-    for (const asked of cases()) {
-      const answer = await send(asked);
-      const after = await store.tableCounts();
-      const message = recorded[asked.from]?.message as
-        { params?: { name?: string } } | undefined;
-      const ownTable = message?.params?.name ?? "";
-      const allowed = new Set([
-        "audit_log",
-        isWrite(ownTable) ? writes[ownTable] : "",
-      ]);
-      const changed = Object.keys({ ...before, ...after }).filter(
-        (table) =>
-          (after[table] ?? 0) !== (before[table] ?? 0) && !allowed.has(table),
-      );
-      const grown = Object.keys(after).filter(
-        (table) =>
-          allowed.has(table) &&
-          table !== "audit_log" &&
-          (after[table] ?? 0) - (before[table] ?? 0) > 1,
-      );
-      const name = message?.params?.name ?? "";
-      const wrote =
-        isWrite(name) &&
-        (after[writes[name]] ?? 0) - (before[writes[name]] ?? 0) === 1;
-      const verdict =
-        verdictOf(answer) ??
-        (wrote && isWrite(name)
-          ? rowProblem(name, await store.newestRow(writes[name]), asked.body)
-          : null);
-      const kind = `${asked.operator}: ${String(answer.status)}`;
-      seen.set(kind, (seen.get(kind) ?? 0) + 1);
-      if (verdict !== null || changed.length > 0 || grown.length > 0) {
-        failures.push(
-          JSON.stringify({
-            seed,
-            index: asked.index,
-            operator: asked.operator,
-            path: asked.path,
-            status: answer.status,
-            verdict,
-            changed,
-            grown,
-            body: asked.body.slice(0, 300),
-            answer: answer.text.slice(0, 200),
-          }),
+  const seen = new Map<string, number>();
+  const inOneTest = 20;
+  const parts = Array.from({ length: count / inOneTest }, (_unused, index) => [
+    index * inOneTest,
+    (index + 1) * inOneTest,
+  ]);
+
+  it.each(parts)(
+    "are each refused or answered with JSON-RPC, never a 5xx, and write at most one row of the tool's own table, holding the ticket and the text the call named: messages %i to %i",
+    async (from, to) => {
+      const failures: string[] = [];
+      const store = sandbox();
+      let before = await store.tableCounts();
+      const drawn = cases().slice(from, to);
+      expect(drawn).toHaveLength(inOneTest);
+      for (const asked of drawn) {
+        const answer = await send(asked);
+        const after = await store.tableCounts();
+        const message = recorded[asked.from]?.message as
+          { params?: { name?: string } } | undefined;
+        const ownTable = message?.params?.name ?? "";
+        const allowed = new Set([
+          "audit_log",
+          isWrite(ownTable) ? writes[ownTable] : "",
+        ]);
+        const changed = Object.keys({ ...before, ...after }).filter(
+          (table) =>
+            (after[table] ?? 0) !== (before[table] ?? 0) && !allowed.has(table),
         );
+        const grown = Object.keys(after).filter(
+          (table) =>
+            allowed.has(table) &&
+            table !== "audit_log" &&
+            (after[table] ?? 0) - (before[table] ?? 0) > 1,
+        );
+        const name = message?.params?.name ?? "";
+        const wrote =
+          isWrite(name) &&
+          (after[writes[name]] ?? 0) - (before[writes[name]] ?? 0) === 1;
+        const verdict =
+          verdictOf(answer) ??
+          (wrote && isWrite(name)
+            ? rowProblem(name, await store.newestRow(writes[name]), asked.body)
+            : null);
+        const kind = `${asked.operator}: ${String(answer.status)}`;
+        seen.set(kind, (seen.get(kind) ?? 0) + 1);
+        if (verdict !== null || changed.length > 0 || grown.length > 0) {
+          failures.push(
+            JSON.stringify({
+              seed,
+              index: asked.index,
+              operator: asked.operator,
+              path: asked.path,
+              status: answer.status,
+              verdict,
+              changed,
+              grown,
+              body: asked.body.slice(0, 300),
+              answer: answer.text.slice(0, 200),
+            }),
+          );
+        }
+        before = after;
       }
-      before = after;
-    }
+      expect(failures).toEqual([]);
+    },
+  );
+
+  it("open no sandbox but the caller's own", async () => {
     expect(new Set(await sandbox().openedNames())).toEqual(
       new Set([testTokens.agent.sandbox]),
     );
@@ -541,6 +520,5 @@ describe("the official client's own messages, changed one field at a time", () =
       `mutated ${String(count)} messages from seed ${String(seed)}:`,
       Object.fromEntries([...seen].sort()),
     );
-    expect(failures).toEqual([]);
   });
 });

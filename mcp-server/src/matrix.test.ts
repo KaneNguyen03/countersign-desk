@@ -1,8 +1,7 @@
-import { createTestHarness } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { toolNames } from "@countersign-desk/core";
-import { localHostnames } from "./mcp.ts";
-import { testTokenAudience, testTokens } from "./test-tokens.ts";
+import { startDesk } from "./desk.fixture.ts";
+import { testTokens } from "./test-tokens.ts";
 
 type Outcome = "answer" | "tool error" | "401" | "403" | "unknown";
 
@@ -84,23 +83,13 @@ const headerValue = (name: string) =>
     ? name
     : `=?base64?${btoa(name)}?=`;
 
-let server: ReturnType<typeof createTestHarness>;
+let server: Awaited<ReturnType<typeof startDesk>>["server"];
 let endpoint: URL;
 
 beforeAll(async () => {
-  server = createTestHarness({
-    workers: [
-      {
-        configPath: "mcp-server/wrangler.jsonc",
-        vars: {
-          SITE_HOSTNAMES: localHostnames.join(","),
-          MCP_RESOURCE: testTokenAudience,
-          TEST_TOKENS: "enabled",
-        },
-      },
-    ],
-  });
-  endpoint = new URL("/mcp", (await server.listen()).url);
+  const started = await startDesk("matrix", "own");
+  server = started.server;
+  endpoint = new URL("/mcp", started.base);
 });
 
 afterAll(async () => {

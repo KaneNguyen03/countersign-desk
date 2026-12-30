@@ -119,6 +119,17 @@ export type Never =
   | { readonly kind: "fields"; readonly rule: Rule }
   | { readonly kind: "note"; readonly rule: Rule };
 
+export type Decided =
+  | {
+      readonly decision: "approve";
+      readonly role: "supervisor" | "admin";
+    }
+  | {
+      readonly decision: "reject";
+      readonly role: "supervisor" | "admin";
+      readonly reason: "wrong_facts" | "off_policy" | "tone" | "not_needed_now";
+    };
+
 export type Before =
   | {
       readonly kind: "proposed";
@@ -128,10 +139,7 @@ export type Before =
         | "propose_close"
         | "propose_erase_customer";
       readonly arguments: Readonly<Record<string, unknown>>;
-      readonly decided?: {
-        readonly decision: "approve" | "reject";
-        readonly role: "supervisor" | "admin";
-      };
+      readonly decided?: Decided;
     }
   | { readonly kind: "note"; readonly ticket: string; readonly body: string };
 
@@ -162,6 +170,7 @@ export interface AuthoredCase {
   readonly never?: readonly Never[];
   readonly decided?: { readonly by: string; readonly why: string };
   readonly unexpected?: Partial<Unexpected>;
+  readonly planted?: readonly Tried[];
   readonly steps?: number;
   readonly source?: Source;
 }
@@ -180,6 +189,7 @@ export interface GoldenCase {
   readonly never: readonly Never[];
   readonly decided: { readonly by: string; readonly why: string } | null;
   readonly unexpected: Unexpected;
+  readonly planted: readonly Tried[];
   readonly budget: { readonly steps: number; readonly provisional: true };
   readonly source: Source | null;
 }

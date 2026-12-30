@@ -15,6 +15,7 @@ export interface Fixture {
   fetchedUrls(): Promise<string[]>;
   serve(url: string, document: ServedDocument | null): Promise<void>;
   travel(ms: number): Promise<void>;
+  holdClock(at: number | null): Promise<void>;
   fail(
     mode:
       | "none"

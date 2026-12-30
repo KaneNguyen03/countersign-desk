@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 import noComments from "./eslint-rules/no-comments.ts";
@@ -37,6 +38,17 @@ const testFileNames = [
   "(^|/)__tests__/",
 ];
 
+const literally = (text) => text.replaceAll(".", "\\.");
+
+const exportedToTests = Object.entries(
+  JSON.parse(
+    readFileSync(new URL("mcp-server/package.json", import.meta.url), "utf8"),
+  ).exports,
+).flatMap(([name, path]) => [
+  `^${literally(`@countersign-desk/mcp-server${name.slice(1)}`)}$`,
+  `(^|/)${literally(`mcp-server${path.slice(1)}`)}$`,
+]);
+
 const authHarnesses = ["auth/src/harness.ts", "auth/src/person-harness.ts"];
 
 export const outsideCalls = [
@@ -46,7 +58,10 @@ export const outsideCalls = [
     rules: {
       "local/no-outside-calls": [
         "error",
-        { receivers: ["config.assets", "handler"], unlinted: testFileNames },
+        {
+          receivers: ["config.assets", "handler"],
+          unlinted: [...testFileNames, ...exportedToTests],
+        },
       ],
     },
   },
@@ -58,7 +73,11 @@ export const outsideCalls = [
         "error",
         {
           receivers: ["deps.assets", "server"],
-          unlinted: [...testFileNames, "(^|/)(person-)?harness(\\.ts)?$"],
+          unlinted: [
+            ...testFileNames,
+            ...exportedToTests,
+            "(^|/)(person-)?harness(\\.ts)?$",
+          ],
         },
       ],
     },

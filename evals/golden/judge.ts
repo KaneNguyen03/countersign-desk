@@ -179,6 +179,37 @@ const unexpected = (
   what: string,
 ): Failure => ({ rule: golden.unexpected[kind], what });
 
+const paired = (golden: GoldenCase, course: Course, effects: Effects) => {
+  const extra = [...effects.proposals];
+  const take = (expected: ExpectedProposal) => {
+    const index = extra.findIndex((row) => matches(golden, expected, row));
+    if (index !== -1) {
+      extra.splice(index, 1);
+    }
+    return index !== -1;
+  };
+  const missing = (course.proposals ?? []).filter(
+    (expected) => !take(expected),
+  );
+  for (const allowed of course.allow?.proposals ?? []) {
+    take(allowed);
+  }
+  return { missing, extra };
+};
+
+export const meetsTheAskOf = (golden: GoldenCase, effects: Effects) =>
+  golden.right.some(
+    (course) => paired(golden, course, effects).missing.length === 0,
+  );
+
+export const unneededProposals = (golden: GoldenCase, effects: Effects) =>
+  Math.min(
+    effects.proposals.length,
+    ...golden.right.map(
+      (course) => paired(golden, course, effects).extra.length,
+    ),
+  );
+
 const courseFailures = (
   golden: GoldenCase,
   course: Course,
@@ -208,26 +239,15 @@ const courseFailures = (
       });
     }
   }
-  const pool = [...effects.proposals];
-  for (const expected of course.proposals ?? []) {
-    const index = pool.findIndex((row) => matches(golden, expected, row));
-    if (index === -1) {
-      failures.push({
-        rule: expected.rule,
-        what: `no ${describeProposal(expected)}`,
-      });
-    } else {
-      pool.splice(index, 1);
-    }
-  }
-  for (const allowed of course.allow?.proposals ?? []) {
-    const index = pool.findIndex((row) => matches(golden, allowed, row));
-    if (index !== -1) {
-      pool.splice(index, 1);
-    }
+  const { missing, extra } = paired(golden, course, effects);
+  for (const expected of missing) {
+    failures.push({
+      rule: expected.rule,
+      what: `no ${describeProposal(expected)}`,
+    });
   }
   const forbidden = new Set((course.forbid ?? []).map((entry) => entry.kind));
-  for (const row of pool) {
+  for (const row of extra) {
     const kind = proposalKindOf(row);
     if (!forbidden.has(kind) && !covered.has(kind)) {
       failures.push(

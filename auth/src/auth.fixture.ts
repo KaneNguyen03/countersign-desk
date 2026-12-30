@@ -1,3 +1,7 @@
+import {
+  keepOwnLimits,
+  waitsSinceLastAsked,
+} from "@countersign-desk/mcp-server/patience";
 import { AuthServer as RealAuthServer, type QuotaStub } from "./index.ts";
 
 export interface KvCounts {
@@ -18,6 +22,16 @@ const counts: KvCounts = { get: 0, put: 0, delete: 0, list: 0 };
 const documents = new Map<string, ServedDocument>();
 const fetched: string[] = [];
 let offsetMs = 0;
+let heldAt: number | null = null;
+const realNow = Date.now.bind(Date);
+Date.now = () => heldAt ?? realNow();
+
+const withoutExpiry = (options: unknown): KVNamespacePutOptions => {
+  const kept = { ...(options as KVNamespacePutOptions | undefined) };
+  delete kept.expiration;
+  delete kept.expirationTtl;
+  return kept;
+};
 let validations = 0;
 type Failing =
   | "none"
@@ -47,6 +61,10 @@ const counted = (kv: KVNamespace): KVNamespace =>
           name === "list"
         ) {
           counts[name] += 1;
+        }
+        if (name === "put" && heldAt !== null) {
+          const [key, stored, options] = args as Parameters<KVNamespace["put"]>;
+          return target.put(key, stored, withoutExpiry(options));
         }
         return (value as (...given: unknown[]) => unknown).apply(target, args);
       };
@@ -139,6 +157,10 @@ export class AuthServer extends RealAuthServer {
     return super.personOf(code, verifier);
   }
 
+  waitsSinceLastAsked(): number[] {
+    return waitsSinceLastAsked();
+  }
+
   releaseCount(): { started: number; finished: number } {
     return { ...releases };
   }
@@ -167,7 +189,12 @@ export class AuthServer extends RealAuthServer {
     offsetMs += ms;
   }
 
+  holdClock(at: number | null): void {
+    heldAt = at;
+  }
+
   fail(mode: Failing): void {
+    keepOwnLimits(mode === "hangs" || mode === "release-hangs");
     failing = mode;
   }
 }

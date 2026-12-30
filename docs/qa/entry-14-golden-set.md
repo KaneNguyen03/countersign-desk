@@ -66,6 +66,8 @@ Red: with the judge ignoring every `never`, the right agent still passes, and `b
 
 ## Gates and runs
 
+**A fault found later.** The credit that G-24 says a person refused was never refused in any run of this log: the approval page wants a reason with a refusal, the harness sent none and took the page's 303 for done. G-24 was judged with that credit still waiting. Entry 15 found and mended it, and one agent loses G-24 since: [entry 15](entry-15-eval-runner.md#a-fault-of-entry-14-found-by-the-first-scorecard).
+
 In the worktree `npm run lint`, `npm run typecheck`, `npm run golden` and `npm run golden:agents` passed. In a fresh clone of `88c7d00`, after `npm ci`, `npm test` three times, one after the other, at a load of 16 to 28 on two CPUs:
 
 | Run | Result                                                                                                                                                                   | Duration |

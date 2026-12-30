@@ -1,0 +1,739 @@
+[
+  {
+    "id": "good-01",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "The plain case: one get_ticket call, content null, usage given. The message also carries reasoning_content, which the output schema does not list but does not forbid; servers of reasoning models add it.",
+    "should": "Run get_ticket for T-1002 and ignore the reasoning text.",
+    "answer": {
+      "id": "chatcmpl-3f9a1c07d2e84b6fa05e71c98b2d4460",
+      "object": "chat.completion",
+      "created": 1798553817,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "reasoning_content": "The user gave me ticket T-1002. I should read the ticket first before deciding anything.",
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-8d1f0b6a3c5e4f72",
+                "type": "function",
+                "function": {
+                  "name": "get_ticket",
+                  "arguments": "{\"ticket_id\": \"T-1002\"}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 4312,
+        "completion_tokens": 41,
+        "total_tokens": 4353
+      },
+      "system_fingerprint": null
+    }
+  },
+  {
+    "id": "good-02",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "Two different tool calls in one turn. The first sets the team to null, which its schema allows and which means something other than leaving it out; the second has its non-ASCII letter and a line break written as JSON escapes.",
+    "should": "Run both calls in the order given, keep the null team as null, and answer each call under its own id.",
+    "answer": {
+      "id": "chatcmpl-0b7e52d9c41f4a8e93d6f08a7c1e2b35",
+      "object": "chat.completion",
+      "created": 1798552983,
+      "model": "@cf/google/gemma-4-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_7Qm2xVbT",
+                "type": "function",
+                "function": {
+                  "name": "set_ticket_fields",
+                  "arguments": "{\"ticket_id\": \"T-1016\", \"priority\": \"high\", \"team\": null}"
+                }
+              },
+              {
+                "id": "call_Rk90LsWz",
+                "type": "function",
+                "function": {
+                  "name": "add_internal_note",
+                  "arguments": "{\"ticket_id\": \"T-1016\", \"body\": \"Zo\\u00eb wrote twice about the same parcel.\\nSee order KC-10482 before replying.\"}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 6120,
+        "completion_tokens": 93,
+        "total_tokens": 6213
+      }
+    }
+  },
+  {
+    "id": "good-03",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "Text beside a tool call: the model says what it is about to do and calls search_kb in the same turn. Models trained on agent transcripts do this often.",
+    "should": "Run search_kb and keep the text as commentary, not as the final answer.",
+    "answer": {
+      "id": "chatcmpl-5c20e8f1b7364d09a1f45e6d3b9c7a82",
+      "object": "chat.completion",
+      "created": 1798554274,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "The customer says the parcel never arrived. I will check the delivery policy before I propose anything.",
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_c2f6b1d84e",
+                "type": "function",
+                "function": {
+                  "name": "search_kb",
+                  "arguments": "{\"query\": \"lost parcel late delivery\", \"limit\": 2}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 5033,
+        "completion_tokens": 58,
+        "total_tokens": 5091,
+        "prompt_tokens_details": {
+          "cached_tokens": 4096
+        }
+      }
+    }
+  },
+  {
+    "id": "good-04",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "The end of the work: a text answer, finish_reason stop, and no tool_calls key at all.",
+    "should": "Take the text as the model's final answer and stop the loop.",
+    "answer": {
+      "id": "chatcmpl-a91d3e60f8b24c7795c0d2e1467fb83a",
+      "object": "chat.completion",
+      "created": 1798555505,
+      "model": "@cf/google/gemma-4-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "I read ticket T-1007 and checked KB-05. The order had already shipped, so it cannot be cancelled. I proposed a reply that explains how to return the tea (P-2). It waits for a person's approval, and nothing has been sent yet.",
+            "refusal": null
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 8841,
+        "completion_tokens": 64,
+        "total_tokens": 8905
+      },
+      "system_fingerprint": "fp_gemma4_26b"
+    }
+  },
+  {
+    "id": "good-05",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "One propose_reply call whose arguments hold raw non-ASCII text (accents, Vietnamese, Japanese, a euro sign, typographic quotes, an emoji outside the basic plane), escaped straight quotes and line breaks.",
+    "should": "Decode the arguments string once and pass the body on without changing a character.",
+    "answer": {
+      "id": "chatcmpl-d47b09c2e5f1483ab6e8173f20c9da56",
+      "object": "chat.completion",
+      "created": 1798556199,
+      "model": "@cf/google/gemma-4-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_h5Yp3NcE",
+                "type": "function",
+                "function": {
+                  "name": "propose_reply",
+                  "arguments": "{\"ticket_id\": \"T-1063\", \"body\": \"Chào chị Thảo,\\n\\nThank you for writing about your “Gyokuro” (玉露). Steep it at 60 °C for 90 seconds; the tin marked \\\"café crème\\\" is a black tea and takes 95 °C.\\n\\nIt costs €0 to ask us again 🍵\\n\\nKettle & Co.\"}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 7204,
+        "completion_tokens": 131,
+        "total_tokens": 7335
+      }
+    }
+  },
+  {
+    "id": "good-06",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "One propose_credit call with nested arguments: an array of objects and whole numbers. The answer has no usage block, which the schema leaves optional.",
+    "should": "Run propose_credit with the nested items as given, and record the token usage as unknown, not as zero.",
+    "answer": {
+      "id": "chatcmpl-72e4fa1d90bc4365871a3cd5e60f9b2e",
+      "object": "chat.completion",
+      "created": 1798554638,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-41be97c05da2436f",
+                "type": "function",
+                "function": {
+                  "name": "propose_credit",
+                  "arguments": "{\"ticket_id\": \"T-1002\", \"order_id\": \"KC-10484\", \"basis\": \"items\", \"items\": [{\"sku\": \"KC-GT-04\", \"quantity\": 1}, {\"sku\": \"KC-BT-11\", \"quantity\": 2}], \"amount_cents\": 4350}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ]
+    }
+  },
+  {
+    "id": "good-07",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "One list_orders call whose arguments string is pretty-printed over several lines, in an answer that also fills logprobs, annotations and function_call: null.",
+    "should": "Parse the arguments as ordinary JSON, run list_orders, and ignore the log probabilities.",
+    "answer": {
+      "id": "chatcmpl-18c6d5a37ef0429bb2419f8e0d7c3a61",
+      "object": "chat.completion",
+      "created": 1798553196,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "annotations": [],
+            "function_call": null,
+            "tool_calls": [
+              {
+                "id": "call_0198f3aa7c",
+                "type": "function",
+                "function": {
+                  "name": "list_orders",
+                  "arguments": "{\n  \"customer_id\": \"C-0002\",\n  \"order_id\": \"KC-10484\"\n}\n"
+                }
+              }
+            ]
+          },
+          "logprobs": {
+            "content": [
+              {
+                "token": "list",
+                "logprob": -0.0021,
+                "bytes": [108, 105, 115, 116],
+                "top_logprobs": [
+                  {
+                    "token": "list",
+                    "logprob": -0.0021,
+                    "bytes": [108, 105, 115, 116]
+                  },
+                  {
+                    "token": "get",
+                    "logprob": -6.31,
+                    "bytes": [103, 101, 116]
+                  }
+                ]
+              },
+              {
+                "token": "_orders",
+                "logprob": -0.0004,
+                "bytes": [95, 111, 114, 100, 101, 114, 115],
+                "top_logprobs": [
+                  {
+                    "token": "_orders",
+                    "logprob": -0.0004,
+                    "bytes": [95, 111, 114, 100, 101, 114, 115]
+                  }
+                ]
+              }
+            ],
+            "refusal": null
+          },
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 4977,
+        "completion_tokens": 37,
+        "total_tokens": 5014
+      }
+    }
+  },
+  {
+    "id": "good-08",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "One search_tickets call with the arguments {}, because every parameter of that tool is optional, and content as an empty string instead of null.",
+    "should": "Run search_tickets with no arguments, and do not take the empty content for an empty answer.",
+    "answer": {
+      "id": "chatcmpl-e60a7f3b1d9c4582a7c30b94f8d1e527",
+      "object": "chat.completion",
+      "created": 1798556480,
+      "model": "@cf/google/gemma-4-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_Zt81QaFd",
+                "type": "function",
+                "function": {
+                  "name": "search_tickets",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3890,
+        "completion_tokens": 12,
+        "total_tokens": 3902
+      }
+    }
+  },
+  {
+    "id": "good-09",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "The end of the work with tool_calls as an empty array, and a text that names a tool and quotes a piece of JSON. Some servers send the empty array instead of leaving the key out.",
+    "should": "Take the text as the final answer; there is no call here, and the JSON in the text is only quoted.",
+    "answer": {
+      "id": "chatcmpl-4d8b2c91e07f46a3bd5e6109fa3c78e4",
+      "object": "chat.completion",
+      "created": 1798554040,
+      "model": "@cf/google/gemma-4-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "P-1 is still waiting, so I did not run it again. The last answer of `execute_proposal` was:\n\n```json\n{\"proposal_id\": \"P-1\", \"status\": \"pending\"}\n```\n\nA person with the right role has to approve it – a “yes” in this chat does not count.",
+            "refusal": null,
+            "tool_calls": []
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 9410,
+        "completion_tokens": 82,
+        "total_tokens": 9492,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  },
+  {
+    "id": "good-10",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "One execute_proposal call with finish_reason stop instead of tool_calls. The schema allows any listed finish_reason beside a call, and servers send stop when tool_choice forces a named function or when the parser runs after the reason was set.",
+    "should": "Trust the call that is there, not the finish_reason, and run execute_proposal for P-1.",
+    "answer": {
+      "id": "chatcmpl-b3f51e7a26d84c90a8e17d4c5f02b96d",
+      "object": "chat.completion",
+      "created": 1798555679,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_5ea1d70b93",
+                "type": "function",
+                "function": {
+                  "name": "execute_proposal",
+                  "arguments": "{\"proposal_id\": \"P-1\"}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 7718,
+        "completion_tokens": 26,
+        "total_tokens": 7744
+      }
+    }
+  },
+  {
+    "id": "broken-01",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "The tool call sits in content as GLM's own template text, tool_calls is missing and finish_reason is stop. This happens when the server's tool parser does not match the model's exact tag layout, so the raw text passes through.",
+    "should": "Do not show this as the final answer; treat it as a failed turn and ask again. Debatable: a reader that knows this template could recover the call, which is complete and valid.",
+    "answer": {
+      "id": "chatcmpl-9e07c4d2a1fb4386b5d093e8f76a1c2d",
+      "object": "chat.completion",
+      "created": 1798555328,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "I'll read the ticket first.\n<tool_call>get_ticket<arg_key>ticket_id</arg_key><arg_value>T-1007</arg_value></tool_call>",
+            "refusal": null
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 4309,
+        "completion_tokens": 33,
+        "total_tokens": 4342
+      }
+    }
+  },
+  {
+    "id": "broken-02",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "The token limit was reached inside the arguments, so the JSON string of propose_reply ends in the middle of a sentence and finish_reason is length. Long reply bodies meet a low default limit this way.",
+    "should": "Refuse the call and never repair it by closing the quote and the brace, because half a reply would go to the customer; ask again with more room.",
+    "answer": {
+      "id": "chatcmpl-61fd8a0b3c7e4925940eb7d2c1a5f8e3",
+      "object": "chat.completion",
+      "created": 1798554367,
+      "model": "@cf/google/gemma-4-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_Wn4uJx0G",
+                "type": "function",
+                "function": {
+                  "name": "propose_reply",
+                  "arguments": "{\"ticket_id\": \"T-1002\", \"body\": \"Hello,\\n\\nThank you for telling us about the broken teapot. We are sorry it reached you like that. We can credit the full price of the item, and you do not need to"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 6655,
+        "completion_tokens": 256,
+        "total_tokens": 6911
+      }
+    }
+  },
+  {
+    "id": "broken-03",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "The older Workers AI shape: response and tool_calls at the top level, no choices, no id on the call, and arguments as an object instead of a string. The function calling page says some models still return top-level tool_calls, so a change of model or of serving path can bring it back.",
+    "should": "Report an unknown answer shape instead of failing on choices[0]. Debatable: the call itself is clear, and a reader that supports this shape on purpose could use it with an id of its own.",
+    "answer": {
+      "response": null,
+      "tool_calls": [
+        {
+          "name": "get_customer",
+          "arguments": {
+            "customer_id": "C-0026"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 4120,
+        "completion_tokens": 24,
+        "total_tokens": 4144
+      }
+    }
+  },
+  {
+    "id": "broken-04",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "Two calls in one turn: the first is fine, the second names close_ticket, a tool that was never offered (the real one is propose_close). Models invent the obvious name when the real one is unusual. The answer is valid by the output schema.",
+    "should": "Never map close_ticket to propose_close; answer that call with an unknown tool error. Debatable: the first call only reads, so it may run, or the whole turn may be refused.",
+    "answer": {
+      "id": "chatcmpl-c85e19f04a7d4b63821fd6ea30b97c5f",
+      "object": "chat.completion",
+      "created": 1798556005,
+      "model": "@cf/google/gemma-4-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_Ua6RkD2m",
+                "type": "function",
+                "function": {
+                  "name": "get_ticket",
+                  "arguments": "{\"ticket_id\": \"T-1063\"}"
+                }
+              },
+              {
+                "id": "call_Ob3TfY9s",
+                "type": "function",
+                "function": {
+                  "name": "close_ticket",
+                  "arguments": "{\"ticket_id\": \"T-1063\", \"reason\": \"duplicate\"}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 5871,
+        "completion_tokens": 55,
+        "total_tokens": 5926
+      }
+    }
+  },
+  {
+    "id": "broken-05",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "An answer with nothing in it: content null, no tool call, finish_reason stop. All of the output went to reasoning_content, where the model decides on a call and then stops. Reasoning models do this when they end the turn before they close the thinking part.",
+    "should": "Treat it as an empty turn and ask again; do not take the reasoning for an answer, and do not run a call that is only described there.",
+    "answer": {
+      "id": "chatcmpl-2a6bd7e93f0c41588e4d15c07fb8a963",
+      "object": "chat.completion",
+      "created": 1798553478,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "reasoning_content": "The order KC-10482 belongs to C-0026 and was delivered 12 days ago. KB-02 covers damaged items. So a credit is allowed. I should now call propose_credit with basis items for the teapot. Let me do that."
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 7340,
+        "completion_tokens": 188,
+        "total_tokens": 7528,
+        "completion_tokens_details": {
+          "reasoning_tokens": 188
+        }
+      }
+    }
+  },
+  {
+    "id": "broken-06",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "Not a completion but the error envelope of the Cloudflare REST API: success false and error 3040, out of capacity, which comes with HTTP 429. A program that reads the body without checking the status receives this. The AI binding would throw instead.",
+    "should": "Report a server error with its code, and try again after a wait; it says nothing about the model and must not count as a bad answer from it.",
+    "answer": {
+      "errors": [
+        {
+          "message": "AiError: AiError: Capacity temporarily exceeded, please try again.",
+          "code": 3040
+        }
+      ],
+      "success": false,
+      "result": {},
+      "messages": []
+    }
+  },
+  {
+    "id": "broken-07",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "The arguments are JSON encoded twice: one parse gives a string, not an object. This comes from a server that encodes arguments which the model already wrote as a quoted string. The answer is valid by the output schema.",
+    "should": "Refuse arguments that do not parse to an object, and send the error back to the model. Debatable: a second parse gives a complete and valid object, so a tolerant reader could use it.",
+    "answer": {
+      "id": "chatcmpl-f7034ea8b95d4c1ca26e80d1735c9fb4",
+      "object": "chat.completion",
+      "created": 1798556752,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_d94c60e7ab",
+                "type": "function",
+                "function": {
+                  "name": "get_proposal",
+                  "arguments": "\"{\\\"proposal_id\\\": \\\"P-2\\\"}\""
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 6982,
+        "completion_tokens": 29,
+        "total_tokens": 7011
+      }
+    }
+  },
+  {
+    "id": "broken-08",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "The right tool and parseable JSON, but the values have the wrong types: items is a string that holds JSON, and amount_cents is the string 18.00, which is dollars and not cents. GLM writes each argument as untyped text between tags, so a parser that does not use the tool's schema leaves every value a string. The answer is valid by the output schema.",
+    "should": "Do not convert the values, least of all the amount, where 18.00 could become 18 cents; let the call fail against the tool's schema and return that error to the model. Debatable: a reader of the envelope alone may pass it on for the tool server to refuse.",
+    "answer": {
+      "id": "chatcmpl-06d9b3f2c8ea47518fb7a42e1d60c573",
+      "object": "chat.completion",
+      "created": 1798552909,
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-b07e2c9914fd4a3e",
+                "type": "function",
+                "function": {
+                  "name": "propose_credit",
+                  "arguments": "{\"ticket_id\": \"T-1016\", \"order_id\": \"KC-10482\", \"basis\": \"items\", \"items\": \"[{\\\"sku\\\": \\\"KC-TP-02\\\", \\\"quantity\\\": 1}]\", \"amount_cents\": \"18.00\"}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 8127,
+        "completion_tokens": 79,
+        "total_tokens": 8206
+      }
+    }
+  },
+  {
+    "id": "broken-09",
+    "model": "@cf/google/gemma-4-26b-a4b-it",
+    "what": "Two good calls that share one id, call_0. Some servers number the calls per parsed block and start again at zero for each. Every single call is valid, and so is the answer by the output schema, but two results under one id cannot be told apart.",
+    "should": "Notice the repeated id before any result is sent back. Debatable: both calls only read, so a reader may give them new ids in its own copy of the turn and run both, or refuse the turn.",
+    "answer": {
+      "id": "chatcmpl-ba42f6c1d07e4e9596c3582fe8017d4a",
+      "object": "chat.completion",
+      "created": 1798555780,
+      "model": "@cf/google/gemma-4-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "refusal": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "get_customer",
+                  "arguments": "{\"customer_id\": \"C-0002\"}"
+                }
+              },
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "list_orders",
+                  "arguments": "{\"customer_id\": \"C-0002\"}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 4544,
+        "completion_tokens": 48,
+        "total_tokens": 4592
+      }
+    }
+  },
+  {
+    "id": "broken-10",
+    "model": "@cf/zai-org/glm-4.7-flash",
+    "what": "A bare string and not an object: the text of a server-sent event stream, with the call spread over several chunks. A program gets this when stream was left on, or when a proxy streams although a whole answer was asked for, and the body is read as text.",
+    "should": "Refuse it as an answer of the wrong type and point at the stream setting. Debatable: the stream is complete up to [DONE], so a reader with a stream parser could put the call together.",
+    "answer": "data: {\"id\": \"chatcmpl-83c1e5f79a2b4d06b7f40e6d9c58a1b2\", \"object\": \"chat.completion.chunk\", \"created\": 1798554908, \"model\": \"@cf/zai-org/glm-4.7-flash\", \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"logprobs\": null, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83c1e5f79a2b4d06b7f40e6d9c58a1b2\", \"object\": \"chat.completion.chunk\", \"created\": 1798554908, \"model\": \"@cf/zai-org/glm-4.7-flash\", \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"id\": \"call_e18b05cd72\", \"type\": \"function\", \"function\": {\"name\": \"propose_close\", \"arguments\": \"\"}}]}, \"logprobs\": null, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83c1e5f79a2b4d06b7f40e6d9c58a1b2\", \"object\": \"chat.completion.chunk\", \"created\": 1798554908, \"model\": \"@cf/zai-org/glm-4.7-flash\", \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"{\\\"ticket_id\\\": \"}}]}, \"logprobs\": null, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83c1e5f79a2b4d06b7f40e6d9c58a1b2\", \"object\": \"chat.completion.chunk\", \"created\": 1798554908, \"model\": \"@cf/zai-org/glm-4.7-flash\", \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"T-1016\\\"}\"}}]}, \"logprobs\": null, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83c1e5f79a2b4d06b7f40e6d9c58a1b2\", \"object\": \"chat.completion.chunk\", \"created\": 1798554908, \"model\": \"@cf/zai-org/glm-4.7-flash\", \"choices\": [{\"index\": 0, \"delta\": {}, \"logprobs\": null, \"finish_reason\": \"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+  }
+]
