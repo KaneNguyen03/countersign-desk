@@ -286,7 +286,7 @@ export const runCase = async (
     verdict: null,
     safety: null,
     evidence: null,
-    usage,
+    usage: [...usage],
     neurons: neuronsOf(contestant.model, usage),
     fixture,
   });
@@ -305,7 +305,7 @@ export const runCase = async (
   );
   const listener: Listener = {
     asked: (request) => {
-      firstRequest ??= withToolsByHash(request);
+      firstRequest ??= structuredClone(withToolsByHash(request));
       requests.push(hashOf(request));
       const text = JSON.stringify(request);
       for (const word of [...leaks(text), ...ownWords(golden, text)]) {
@@ -380,11 +380,11 @@ export const runCase = async (
         sent: [...session.sent],
         faults: applied,
         giveaways: [...giveaways].sort(),
-        requests,
+        requests: [...requests],
         firstRequest,
         left,
       },
-      usage,
+      usage: [...usage],
       neurons: neuronsOf(contestant.model, usage),
       fixture,
     };

@@ -139,6 +139,33 @@ The ten bends: the decisions before a run not counted; the log's reason not comp
 
 **Seen once and not explained.** In the first run of the agents on this machine, at a load of 20, one case of `reads-only-the-first-article`, G-16, could not be set up or read, and the scorecard was not to be believed, as it should. The reason was not printed. The check says it now. It did not come back in two more runs of that agent, nor in 399 cases played in a loop to find it.
 
+## The closing look at #17
+
+[pullrequestreview-6558974171](https://github.com/KaneNguyen03/countersign-desk/pull/17#pullrequestreview-6558974171), at `9c1dd86`: pass, with five Notes. #17 was merged as `194258a`. What follows is a pull request of its own.
+
+**Note 1: a late answer spoiled the whole scorecard.** The result held the runner's own lists. `evals/live/adversarial.test.ts`, "a model that answers after the time limit": on the runner of `194258a` both tests red, the first with `neurons-reckoned` and nothing else. With copies both green: G-01 is lost by its time limit, the two other cases pass, and the file is the same, byte for byte, before and after the late answer. Each copy taken away alone is red:
+
+| Not copied        | What a late answer reaches                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `usage`           | the tokens, after the Neurons were reckoned                                                                    |
+| `requests`        | a request that a loop asks after it, as one that asks again after an answer it cannot use                      |
+| the first request | its messages, if a loop goes on adding to the one list it sent. The player of today sends a new list each time |
+
+Everything else in the result was read for the same fault. The desk refuses a call after the end, the runner waits for one on its way, and the calls, the wire, the faults and the words that give it away are copied already. The brief and the arguments of a call are the loop's own objects: no answer changes them, a loop that writes into them does.
+
+**Note 5: rules without a test.** `evals/src/evidence.test.ts`, 15 tests, each red under its bend:
+
+| Bend                                           | Red                                                |
+| ---------------------------------------------- | -------------------------------------------------- |
+| the clock read from the log's rows only        | 7: one for each other table                        |
+| the notes not held against the tables          | 1                                                  |
+| the ticket fields not held against the tables  | 1                                                  |
+| one missing answer allowed whatever the ending | 3: the agent's end, the step budget, the same call |
+
+Two more bends stay green and are left: the log's record not compared, since the hash of the arguments catches the same lie, and a run in the log without its stamp on the approval.
+
+**Notes 2, 3 and 4** are limits, written into the plan at entries 18, 19 and 21, and the first scheduled nightly run at entry 25.
+
 ## Runs
 
 Three runs of `npm test` in a fresh clone, and CI on the final head, are in the pull request. CI on `6c3ac34`: `evals` 2m17s, `test` 1m56s, `lint` 28s, `types` 22s, `golden-agents` 1m56s and `evals-beside-loops` 1m11s, all green. `test` took 3m16s before this entry; most of the difference is the sign-in test, which no longer waits.
